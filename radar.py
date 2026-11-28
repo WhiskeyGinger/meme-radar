@@ -8,7 +8,7 @@ import datetime as dt, json, os, re, sys, time, urllib.error, urllib.request
 from pathlib import Path
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
-RC='https://api.rugcheck.xyz/v1/tokens/%s/report'
+RC='https://api.rugcheck.xyz/v1/tokens/%s/report/summary'
 STATE_PATH=Path(os.environ.get('STATE_PATH','.state/radar.json'))
 HOOK=os.environ.get('DISCORD_WEBHOOK_URL','').strip()
 PING_ROLE_ID=os.environ.get('PING_ROLE_ID','').strip()
@@ -57,23 +57,22 @@ def norm_name(p): return re.sub(r'[^a-z0-9]','',(p['symbol'] or '').lower())
 
 # --- safety -------------------------------------------------------------------------------------------------------------------
 def safety(report, curve=False):
-    """(passed, checks list, holders) from a RugCheck report."""
+    """(passed, checks, holders) from RugCheck's summary: risks list plus LP lock share."""
+    risks=report.get('risks') or []; names=[(r.get('name') or '').lower() for r in risks]
+    def has(word): return any(word in n for n in names)
     checks=[]; ok=True
-    mint_ok=not report.get('mintAuthority'); freeze_ok=not report.get('freezeAuthority')
-    checks.append(('Mint revoked' if mint_ok else 'Mint NOT revoked',mint_ok)); checks.append(('Freeze revoked' if freeze_ok else 'Freeze NOT revoked',freeze_ok))
-    ok=ok and mint_ok and freeze_ok
+    mint_ok=not has('mint authority'); freeze_ok=not has('freeze authority')
+    checks+=[('Mint revoked' if mint_ok else 'Mint NOT revoked',mint_ok),('Freeze revoked' if freeze_ok else 'Freeze NOT revoked',freeze_ok)]
+    ok=mint_ok and freeze_ok
     if curve: checks.append(('On Pump.fun curve (no LP to pull)',True))
     else:
-        locked=max([num(((m.get('lp') or {}).get('lpLockedPct'))) for m in report.get('markets') or []] or [0])
-        lp_ok=locked>=90; checks.append(('LP %s'%('locked/burned' if lp_ok else '%d%% locked'%locked),lp_ok)); ok=ok and lp_ok
-    tops=sorted(report.get('topHolders') or [],key=lambda h:-num(h.get('pct')))
-    if curve and tops: tops=tops[1:]          # the Pump.fun curve account itself holds the unsold supply
-    pools_owners={(m.get('liquidityA') or '') for m in report.get('markets') or []}|{(m.get('liquidityB') or '') for m in report.get('markets') or []}
-    top10=sum(num(h.get('pct')) for h in [h for h in tops if h.get('address') not in pools_owners and h.get('owner') not in pools_owners][:10])
-    conc_ok=top10<=30; checks.append(('Top 10 hold %d%%'%round(top10),conc_ok)); ok=ok and conc_ok
-    danger=[r.get('name') for r in report.get('risks') or [] if (r.get('level') or '').lower()=='danger']
+        locked=num(report.get('lpLockedPct')); lp_ok=locked>=90
+        checks.append(('LP %s'%('locked/burned' if lp_ok else '%d%% locked'%locked),lp_ok)); ok=ok and lp_ok
+    conc=has('top 10 holders') or (has('single holder') and not curve)
+    checks.append(('Top holders %s'%('concentrated' if conc else 'spread out'),not conc)); ok=ok and not conc
+    danger=[r.get('name') for r in risks if (r.get('level') or '').lower()=='danger' and not (curve and 'single holder' in (r.get('name') or '').lower())]
     if danger: ok=False; checks.append(('Danger: '+', '.join(danger[:2]),False))
-    return ok, checks, int(num(report.get('totalHolders')))
+    return ok, checks, 0
 
 # --- scoring ------------------------------------------------------------------------------------------------------------------
 def scale(x, lo, hi, pts):
@@ -166,10 +165,13 @@ def save(s, now, path=STATE_PATH):
     cut=(now-dt.timedelta(hours=2)).isoformat()
     s['launches']=[l for l in s['launches'] if l['at']>=cut]
     s['holders']={k:v for k,v in s['holders'].items() if v[-1][0]>=cut}
-    s['checked']={k:v for k,v in s['checked'].items() if v>=cut}
+    s['checked']={k:v for k,v in s['checked'].items() if isinstance(v,dict) and v['at']>=cut}
     keep=(now-dt.timedelta(days=30)).isoformat(); s['trades']=[t for t in s['trades'] if t['status']=='open' or t.get('closed','')>=keep]
     s['alerted']={k:v for k,v in s['alerted'].items() if v>=keep}
     Path(path).parent.mkdir(parents=True,exist_ok=True); Path(path).write_text(json.dumps(s,default=str))
+
+def sleep_between(sec):
+    if not os.environ.get('NO_SLEEP'): time.sleep(sec)
 
 def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
     inc='?include=base_token'
@@ -191,8 +193,12 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
         if p['mint'] in s['alerted'] or not big_enough(p): continue
         if p['born'] and now-p['born']>dt.timedelta(hours=24): continue
         cands.setdefault(p['mint'],p)
-    rows=[]; posts=0
+    rows=[]; posts=0; lookups=0
+    ranked=[]
     for p in cands.values():
+        hist=s['holders'].get(p['mint'],[]); ranked.append((score(p,now,trending,cluster(p),0)[0],p))
+    ranked.sort(key=lambda x:-x[0])
+    for _,p in ranked:
         hist=s['holders'].get(p['mint'],[])
         growth=0
         if len(hist)>=2:
@@ -201,11 +207,16 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
         sc,parts,age=score(p,now,trending,cluster(p),growth)
         rows.append((sc,p['symbol'],parts))
         if sc<ALERT_AT-20: continue                                       # only safety-check plausible candidates
-        last=s['checked'].get(p['mint'])
-        if last and last>(now-dt.timedelta(minutes=4)).isoformat() and len(hist)>=1 and sc<ALERT_AT: continue
-        try: rep=fetch(RC%p['mint'])
-        except Exception as e: log('rugcheck error',p['symbol'],type(e).__name__); continue
-        s['checked'][p['mint']]=now.isoformat()
+        cached=s['checked'].get(p['mint'])
+        if isinstance(cached,dict) and cached['at']>(now-dt.timedelta(minutes=10)).isoformat(): rep=cached['rep']
+        else:
+            if lookups>=5: continue
+            lookups+=1
+            try: rep=fetch(RC%p['mint'])
+            except urllib.error.HTTPError as e: log('rugcheck',e.code,p['symbol']); continue
+            except Exception as e: log('rugcheck error',p['symbol'],type(e).__name__); continue
+            finally: sleep_between(1.5)
+            s['checked'][p['mint']]={'at':now.isoformat(),'rep':rep}
         ok,checks,holders=safety(rep,curve=on_curve(p))
         if holders: s['holders'].setdefault(p['mint'],[]).append((now.isoformat(),holders)); s['holders'][p['mint']]=s['holders'][p['mint']][-20:]
         if not ok or sc<ALERT_AT: continue

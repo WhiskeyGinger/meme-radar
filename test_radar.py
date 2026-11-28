@@ -1,5 +1,7 @@
 import unittest, datetime as dt, tempfile
 from pathlib import Path
+import os
+os.environ['NO_SLEEP']='1'
 import radar as R
 
 NOW=dt.datetime(2026,11,28,18,0,tzinfo=dt.timezone.utc)
@@ -9,21 +11,22 @@ def pool(addr,mint,sym,liq=120000,vol=600000,buys=900,sells=400,buyers=700,age_h
             'transactions':{'h1':{'buys':buys,'sells':sells,'buyers':buyers}},'price_change_percentage':{'h1':'40'}},
             'relationships':{'base_token':{'data':{'id':'solana_'+mint,'type':'token'}}}}
 def tok(mint,sym): return {'id':'solana_'+mint,'type':'token','attributes':{'symbol':sym,'name':sym.title()}}
-SAFE={'mintAuthority':None,'freezeAuthority':None,'markets':[{'lp':{'lpLockedPct':100},'liquidityA':'POOLA','liquidityB':'POOLB'}],
-      'topHolders':[{'address':'POOLA','pct':40}]+[{'address':'W%d'%i,'pct':2} for i in range(12)],'risks':[],'totalHolders':1500}
+SAFE={'risks':[{'name':'Mutable metadata','level':'warn'}],'score':101,'lpLockedPct':100}
 
 class Radar(unittest.TestCase):
     def test_pools_and_safety(self):
         ps=R.pools({'data':[pool('P1','M1','FROG')],'included':[tok('M1','FROG')]})
         self.assertEqual((ps[0]['mint'],ps[0]['symbol'],ps[0]['liq'],ps[0]['buyers']),('M1','FROG',120000.0,700))
-        ok,checks,h=R.safety(SAFE); self.assertTrue(ok); self.assertEqual(h,1500); self.assertIn(('Top 10 hold 20%',True),checks)   # LP pool excluded
-        bad=dict(SAFE,mintAuthority='X'); self.assertFalse(R.safety(bad)[0])
-        bad=dict(SAFE,markets=[{'lp':{'lpLockedPct':10}}]); self.assertFalse(R.safety(bad)[0])
-        bad=dict(SAFE,risks=[{'name':'Single holder ownership','level':'danger'}]); self.assertFalse(R.safety(bad)[0])
+        ok,checks,h=R.safety(SAFE); self.assertTrue(ok); self.assertIn(('Top holders spread out',True),checks)
+        self.assertFalse(R.safety(dict(SAFE,risks=[{'name':'Mint Authority still enabled','level':'danger'}]))[0])
+        self.assertFalse(R.safety(dict(SAFE,risks=[{'name':'Freeze Authority still enabled','level':'danger'}]))[0])
+        self.assertFalse(R.safety(dict(SAFE,lpLockedPct=10))[0])
+        self.assertFalse(R.safety(dict(SAFE,risks=[{'name':'Top 10 holders high ownership','level':'danger'}]))[0])
+        self.assertTrue(R.safety(dict(SAFE,risks=[{'name':'Single holder ownership','level':'danger'}]),curve=True)[0])   # that's the curve account
     def test_bonding_curve_coins_count(self):
         p=R.pools({'data':[pool('PC','MC','OKO',liq=0)],'included':[tok('MC','OKO')]})[0]
         self.assertTrue(R.on_curve(p)); self.assertTrue(R.big_enough(p))            # MC 900K on the curve
-        ok,checks,_=R.safety(dict(SAFE,markets=[]),curve=True); self.assertTrue(ok); self.assertIn(('On Pump.fun curve (no LP to pull)',True),checks)
+        ok,checks,_=R.safety(dict(SAFE,lpLockedPct=0),curve=True); self.assertTrue(ok); self.assertIn(('On Pump.fun curve (no LP to pull)',True),checks)
         self.assertGreater(R.score(p,NOW,set(),1,0)[1]['volume'],0)
     def test_score(self):
         p=R.pools({'data':[pool('P1','M1','FROG')],'included':[tok('M1','FROG')]})[0]
