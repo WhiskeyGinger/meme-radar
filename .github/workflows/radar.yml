@@ -1,0 +1,39 @@
+name: Meme radar
+on:
+  schedule:
+    - cron: "11 13-23,0-5 * * *"   # hourly ~7 AM–11 PM Central; one watcher at a time, each up to ~6 hours
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: run, or probe (watches ~12 minutes and prints what it would alert, posts nothing)
+        default: probe
+concurrency:
+  group: radar
+  cancel-in-progress: false
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest
+      - uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: radar-state-${{ github.run_id }}
+          restore-keys: radar-state-
+      - name: Watch
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          PING_ROLE_ID: ${{ vars.PING_ROLE_ID || '' }}
+          ALERT_SCORE: ${{ vars.ALERT_SCORE || '70' }}
+          MODE: ${{ inputs.mode || 'run' }}
+        run: python radar.py
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .state
+          key: radar-state-${{ github.run_id }}

@@ -1,0 +1,55 @@
+import unittest, datetime as dt, tempfile
+from pathlib import Path
+import radar as R
+
+NOW=dt.datetime(2026,11,28,18,0,tzinfo=dt.timezone.utc)
+def pool(addr,mint,sym,liq=120000,vol=600000,buys=900,sells=400,buyers=700,age_h=2,px=0.001):
+    return {'id':'solana_'+addr,'type':'pool','attributes':{'address':addr,'name':sym+' / SOL','base_token_price_usd':str(px),'reserve_in_usd':str(liq),
+            'market_cap_usd':'900000','pool_created_at':(NOW-dt.timedelta(hours=age_h)).isoformat(),'volume_usd':{'h1':str(vol)},
+            'transactions':{'h1':{'buys':buys,'sells':sells,'buyers':buyers}},'price_change_percentage':{'h1':'40'}},
+            'relationships':{'base_token':{'data':{'id':'solana_'+mint,'type':'token'}}}}
+def tok(mint,sym): return {'id':'solana_'+mint,'type':'token','attributes':{'symbol':sym,'name':sym.title()}}
+SAFE={'mintAuthority':None,'freezeAuthority':None,'markets':[{'lp':{'lpLockedPct':100},'liquidityA':'POOLA','liquidityB':'POOLB'}],
+      'topHolders':[{'address':'POOLA','pct':40}]+[{'address':'W%d'%i,'pct':2} for i in range(12)],'risks':[],'totalHolders':1500}
+
+class Radar(unittest.TestCase):
+    def test_pools_and_safety(self):
+        ps=R.pools({'data':[pool('P1','M1','FROG')],'included':[tok('M1','FROG')]})
+        self.assertEqual((ps[0]['mint'],ps[0]['symbol'],ps[0]['liq'],ps[0]['buyers']),('M1','FROG',120000.0,700))
+        ok,checks,h=R.safety(SAFE); self.assertTrue(ok); self.assertEqual(h,1500); self.assertIn(('Top 10 hold 20%',True),checks)   # LP pool excluded
+        bad=dict(SAFE,mintAuthority='X'); self.assertFalse(R.safety(bad)[0])
+        bad=dict(SAFE,markets=[{'lp':{'lpLockedPct':10}}]); self.assertFalse(R.safety(bad)[0])
+        bad=dict(SAFE,risks=[{'name':'Single holder ownership','level':'danger'}]); self.assertFalse(R.safety(bad)[0])
+    def test_score(self):
+        p=R.pools({'data':[pool('P1','M1','FROG')],'included':[tok('M1','FROG')]})[0]
+        sc,parts,age=R.score(p,NOW,{'P1'},cluster=8,holder_growth=150)
+        self.assertEqual(parts['viral'],20); self.assertEqual(parts['trending'],10); self.assertEqual(parts['fresh'],10); self.assertGreaterEqual(sc,70)
+        weak=R.pools({'data':[pool('P2','M2','MEH',vol=20000,buys=100,sells=200,buyers=40,age_h=20)],'included':[tok('M2','MEH')]})[0]
+        self.assertLess(R.score(weak,NOW,set(),1,0)[0],30)
+    def test_paper_trade(self):
+        s={'trades':[]}; p={'mint':'M','pool':'P','symbol':'FROG','price':1.0}
+        R.open_trade(s,p,NOW); t=s['trades'][0]
+        self.assertEqual(R.update_trade(t,2.0,NOW+dt.timedelta(hours=1)),'took $10 out at 2x'); self.assertAlmostEqual(t['units'],5.0)
+        self.assertEqual(R.update_trade(t,0.4,NOW+dt.timedelta(hours=5)),'stopped out at −50%')
+        self.assertEqual((t['status'],t['pnl']),('closed',2.0))           # $10 back + 5 units * 0.4
+        s2={'trades':[]}; R.open_trade(s2,p,NOW); t2=s2['trades'][0]
+        self.assertEqual(R.update_trade(t2,1.2,NOW+dt.timedelta(days=7,minutes=1)),'closed after 7 days'); self.assertEqual(t2['pnl'],2.0)
+    def test_tick_end_to_end_with_viral_cluster(self):
+        d=tempfile.mkdtemp(); R.HOOK=''; sent=[]
+        launches={'data':[pool('P%d'%i,'M%d'%i,'GIGACAT',liq=5000) for i in range(6)]+[pool('PX','MX','GIGACAT')],
+                  'included':[tok('M%d'%i,'GIGACAT') for i in range(6)]+[tok('MX','GIGACAT')]}
+        def fetch(url):
+            if 'new_pools' in url: return launches if 'page=1' in url else {'data':[]}
+            if 'trending' in url: return {'data':[pool('PX','MX','GIGACAT')],'included':[tok('MX','GIGACAT')]}
+            if 'rugcheck' in url: return SAFE
+            if 'pools/multi' in url: return {'data':[pool('PX','MX','GIGACAT',px=0.002)],'included':[tok('MX','GIGACAT')]}
+            raise AssertionError(url)
+        s=R.load(Path(d,'s.json'))
+        n,top=R.tick(s,NOW,fetch,lambda h,p:sent.append(p) or True,log=lambda *a:None)
+        self.assertEqual(n,1); e=sent[0]['embeds'][0]; self.assertEqual(e['title'],'🐸 MEME RADAR · $GIGACAT')
+        self.assertIn('🚨 Viral signal: 7 coins named "GIGACAT"',e['description']); self.assertIn('✅ Mint revoked',e['description'])
+        self.assertEqual(len(s['trades']),1)
+        n,_=R.tick(s,NOW+dt.timedelta(minutes=1),fetch,lambda h,p:sent.append(p) or True,log=lambda *a:None)
+        self.assertEqual(n,0); self.assertIn('took $10 out at 2x',sent[-1]['embeds'][0]['title'])
+
+if __name__=='__main__': unittest.main()
