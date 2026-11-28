@@ -20,6 +20,11 @@ class Radar(unittest.TestCase):
         bad=dict(SAFE,mintAuthority='X'); self.assertFalse(R.safety(bad)[0])
         bad=dict(SAFE,markets=[{'lp':{'lpLockedPct':10}}]); self.assertFalse(R.safety(bad)[0])
         bad=dict(SAFE,risks=[{'name':'Single holder ownership','level':'danger'}]); self.assertFalse(R.safety(bad)[0])
+    def test_bonding_curve_coins_count(self):
+        p=R.pools({'data':[pool('PC','MC','OKO',liq=0)],'included':[tok('MC','OKO')]})[0]
+        self.assertTrue(R.on_curve(p)); self.assertTrue(R.big_enough(p))            # MC 900K on the curve
+        ok,checks,_=R.safety(dict(SAFE,markets=[]),curve=True); self.assertTrue(ok); self.assertIn(('On Pump.fun curve (no LP to pull)',True),checks)
+        self.assertGreater(R.score(p,NOW,set(),1,0)[1]['volume'],0)
     def test_score(self):
         p=R.pools({'data':[pool('P1','M1','FROG')],'included':[tok('M1','FROG')]})[0]
         sc,parts,age=R.score(p,NOW,{'P1'},cluster=8,holder_growth=150)
@@ -40,7 +45,7 @@ class Radar(unittest.TestCase):
                   'included':[tok('M%d'%i,'GIGACAT') for i in range(6)]+[tok('MX','GIGACAT')]}
         def fetch(url):
             if 'new_pools' in url: return launches if 'page=1' in url else {'data':[]}
-            if 'trending' in url: return {'data':[pool('PX','MX','GIGACAT')],'included':[tok('MX','GIGACAT')]}
+            if 'trending' in url: return {'data':[pool('PX','MX','GIGACAT')],'included':[tok('MX','GIGACAT')]} if url.endswith('base_token') else {'data':[]}
             if 'rugcheck' in url: return SAFE
             if 'pools/multi' in url: return {'data':[pool('PX','MX','GIGACAT',px=0.002)],'included':[tok('MX','GIGACAT')]}
             raise AssertionError(url)

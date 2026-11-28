@@ -14,6 +14,7 @@ HOOK=os.environ.get('DISCORD_WEBHOOK_URL','').strip()
 PING_ROLE_ID=os.environ.get('PING_ROLE_ID','').strip()
 ALERT_AT=int(os.environ.get('ALERT_SCORE','70') or 70)
 MIN_LIQ=float(os.environ.get('MIN_LIQUIDITY','40000') or 40000)
+MIN_CURVE_MC=float(os.environ.get('MIN_CURVE_MCAP','60000') or 60000)   # Pump.fun curve coins show $0 liquidity
 POLL=60; MAX_MINUTES=int(os.environ.get('MAX_MINUTES','345') or 345)
 STAKE=10.0; TP=2.0; SL=0.5; MAX_DAYS=7
 UA={'User-Agent':'MemeRadar/1.0','Accept':'application/json'}
@@ -48,18 +49,25 @@ def pools(payload):
                     'chg_h1':num((a.get('price_change_percentage') or {}).get('h1'))})
     return [p for p in out if p['mint'] and p['mint']!='So11111111111111111111111111111111111111112']
 
+def on_curve(p): return p['liq']<1 and p['mcap']>0
+
+def big_enough(p): return p['liq']>=MIN_LIQ or (on_curve(p) and p['mcap']>=MIN_CURVE_MC)
+
 def norm_name(p): return re.sub(r'[^a-z0-9]','',(p['symbol'] or '').lower())
 
 # --- safety -------------------------------------------------------------------------------------------------------------------
-def safety(report):
+def safety(report, curve=False):
     """(passed, checks list, holders) from a RugCheck report."""
     checks=[]; ok=True
     mint_ok=not report.get('mintAuthority'); freeze_ok=not report.get('freezeAuthority')
     checks.append(('Mint revoked' if mint_ok else 'Mint NOT revoked',mint_ok)); checks.append(('Freeze revoked' if freeze_ok else 'Freeze NOT revoked',freeze_ok))
     ok=ok and mint_ok and freeze_ok
-    locked=max([num(((m.get('lp') or {}).get('lpLockedPct'))) for m in report.get('markets') or []] or [0])
-    lp_ok=locked>=90; checks.append(('LP %s'%('locked/burned' if lp_ok else '%d%% locked'%locked),lp_ok)); ok=ok and lp_ok
-    tops=report.get('topHolders') or []
+    if curve: checks.append(('On Pump.fun curve (no LP to pull)',True))
+    else:
+        locked=max([num(((m.get('lp') or {}).get('lpLockedPct'))) for m in report.get('markets') or []] or [0])
+        lp_ok=locked>=90; checks.append(('LP %s'%('locked/burned' if lp_ok else '%d%% locked'%locked),lp_ok)); ok=ok and lp_ok
+    tops=sorted(report.get('topHolders') or [],key=lambda h:-num(h.get('pct')))
+    if curve and tops: tops=tops[1:]          # the Pump.fun curve account itself holds the unsold supply
     pools_owners={(m.get('liquidityA') or '') for m in report.get('markets') or []}|{(m.get('liquidityB') or '') for m in report.get('markets') or []}
     top10=sum(num(h.get('pct')) for h in [h for h in tops if h.get('address') not in pools_owners and h.get('owner') not in pools_owners][:10])
     conc_ok=top10<=30; checks.append(('Top 10 hold %d%%'%round(top10),conc_ok)); ok=ok and conc_ok
@@ -74,9 +82,10 @@ def scale(x, lo, hi, pts):
 
 def score(p, now, trending, cluster, holder_growth):
     parts={}
-    parts['buyers']=scale(p['buyers'],50,1500,25)
+    parts['buyers']=scale(p['buyers'],50,1200,25)
     parts['holders']=scale(holder_growth,10,300,15)
-    parts['volume']=scale(p['vol_h1']/p['liq'] if p['liq'] else 0,0.5,5,15)
+    base=p['liq'] if p['liq']>=1 else p['mcap']
+    parts['volume']=scale(p['vol_h1']/base if base else 0,0.5,5,15)
     tot=p['buys']+p['sells']; parts['pressure']=scale(p['buys']/tot if tot else 0,0.5,0.7,15)
     age=(now-p['born']).total_seconds()/3600 if p['born'] else 99
     parts['fresh']=10 if age<=6 else max(0.0,10*(24-age)/18)
@@ -91,7 +100,7 @@ def price(x): return ('$%.8f'%x).rstrip('0') if x<0.01 else '$%.4f'%x
 
 def alert(p, sc, parts, age, checks, holders, cluster):
     risk='🟢 Lower' if sc>=85 and all(ok for _,ok in checks) else '🟡 Medium'
-    lines=['Age %s · Liquidity %s · MC %s'%('%dm'%(age*60) if age<1 else '%.0fh'%age,usd(p['liq']),usd(p['mcap'])),
+    lines=['Age %s · %s · MC %s'%('%dm'%(age*60) if age<1 else '%.0fh'%age,'On Pump.fun curve' if on_curve(p) else 'Liquidity '+usd(p['liq']),usd(p['mcap'])),
            '1h volume %s · %d buyers · %d%% buys'%(usd(p['vol_h1']),p['buyers'],round(100*p['buys']/max(1,p['buys']+p['sells']))),
            ' · '.join(('✅ ' if ok else '⚠️ ')+t for t,ok in checks)]
     if holders: lines.append('👥 %s holders'%f'{holders:,}')
@@ -165,11 +174,12 @@ def save(s, now, path=STATE_PATH):
 def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
     inc='?include=base_token'
     new=[]; trend=[]
-    for page in (1,2,3):
+    for page in (1,2):
         try: new+=pools(fetch(GT+'new_pools'+inc+'&page=%d'%page))
         except Exception as e: log('new_pools error',type(e).__name__)
-    try: trend=pools(fetch(GT+'trending_pools'+inc))
-    except Exception as e: log('trending error',type(e).__name__)
+    for d in ('&duration=5m','&duration=1h',''):
+        try: trend+=pools(fetch(GT+'trending_pools'+inc+d))
+        except Exception as e: log('trending error',type(e).__name__)
     seen={l['mint'] for l in s['launches']}
     for p in new:
         if p['mint'] not in seen: s['launches'].append({'mint':p['mint'],'name':norm_name(p),'at':now.isoformat()}); seen.add(p['mint'])
@@ -178,7 +188,7 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
         return len({l['mint'] for l in s['launches'] if l['name']==n and n and l['at']>=recent})
     trending={p['pool'] for p in trend}; cands={}
     for p in new+trend:
-        if p['mint'] in s['alerted'] or p['liq']<MIN_LIQ: continue
+        if p['mint'] in s['alerted'] or not big_enough(p): continue
         if p['born'] and now-p['born']>dt.timedelta(hours=24): continue
         cands.setdefault(p['mint'],p)
     rows=[]; posts=0
@@ -190,16 +200,15 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
             mins=max(1,(dt.datetime.fromisoformat(t1)-dt.datetime.fromisoformat(t0)).total_seconds()/60); growth=(h1-h0)*15/mins
         sc,parts,age=score(p,now,trending,cluster(p),growth)
         rows.append((sc,p['symbol'],parts))
-        if sc<ALERT_AT-15: continue                                       # only safety-check plausible candidates
+        if sc<ALERT_AT-20: continue                                       # only safety-check plausible candidates
         last=s['checked'].get(p['mint'])
         if last and last>(now-dt.timedelta(minutes=4)).isoformat() and len(hist)>=1 and sc<ALERT_AT: continue
         try: rep=fetch(RC%p['mint'])
         except Exception as e: log('rugcheck error',p['symbol'],type(e).__name__); continue
         s['checked'][p['mint']]=now.isoformat()
-        ok,checks,holders=safety(rep)
+        ok,checks,holders=safety(rep,curve=on_curve(p))
         if holders: s['holders'].setdefault(p['mint'],[]).append((now.isoformat(),holders)); s['holders'][p['mint']]=s['holders'][p['mint']][-20:]
         if not ok or sc<ALERT_AT: continue
-        if p['liq']<MIN_LIQ: continue
         if dry: log('WOULD ALERT',p['symbol'],sc,parts,checks); s['alerted'][p['mint']]=now.isoformat(); continue
         if send(HOOK,payload([alert(p,sc,parts,age,checks,holders,cluster(p))])):
             s['alerted'][p['mint']]=now.isoformat(); open_trade(s,p,now); posts+=1
