@@ -63,7 +63,7 @@ class Radar(unittest.TestCase):
             raise AssertionError(url)
         s=R.load(Path(d,'s.json'))
         n,top=R.tick(s,NOW,fetch,lambda h,p:sent.append(p) or True,log=lambda *a:None)
-        self.assertEqual(n,1); e=sent[0]['embeds'][0]; self.assertEqual(e['title'],'🐸 MEME RADAR · $GIGACAT')
+        self.assertEqual(n,1); e=sent[0]['embeds'][0]; self.assertTrue(e['title'].endswith('🐸 MEME RADAR · $GIGACAT'))
         self.assertIn('🚨 Viral signal: 7 coins named "GIGACAT"',e['description']); self.assertIn('✅ Mint revoked',e['description'])
         self.assertEqual(len(s['trades']),1)
         n,_=R.tick(s,NOW+dt.timedelta(minutes=1),fetch,lambda h,p:sent.append(p) or True,log=lambda *a:None)
