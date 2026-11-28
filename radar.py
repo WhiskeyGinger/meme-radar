@@ -229,6 +229,13 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
 
 def diagnose():
     now=dt.datetime.now(dt.timezone.utc); inc='?include=base_token'
+    mint=os.environ.get('TEST_MINT','')
+    for url in ([RC%mint, RC%mint+'/summary', 'https://api.rugcheck.xyz/v1/tokens/%s/report/summary'%mint] if mint else []):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url,headers=UA),timeout=25) as r: print('RC',r.status,url[-40:],r.read()[:300])
+        except urllib.error.HTTPError as e: print('RC',e.code,url[-40:],e.read()[:300])
+        except Exception as e: print('RC ERR',url[-40:],type(e).__name__,e)
+    if mint: return
     for label,url in (('trending 5m',GT+'trending_pools'+inc+'&duration=5m'),('trending 1h',GT+'trending_pools'+inc+'&duration=1h'),('trending default',GT+'trending_pools'+inc),('new p1',GT+'new_pools'+inc+'&page=1')):
         try: ps=pools(get(url))
         except Exception as e: print(label,'ERROR',e); continue

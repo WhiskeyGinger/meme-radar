@@ -7,6 +7,9 @@ on:
       mode:
         description: run, probe (watches ~12 minutes, posts nothing), or diagnose (prints live market data)
         default: probe
+      mint:
+        description: (diagnose only) token mint to test the safety lookup
+        default: ''
 concurrency:
   group: radar
   cancel-in-progress: false
@@ -31,6 +34,7 @@ jobs:
           PING_ROLE_ID: ${{ vars.PING_ROLE_ID || '' }}
           ALERT_SCORE: ${{ vars.ALERT_SCORE || '70' }}
           MODE: ${{ inputs.mode || 'run' }}
+          TEST_MINT: ${{ inputs.mint || '' }}
         run: python radar.py
       - uses: actions/cache/save@v4
         if: always()
