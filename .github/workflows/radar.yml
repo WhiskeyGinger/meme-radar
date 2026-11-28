@@ -1,7 +1,7 @@
 name: Meme radar
 on:
   schedule:
-    - cron: "11 13-23,0-5 * * *"   # hourly ~7 AM–11 PM Central; one watcher at a time, each up to ~6 hours
+    - cron: "11 * * * *"   # around the clock so paper trades are watched overnight; alerts only 7 AM-11 PM Central (QUIET_HOURS_UTC)
   workflow_dispatch:
     inputs:
       mode:
@@ -13,6 +13,8 @@ on:
 concurrency:
   group: radar
   cancel-in-progress: false
+permissions:
+  contents: write   # only to publish .state to the radar-data branch
 jobs:
   watch:
     runs-on: ubuntu-latest
@@ -41,3 +43,20 @@ jobs:
         with:
           path: .state
           key: radar-state-${{ github.run_id }}
+      - name: Publish paper record to the radar-data branch
+        if: always()
+        continue-on-error: true
+        run: |
+          test -f .state/radar.json || exit 0
+          mkdir -p out && cp .state/radar.json out/radar.json
+          python - <<'PY'
+          import json, radar as R
+          s=json.load(open('out/radar.json'))
+          json.dump({'live':R.record(s),'practice':R.record(s,practice=True)},open('out/summary.json','w'),indent=1)
+          PY
+          cd out
+          git init -q -b radar-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Radar paper record (run ${{ github.run_id }})"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" radar-data

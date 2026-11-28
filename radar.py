@@ -17,6 +17,11 @@ MIN_LIQ=float(os.environ.get('MIN_LIQUIDITY','40000') or 40000)
 MIN_CURVE_MC=float(os.environ.get('MIN_CURVE_MCAP','60000') or 60000)   # Pump.fun curve coins show $0 liquidity
 POLL=60; MAX_MINUTES=int(os.environ.get('MAX_MINUTES','345') or 345)
 STAKE=10.0; TP=2.0; SL=0.5; MAX_DAYS=7
+COST=float(os.environ.get('TRADE_COST','0.015') or 0.015)       # per side: DEX/Pump.fun fee + typical slippage on a small buy
+ALLOW_CURVE=os.environ.get('ALLOW_CURVE','off').lower()=='on'   # strict mode (owner's choice): no LP lock -> no alert
+PRACTICE_AT=int(os.environ.get('PRACTICE_SCORE','55') or 55)    # near misses (score 55-69, safe) are practice-traded, never posted
+QUIET_UTC=tuple(int(h) for h in (os.environ.get('QUIET_HOURS_UTC','5,6,7,8,9,10,11,12') or '').split(',') if h.strip().isdigit())  # 11 PM-7 AM Central: track prices, no alerts
+GT_TOKEN=GT+'tokens/%s/info'
 UA={'User-Agent':'MemeRadar/1.0','Accept':'application/json'}
 
 # --- data --------------------------------------------------------------------------------------------------------------------
@@ -55,6 +60,11 @@ def big_enough(p): return p['liq']>=MIN_LIQ or (on_curve(p) and p['mcap']>=MIN_C
 
 def norm_name(p): return re.sub(r'[^a-z0-9]','',(p['symbol'] or '').lower())
 
+def holder_count(info):
+    """Holder count from a GeckoTerminal token-info response (0 when not reported)."""
+    try: return int(num((((info or {}).get('data') or {}).get('attributes') or {}).get('holders',{}).get('count')))
+    except AttributeError: return 0
+
 # --- safety -------------------------------------------------------------------------------------------------------------------
 def safety(report, curve=False):
     """(passed, checks, holders) from RugCheck's summary: risks list plus LP lock share."""
@@ -64,7 +74,8 @@ def safety(report, curve=False):
     mint_ok=not has('mint authority'); freeze_ok=not has('freeze authority')
     checks+=[('Mint revoked' if mint_ok else 'Mint NOT revoked',mint_ok),('Freeze revoked' if freeze_ok else 'Freeze NOT revoked',freeze_ok)]
     ok=mint_ok and freeze_ok
-    if curve: checks.append(('On Pump.fun curve (no LP to pull)',True))
+    if curve:
+        checks.append(('On Pump.fun curve (no LP lock)',ALLOW_CURVE)); ok=ok and ALLOW_CURVE
     else:
         locked=num(report.get('lpLockedPct')); lp_ok=locked>=90
         checks.append(('LP %s'%('locked/burned' if lp_ok else '%d%% locked'%locked),lp_ok)); ok=ok and lp_ok
@@ -72,7 +83,7 @@ def safety(report, curve=False):
     checks.append(('Top holders %s'%('concentrated' if conc else 'spread out'),not conc)); ok=ok and not conc
     danger=[r.get('name') for r in risks if (r.get('level') or '').lower()=='danger' and not (curve and 'single holder' in (r.get('name') or '').lower())]
     if danger: ok=False; checks.append(('Danger: '+', '.join(danger[:2]),False))
-    return ok, checks, 0
+    return ok, checks, int(num(report.get('totalHolders')))
 
 # --- scoring ------------------------------------------------------------------------------------------------------------------
 def scale(x, lo, hi, pts):
@@ -80,9 +91,10 @@ def scale(x, lo, hi, pts):
     return pts*min(1.0,(x-lo)/(hi-lo))
 
 def score(p, now, trending, cluster, holder_growth):
+    """0-100. holder_growth=None means no holder data yet: the other parts are scaled up to 100 instead of losing 15 points."""
     parts={}
     parts['buyers']=scale(p['buyers'],50,1200,25)
-    parts['holders']=scale(holder_growth,10,300,15)
+    parts['holders']=scale(holder_growth or 0,10,300,15)
     base=p['liq'] if p['liq']>=1 else p['mcap']
     parts['volume']=scale(p['vol_h1']/base if base else 0,0.5,5,15)
     tot=p['buys']+p['sells']; parts['pressure']=scale(p['buys']/tot if tot else 0,0.5,0.7,15)
@@ -90,7 +102,9 @@ def score(p, now, trending, cluster, holder_growth):
     parts['fresh']=10 if age<=6 else max(0.0,10*(24-age)/18)
     parts['trending']=10 if p['pool'] in trending else 0
     parts['viral']=0 if cluster<4 else (10 if cluster<8 else 20)
-    return min(100,round(sum(parts.values()))), {k:round(v) for k,v in parts.items()}, age
+    total=sum(parts.values())
+    if holder_growth is None: total=(total-parts['holders'])*100/85
+    return min(100,round(total)), {k:round(v) for k,v in parts.items()}, age
 
 # --- messages -----------------------------------------------------------------------------------------------------------------
 def usd(x):
@@ -130,29 +144,33 @@ def deliver(hook, p, opener=urllib.request.urlopen, sleep=time.sleep):
     return False
 
 # --- paper trades -------------------------------------------------------------------------------------------------------------
-def open_trade(s, p, now):
-    s['trades'].append({'mint':p['mint'],'pool':p['pool'],'symbol':p['symbol'],'entry':p['price'],'opened':now.isoformat(),
-                        'units':STAKE/p['price'] if p['price'] else 0,'cash':0.0,'half_out':False,'status':'open','checks':[]})
+def open_trade(s, p, now, practice=False, score_=None):
+    """$10 paper buy at the quoted price plus COST (fee + slippage); exits pay COST too (see update_trade)."""
+    fill=p['price']*(1+COST)
+    s['trades'].append({'mint':p['mint'],'pool':p['pool'],'symbol':p['symbol'],'entry':p['price'],'fill':fill,'opened':now.isoformat(),
+                        'units':STAKE/fill if fill else 0,'cash':0.0,'half_out':False,'status':'open','checks':[],'practice':practice,'score':score_})
 
 def update_trade(t, px, now):
     """Apply take-profit / stop / expiry at current price. Returns an event string or None."""
     if t['status']!='open' or not px or not t['entry']: return None
     mult=px/t['entry']; age=now-dt.datetime.fromisoformat(t['opened'])
+    out=px*(1-COST)
     if not t['half_out'] and mult>=TP:
-        sell=STAKE/px; t['units']-=sell; t['cash']+=STAKE; t['half_out']=True; ev='took $10 out at 2x'
+        sell=min(t['units'],STAKE/out); t['units']-=sell; t['cash']+=sell*out; t['half_out']=True; ev='took $10 out at 2x'
     else: ev=None
     if mult<=SL or age>=dt.timedelta(days=MAX_DAYS):
-        t['cash']+=t['units']*px; t['units']=0; t['status']='closed'; t['closed']=now.isoformat(); t['pnl']=round(t['cash']-STAKE,2)
+        t['cash']+=t['units']*out; t['units']=0; t['status']='closed'; t['closed']=now.isoformat(); t['pnl']=round(t['cash']-STAKE,2)
         ev=('stopped out at −50%' if mult<=SL else 'closed after 7 days')
     t['last']=px; return ev
 
-def value(t): return t['cash']+t['units']*(t.get('last') or t['entry'])
+def value(t): return t['cash']+t['units']*(t.get('last') or t['entry'])*(1-COST)
 
-def record(s):
-    closed=[t for t in s['trades'] if t['status']=='closed']; opened=[t for t in s['trades'] if t['status']=='open']
+def record(s, practice=False):
+    ts=[t for t in s['trades'] if bool(t.get('practice'))==practice]
+    closed=[t for t in ts if t['status']=='closed']; opened=[t for t in ts if t['status']=='open']
     pnl=sum(t['pnl'] for t in closed)+sum(value(t)-STAKE for t in opened)
     wins=sum(1 for t in closed if t['pnl']>0)
-    return {'alerts':len(s['trades']),'closed':len(closed),'wins':wins,'pnl':round(pnl,2)}
+    return {'alerts':len(ts),'closed':len(closed),'wins':wins,'pnl':round(pnl,2)}
 
 # --- loop ---------------------------------------------------------------------------------------------------------------------
 def load(path=STATE_PATH):
@@ -198,15 +216,16 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
     for p in cands.values():
         hist=s['holders'].get(p['mint'],[]); ranked.append((score(p,now,trending,cluster(p),0)[0],p))
     ranked.sort(key=lambda x:-x[0])
+    quiet=now.hour in QUIET_UTC
     for _,p in ranked:
         hist=s['holders'].get(p['mint'],[])
-        growth=0
+        growth=None
         if len(hist)>=2:
             (t0,h0),(t1,h1)=hist[0],hist[-1]
             mins=max(1,(dt.datetime.fromisoformat(t1)-dt.datetime.fromisoformat(t0)).total_seconds()/60); growth=(h1-h0)*15/mins
         sc,parts,age=score(p,now,trending,cluster(p),growth)
         rows.append((sc,p['symbol'],parts))
-        if sc<ALERT_AT-20: continue                                       # only safety-check plausible candidates
+        if sc<min(ALERT_AT,PRACTICE_AT): continue                                       # only safety-check plausible candidates
         cached=s['checked'].get(p['mint'])
         if isinstance(cached,dict) and cached['at']>(now-dt.timedelta(minutes=10)).isoformat(): rep=cached['rep']
         else:
@@ -218,12 +237,19 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
             finally: sleep_between(1.5)
             s['checked'][p['mint']]={'at':now.isoformat(),'rep':rep}
         ok,checks,holders=safety(rep,curve=on_curve(p))
+        if not holders and lookups<=5:
+            try: holders=holder_count(fetch(GT_TOKEN%p['mint']))
+            except Exception: holders=0
         if holders: s['holders'].setdefault(p['mint'],[]).append((now.isoformat(),holders)); s['holders'][p['mint']]=s['holders'][p['mint']][-20:]
         if dry: log('CHECKED',p['symbol'],sc,'curve' if on_curve(p) else 'liq %d'%p['liq'],'PASS' if ok else 'FAIL',[t for t,good in checks if not good] or '')
-        if not ok or sc<ALERT_AT: continue
+        if not ok: continue
+        if sc<ALERT_AT or quiet:                                          # near miss (or overnight): practice trade, never posted
+            if sc>=PRACTICE_AT and not any(t['mint']==p['mint'] and t.get('practice') for t in s['trades']):
+                open_trade(s,p,now,practice=True,score_=sc)
+            continue
         if dry: log('WOULD ALERT',p['symbol'],sc,parts,checks); s['alerted'][p['mint']]=now.isoformat(); continue
         if send(HOOK,payload([alert(p,sc,parts,age,checks,holders,cluster(p))])):
-            s['alerted'][p['mint']]=now.isoformat(); open_trade(s,p,now); posts+=1
+            s['alerted'][p['mint']]=now.isoformat(); open_trade(s,p,now,score_=sc); posts+=1
     # paper trades: refresh prices for open positions (up to 30 pools per call)
     opens=[t for t in s['trades'] if t['status']=='open']
     for i in range(0,len(opens),30):
@@ -232,12 +258,12 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
         except Exception as e: log('price error',type(e).__name__); continue
         for t in chunk:
             ev=update_trade(t,px.get(t['pool']),now)
-            if ev and not dry:
+            if ev and not dry and not t.get('practice'):
                 r=record(s); v=value(t)
                 send(HOOK,payload([{'title':'📒 $%s · %s'%(t['symbol'],ev),'color':9807270,
                     'description':'$10 paper buy is now worth **$%.2f** (%+.0f%%)\nRadar record: %d alerts · %d closed · %d wins · %s$%.2f overall'%(
                         v,(v/STAKE-1)*100,r['alerts'],r['closed'],r['wins'],'+' if r['pnl']>=0 else '−',abs(r['pnl']))}],ping=False))
-    return posts, sorted(rows,reverse=True)[:8]
+    return posts, sorted(rows,key=lambda r:(r[0],r[1]),reverse=True)[:8]
 
 def diagnose():
     now=dt.datetime.now(dt.timezone.utc); inc='?include=base_token'
@@ -269,5 +295,5 @@ def main():
             if (time.time()-start)/60>=minutes: break
             save(s,now); time.sleep(POLL)
     finally: save(s,dt.datetime.now(dt.timezone.utc))
-    print(json.dumps({'alerts':total,'record':record(s)}))
+    print(json.dumps({'alerts':total,'record':record(s),'practice':record(s,practice=True)}))
 if __name__=='__main__': main()

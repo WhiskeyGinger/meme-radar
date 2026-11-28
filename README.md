@@ -9,4 +9,9 @@ liquidity locked/burned, top 10 holders ≤ 30%, no "danger" risks, liquidity �
 
 **High risk. Most meme coins go to zero. Research and paper trading only, not advice.**
 
+Paper trades include costs (`TRADE_COST`, default 1.5% per side for fees and slippage). Strict safety: coins still on
+the Pump.fun curve (no LP lock) are skipped unless `ALLOW_CURVE=on`. Safe coins scoring 55–69 (`PRACTICE_SCORE`), and any
+coin found 11 PM–7 AM Central (`QUIET_HOURS_UTC`), are practice-traded and never posted. The watcher runs around the clock so
+take-profits and stops are seen overnight. The full record is published to the `radar-data` branch after every run.
+
 Secret: `DISCORD_WEBHOOK_URL`. Variables (optional): `PING_ROLE_ID`, `ALERT_SCORE` (default 70).
