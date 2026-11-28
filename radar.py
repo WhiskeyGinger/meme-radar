@@ -219,6 +219,7 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
             s['checked'][p['mint']]={'at':now.isoformat(),'rep':rep}
         ok,checks,holders=safety(rep,curve=on_curve(p))
         if holders: s['holders'].setdefault(p['mint'],[]).append((now.isoformat(),holders)); s['holders'][p['mint']]=s['holders'][p['mint']][-20:]
+        if dry: log('CHECKED',p['symbol'],sc,'curve' if on_curve(p) else 'liq %d'%p['liq'],'PASS' if ok else 'FAIL',[t for t,good in checks if not good] or '')
         if not ok or sc<ALERT_AT: continue
         if dry: log('WOULD ALERT',p['symbol'],sc,parts,checks); s['alerted'][p['mint']]=now.isoformat(); continue
         if send(HOOK,payload([alert(p,sc,parts,age,checks,holders,cluster(p))])):
