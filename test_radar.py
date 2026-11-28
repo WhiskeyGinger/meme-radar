@@ -63,7 +63,7 @@ class Radar(unittest.TestCase):
             raise AssertionError(url)
         s=R.load(Path(d,'s.json'))
         n,top=R.tick(s,NOW,fetch,lambda h,p:sent.append(p) or True,log=lambda *a:None)
-        self.assertEqual(n,1); e=sent[0]['embeds'][0]; self.assertEqual(e['title'],'🐸 MEME RADAR · $GIGACAT')
+        self.assertEqual(n,1); e=sent[0]['embeds'][0]; self.assertTrue(e['title'].endswith('🐸 MEME RADAR · $GIGACAT'))
         self.assertIn('🚨 Viral signal: 7 coins named "GIGACAT"',e['description']); self.assertIn('✅ Mint revoked',e['description'])
         self.assertEqual(len(s['trades']),1)
         n,_=R.tick(s,NOW+dt.timedelta(minutes=1),fetch,lambda h,p:sent.append(p) or True,log=lambda *a:None)
@@ -102,5 +102,14 @@ class Fixes(unittest.TestCase):
         R.ALERT_AT=0; s2=R.load(Path(d,'s2.json'))
         n,_=R.tick(s2,NOW.replace(hour=8),fetch,lambda h,p:sent.append(p) or True,log=lambda *a:None)   # 2 AM Central: quiet
         self.assertEqual((n,sent),(0,[])); self.assertTrue(s2['trades'][0]['practice'])
+
+class TopSignal(unittest.TestCase):
+    def test_red_light_only_for_top_score_and_all_checks(self):
+        p=R.pools({'data':[pool('P1','M1','FROG')],'included':[tok('M1','FROG')]})[0]
+        good=[('Mint revoked',True),('LP locked/burned',True)]
+        e=R.alert(p,90,{},2,good,0,1); self.assertTrue(e['title'].startswith('🔴 TOP SIGNAL · 🐸 MEME RADAR')); self.assertEqual(e['color'],15548997)
+        self.assertIn('Still high risk',e['description'])
+        self.assertFalse(R.alert(p,80,{},2,good,0,1)['title'].startswith('🔴'))
+        self.assertFalse(R.alert(p,95,{},2,good+[('Top holders concentrated',False)],0,1)['title'].startswith('🔴'))
 
 if __name__=='__main__': unittest.main()

@@ -13,6 +13,7 @@ STATE_PATH=Path(os.environ.get('STATE_PATH','.state/radar.json'))
 HOOK=os.environ.get('DISCORD_WEBHOOK_URL','').strip()
 PING_ROLE_ID=os.environ.get('PING_ROLE_ID','').strip()
 ALERT_AT=int(os.environ.get('ALERT_SCORE','70') or 70)
+TOP_AT=int(os.environ.get('TOP_SCORE','85') or 85)          # 🔴 TOP SIGNAL: this score or more AND every safety check passed
 MIN_LIQ=float(os.environ.get('MIN_LIQUIDITY','40000') or 40000)
 MIN_CURVE_MC=float(os.environ.get('MIN_CURVE_MCAP','60000') or 60000)   # Pump.fun curve coins show $0 liquidity
 POLL=60; MAX_MINUTES=int(os.environ.get('MAX_MINUTES','345') or 345)
@@ -112,7 +113,8 @@ def usd(x):
 def price(x): return ('$%.8f'%x).rstrip('0') if x<0.01 else '$%.4f'%x
 
 def alert(p, sc, parts, age, checks, holders, cluster):
-    risk='🟢 Lower' if sc>=85 and all(ok for _,ok in checks) else '🟡 Medium'
+    top=sc>=TOP_AT and all(ok for _,ok in checks)
+    risk='🟢 Lower' if top else '🟡 Medium'
     lines=['Age %s · %s · MC %s'%('%dm'%(age*60) if age<1 else '%.0fh'%age,'On Pump.fun curve' if on_curve(p) else 'Liquidity '+usd(p['liq']),usd(p['mcap'])),
            '1h volume %s · %d buyers · %d%% buys'%(usd(p['vol_h1']),p['buyers'],round(100*p['buys']/max(1,p['buys']+p['sells']))),
            ' · '.join(('✅ ' if ok else '⚠️ ')+t for t,ok in checks)]
@@ -121,7 +123,8 @@ def alert(p, sc, parts, age, checks, holders, cluster):
     lines+=['Score **%d**/100 · Risk: %s · 📒 Paper buy $10 at %s'%(sc,risk,price(p['price'])),
             '[DexScreener](https://dexscreener.com/solana/%s) · [RugCheck](https://rugcheck.xyz/tokens/%s)'%(p['pool'],p['mint']),
             '`%s`'%p['mint']]
-    return {'title':'🐸 MEME RADAR · $%s'%p['symbol'][:20],'description':'\n'.join(lines),'color':5763719,
+    if top: lines.insert(0,'🔴 **TOP SIGNAL** — strongest score and every safety check passed. Still high risk.')
+    return {'title':('🔴 TOP SIGNAL · ' if top else '')+'🐸 MEME RADAR · $%s'%p['symbol'][:20],'description':'\n'.join(lines),'color':15548997 if top else 5763719,
             'footer':{'text':'High risk · most meme coins go to zero · paper trade only · not advice'}}
 
 def payload(embeds, ping=True):
