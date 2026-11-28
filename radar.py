@@ -218,8 +218,20 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
                         v,(v/STAKE-1)*100,r['alerts'],r['closed'],r['wins'],'+' if r['pnl']>=0 else '−',abs(r['pnl']))}],ping=False))
     return posts, sorted(rows,reverse=True)[:8]
 
+def diagnose():
+    now=dt.datetime.now(dt.timezone.utc); inc='?include=base_token'
+    for label,url in (('trending 5m',GT+'trending_pools'+inc+'&duration=5m'),('trending 1h',GT+'trending_pools'+inc+'&duration=1h'),('trending default',GT+'trending_pools'+inc),('new p1',GT+'new_pools'+inc+'&page=1')):
+        try: ps=pools(get(url))
+        except Exception as e: print(label,'ERROR',e); continue
+        print('==',label,len(ps))
+        for p in ps[:20]:
+            age=(now-p['born']).total_seconds()/3600 if p['born'] else -1
+            print('  %-12s age %6.1fh liq %9.0f mc %10.0f vol1h %9.0f buyers %5d buys %5d sells %5d chg1h %6.1f'%(p['symbol'][:12],age,p['liq'],p['mcap'],p['vol_h1'],p['buyers'],p['buys'],p['sells'],p['chg_h1']))
+        time.sleep(2.5)
+
 def main():
     mode=os.environ.get('MODE','run'); dry=mode=='probe'
+    if mode=='diagnose': diagnose(); return
     minutes=int(os.environ.get('PROBE_MINUTES','12')) if dry else MAX_MINUTES
     s=load(); start=time.time(); total=0
     try:

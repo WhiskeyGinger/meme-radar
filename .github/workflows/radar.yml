@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: run, or probe (watches ~12 minutes and prints what it would alert, posts nothing)
+        description: run, probe (watches ~12 minutes, posts nothing), or diagnose (prints live market data)
         default: probe
 concurrency:
   group: radar
