@@ -43,13 +43,30 @@ class Radar(unittest.TestCase):
     def test_paper_trade(self):
         R.COST=0.0
         self.addCleanup(setattr,R,'COST',0.015)
-        s={'trades':[]}; p={'mint':'M','pool':'P','symbol':'FROG','price':1.0}
-        R.open_trade(s,p,NOW); t=s['trades'][0]
+        p={'mint':'M','pool':'P','symbol':'FROG','price':1.0}
+        s={'trades':[]}; t=R.open_trade(s,p,NOW)
+        self.assertEqual((t['tp'],t['sl'],t['max_hours']),(0.5,0.3,24))
+        self.assertIsNone(R.update_trade(t,1.49,NOW+dt.timedelta(hours=1)))
+        self.assertEqual(R.update_trade(t,1.5,NOW+dt.timedelta(hours=2)),'take_profit')
+        self.assertEqual((t['status'],t['pnl'],t['exit']),('closed',5.0,1.5)); self.assertIsNone(R.update_trade(t,3.0,NOW+dt.timedelta(hours=3)))
+        s={'trades':[]}; t=R.open_trade(s,p,NOW)
+        self.assertEqual(R.update_trade(t,0.7,NOW+dt.timedelta(hours=1)),'stop_loss'); self.assertEqual(t['pnl'],-3.0)
+        s={'trades':[]}; t=R.open_trade(s,p,NOW)
+        self.assertIsNone(R.update_trade(t,1.1,NOW+dt.timedelta(hours=23,minutes=59)))
+        self.assertEqual(R.update_trade(t,1.1,NOW+dt.timedelta(hours=24)),'time_limit'); self.assertEqual(t['pnl'],1.0)
+    def test_earlier_rules_trades_finish_under_their_own_rules(self):
+        R.COST=0.0
+        self.addCleanup(setattr,R,'COST',0.015)
+        s={'trades':[]}; t=R.open_trade(s,{'mint':'M','pool':'P','symbol':'FROG','price':1.0},NOW)
+        for k in ('tp','sl','max_hours'): del t[k]                       # a trade opened before 2026-11-29
         self.assertEqual(R.update_trade(t,2.0,NOW+dt.timedelta(hours=1)),'took $10 out at 2x'); self.assertAlmostEqual(t['units'],5.0)
-        self.assertEqual(R.update_trade(t,0.4,NOW+dt.timedelta(hours=5)),'stopped out at −50%')
-        self.assertEqual((t['status'],t['pnl']),('closed',2.0))           # $10 back + 5 units * 0.4
-        s2={'trades':[]}; R.open_trade(s2,p,NOW); t2=s2['trades'][0]
-        self.assertEqual(R.update_trade(t2,1.2,NOW+dt.timedelta(days=7,minutes=1)),'closed after 7 days'); self.assertEqual(t2['pnl'],2.0)
+        self.assertIsNone(R.update_trade(t,1.2,NOW+dt.timedelta(days=2)))   # no 24 h limit for old trades
+        self.assertEqual(R.update_trade(t,0.4,NOW+dt.timedelta(days=3)),'stopped out at −50%')
+        self.assertEqual((t['status'],t['pnl']),('closed',2.0))
+    def test_changed_rules_do_not_rewrite_open_trades(self):
+        s={'trades':[]}; t=R.open_trade(s,{'mint':'M','pool':'P','symbol':'FROG','price':1.0},NOW)
+        old=R.TAKE_PROFIT; R.TAKE_PROFIT=1.0; self.addCleanup(setattr,R,'TAKE_PROFIT',old)
+        self.assertEqual(R.update_trade(t,1.6,NOW+dt.timedelta(hours=1)),'take_profit')
     def test_tick_end_to_end_with_viral_cluster(self):
         d=tempfile.mkdtemp(); R.HOOK=''; sent=[]
         launches={'data':[pool('P%d'%i,'M%d'%i,'GIGACAT',liq=5000) for i in range(6)]+[pool('PX','MX','GIGACAT')],
@@ -65,9 +82,13 @@ class Radar(unittest.TestCase):
         n,top=R.tick(s,NOW,fetch,lambda h,p:sent.append(p) or True,log=lambda *a:None)
         self.assertEqual(n,1); e=sent[0]['embeds'][0]; self.assertTrue(e['title'].endswith('🐸 MEME RADAR · $GIGACAT'))
         self.assertIn('🚨 Viral signal: 7 coins named "GIGACAT"',e['description']); self.assertIn('✅ Mint revoked',e['description'])
+        buy=sent[0]['embeds'][1]; self.assertEqual(buy['title'],'🟢 BUY · $GIGACAT · paper trade')
+        self.assertIn('Simulated **$10** buy at **$0.001**',buy['description']); self.assertIn('+50% take profit · 🛑 −30% stop loss · ⏰ 24 h',buy['description'])
         self.assertEqual(len(s['trades']),1)
         n,_=R.tick(s,NOW+dt.timedelta(minutes=1),fetch,lambda h,p:sent.append(p) or True,log=lambda *a:None)
-        self.assertEqual(n,0); self.assertIn('took $10 out at 2x',sent[-1]['embeds'][0]['title'])
+        self.assertEqual(n,0); sell=sent[-1]['embeds'][0]; self.assertEqual(sell['title'],'🔴 SELL · $GIGACAT · 🎯 Take profit')
+        self.assertIn('✅ Win: **+$9.41**',sell['description']); self.assertIn('Scoreboard: 1 finished · **100%** win rate',sell['description'])
+        self.assertNotIn('content',sent[-1])                              # sells don't ping the role
 
 class Fixes(unittest.TestCase):
     def test_costs_make_paper_trades_realistic(self):
@@ -111,5 +132,49 @@ class TopSignal(unittest.TestCase):
         self.assertIn('Still high risk',e['description'])
         self.assertFalse(R.alert(p,80,{},2,good,0,1)['title'].startswith('🔴'))
         self.assertFalse(R.alert(p,95,{},2,good+[('Top holders concentrated',False)],0,1)['title'].startswith('🔴'))
+
+class Scoreboard(unittest.TestCase):
+    def trades(self):
+        s={'trades':[]}; p={'mint':'M','pool':'P','symbol':'A','price':1.0}
+        for i,exit_ in enumerate((1.6,0.6,1.2,None)):
+            t=R.open_trade(s,dict(p,symbol='C%d'%i),NOW)
+            if exit_: R.update_trade(t,exit_,NOW+dt.timedelta(hours=25 if exit_==1.2 else 1))
+        R.open_trade(s,dict(p,symbol='PR'),NOW,practice=True)
+        old=R.open_trade(s,dict(p,symbol='OLD'),NOW); [old.pop(k) for k in ('tp','sl','max_hours')]; R.update_trade(old,0.4,NOW+dt.timedelta(hours=1))
+        return s
+    def test_win_rate_average_return_and_total(self):
+        s=self.trades(); b=R.scoreboard(s)
+        self.assertEqual((b['trades'],b['closed'],b['open'],b['wins'],b['losses']),(4,3,1,2,1))
+        self.assertAlmostEqual(b['win_rate'],2/3,places=3)
+        pnls=[t['pnl'] for t in s['trades'][:3]]; self.assertEqual(b['pnl'],round(sum(pnls),2)); self.assertAlmostEqual(b['avg_return'],sum(pnls)/30,places=3)
+        self.assertEqual(b['reasons'],{'take_profit':1,'stop_loss':1,'time_limit':1}); self.assertEqual(b['best']['symbol'],'C0')
+        self.assertEqual(R.scoreboard(s,current=False)['closed'],1); self.assertEqual(R.scoreboard(s,practice=True)['trades'],1)
+        self.assertIsNone(R.scoreboard({'trades':[]})['win_rate'])
+        sm=R.summary(s); self.assertTrue(sm['paper_only']); self.assertEqual(sm['scoreboard'],b); self.assertIn('live',sm)
+        json_ok=__import__('json').dumps(sm)
+    def test_board_message_is_edited_in_place(self):
+        s=self.trades(); posted=[]; edits=[]
+        post=lambda h,p: posted.append(p) or '123'
+        self.assertEqual(R.update_board(s,NOW,'https://hook',post,None),'posted'); self.assertEqual(s['board']['id'],'123')
+        d=posted[0]['embeds'][0]['description']
+        for want in ('**Win rate:** 67%','**Average return per trade:**','**Total P&L:**','**Open now:** 1 trade','Earlier rules','Small sample'):
+            self.assertIn(want,d)
+        self.assertEqual(R.update_board(s,NOW,'https://hook',post,None),'unchanged')
+        R.open_trade(s,{'mint':'N','pool':'Q','symbol':'B','price':1.0},NOW)
+        self.assertEqual(R.update_board(s,NOW,'https://hook',post,lambda h,m,p: edits.append(m) or True),'edited'); self.assertEqual(edits,['123'])
+        s['board_dirty']=True
+        self.assertEqual(R.update_board(s,NOW,'https://hook',post,lambda h,m,p:'missing'),'posted')   # deleted -> new message
+        self.assertEqual(R.update_board(s,NOW,'',post,None),'no_webhook')
+    def test_ledger_keeps_every_trade(self):
+        s=self.trades(); s['trades'][0]['closed']='2026-01-01T00:00:00+00:00'
+        d=tempfile.mkdtemp(); s=dict(R.load(Path(d,'none.json')),trades=s['trades']); R.save(s,NOW,Path(d,'s.json')); self.assertEqual(len(R.load(Path(d,'s.json'))['trades']),6)
+        rows=R.ledger_csv(s).strip().splitlines(); self.assertEqual(len(rows),7); self.assertTrue(rows[0].startswith('opened,closed,symbol'))
+        self.assertIn('take_profit',R.ledger_csv(s))
+
+class PaperOnly(unittest.TestCase):
+    def test_no_real_trading_code(self):
+        src=Path(R.__file__).read_text().lower()
+        for word in ('private_key','privatekey','secret_key','keypair','sendtransaction','signtransaction','jup.ag','jupiter','/swap','raydium.io/'):
+            self.assertNotIn(word,src)
 
 if __name__=='__main__': unittest.main()

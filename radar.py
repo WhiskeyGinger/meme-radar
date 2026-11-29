@@ -1,8 +1,9 @@
 """Meme Radar: Solana meme coins with momentum that pass rug-pull safety checks, plus a paper-traded record of every alert.
 
 Data: GeckoTerminal (new and trending pools, price, volume, buyers), RugCheck (mint/freeze authority, liquidity lock,
-holder concentration). Every alert is paper-traded with $10: half out at 2x, stop at -50%, closed after 7 days.
-High risk, research only. Not advice.
+holder concentration). Every alert is paper-traded with $10: a 🟢 BUY post at the alert price, then a 🔴 SELL post at
++50% (take profit), -30% (stop loss) or after 24 hours, whichever comes first. PAPER ONLY: this file has no wallet, no keys
+and no swap or order code, and must never get any. High risk, research only. Not advice.
 """
 import datetime as dt, json, os, re, sys, time, urllib.error, urllib.request
 from pathlib import Path
@@ -17,7 +18,12 @@ TOP_AT=int(os.environ.get('TOP_SCORE','85') or 85)          # 🔴 TOP SIGNAL: t
 MIN_LIQ=float(os.environ.get('MIN_LIQUIDITY','40000') or 40000)
 MIN_CURVE_MC=float(os.environ.get('MIN_CURVE_MCAP','60000') or 60000)   # Pump.fun curve coins show $0 liquidity
 POLL=60; MAX_MINUTES=int(os.environ.get('MAX_MINUTES','345') or 345)
-STAKE=10.0; TP=2.0; SL=0.5; MAX_DAYS=7
+STAKE=10.0
+# Sell rules (owner, 2026-11-29). Each trade stores the rules it was opened with, so changing these later never rewrites old trades.
+TAKE_PROFIT=float(os.environ.get('TAKE_PROFIT','0.5') or 0.5)   # sell at +50%
+STOP_LOSS=float(os.environ.get('STOP_LOSS','0.3') or 0.3)       # sell at -30%
+MAX_HOURS=float(os.environ.get('MAX_HOURS','24') or 24)         # sell after 24 hours
+TP=2.0; SL=0.5; MAX_DAYS=7                                      # earlier rules, kept only for trades opened before 2026-11-29
 COST=float(os.environ.get('TRADE_COST','0.015') or 0.015)       # per side: DEX/Pump.fun fee + typical slippage on a small buy
 ALLOW_CURVE=os.environ.get('ALLOW_CURVE','off').lower()=='on'   # strict mode (owner's choice): no LP lock -> no alert
 PRACTICE_AT=int(os.environ.get('PRACTICE_SCORE','55') or 55)    # near misses (score 55-69, safe) are practice-traded, never posted
@@ -120,7 +126,7 @@ def alert(p, sc, parts, age, checks, holders, cluster):
            ' · '.join(('✅ ' if ok else '⚠️ ')+t for t,ok in checks)]
     if holders: lines.append('👥 %s holders'%f'{holders:,}')
     if cluster>=4: lines.append('🚨 Viral signal: %d coins named "%s" launched recently'%(cluster,p['symbol']))
-    lines+=['Score **%d**/100 · Risk: %s · 📒 Paper buy $10 at %s'%(sc,risk,price(p['price'])),
+    lines+=['Score **%d**/100 · Risk: %s'%(sc,risk),
             '[DexScreener](https://dexscreener.com/solana/%s) · [RugCheck](https://rugcheck.xyz/tokens/%s)'%(p['pool'],p['mint']),
             '`%s`'%p['mint']]
     if top: lines.insert(0,'🔴 **TOP SIGNAL** — strongest score and every safety check passed. Still high risk.')
@@ -147,23 +153,44 @@ def deliver(hook, p, opener=urllib.request.urlopen, sleep=time.sleep):
     return False
 
 # --- paper trades -------------------------------------------------------------------------------------------------------------
+# Simulated only. Nothing here (or anywhere in this repo) can buy or sell a real coin.
+REASONS={'take_profit':'🎯 Take profit','stop_loss':'🛑 Stop loss','time_limit':'⏰ Time limit',
+         'stopped out at −50%':'🛑 Stop loss (earlier rules)','closed after 7 days':'⏰ 7-day limit (earlier rules)'}
+
+def rules_text(tp=None, sl=None, hours=None):
+    tp=TAKE_PROFIT if tp is None else tp; sl=STOP_LOSS if sl is None else sl; hours=MAX_HOURS if hours is None else hours
+    return '🎯 +%g%% take profit · 🛑 −%g%% stop loss · ⏰ %g h limit'%(tp*100,sl*100,hours)
+
 def open_trade(s, p, now, practice=False, score_=None):
     """$10 paper buy at the quoted price plus COST (fee + slippage); exits pay COST too (see update_trade)."""
     fill=p['price']*(1+COST)
     s['trades'].append({'mint':p['mint'],'pool':p['pool'],'symbol':p['symbol'],'entry':p['price'],'fill':fill,'opened':now.isoformat(),
-                        'units':STAKE/fill if fill else 0,'cash':0.0,'half_out':False,'status':'open','checks':[],'practice':practice,'score':score_})
+                        'units':STAKE/fill if fill else 0,'cash':0.0,'half_out':False,'status':'open','checks':[],'practice':practice,'score':score_,
+                        'tp':TAKE_PROFIT,'sl':STOP_LOSS,'max_hours':MAX_HOURS})
+    s['board_dirty']=True
+    return s['trades'][-1]
+
+def _close(t, px, now, reason):
+    out=px*(1-COST)
+    t['cash']+=t['units']*out; t['units']=0; t['status']='closed'; t['closed']=now.isoformat(); t['pnl']=round(t['cash']-STAKE,2)
+    t['exit']=px; t['reason']=reason; t['last']=px
+    return reason
 
 def update_trade(t, px, now):
-    """Apply take-profit / stop / expiry at current price. Returns an event string or None."""
+    """Apply the trade's sell rules at the current price. Returns the sell reason (or an earlier-rules event) or None."""
     if t['status']!='open' or not px or not t['entry']: return None
     mult=px/t['entry']; age=now-dt.datetime.fromisoformat(t['opened'])
-    out=px*(1-COST)
+    if 'tp' in t:                                                    # current rules: sell everything at the first rule hit
+        if mult>=1+t['tp']: return _close(t,px,now,'take_profit')
+        if mult<=1-t['sl']: return _close(t,px,now,'stop_loss')
+        if age>=dt.timedelta(hours=t['max_hours']): return _close(t,px,now,'time_limit')
+        t['last']=px; return None
+    out=px*(1-COST)                                                  # earlier rules (trades opened before 2026-11-29)
     if not t['half_out'] and mult>=TP:
         sell=min(t['units'],STAKE/out); t['units']-=sell; t['cash']+=sell*out; t['half_out']=True; ev='took $10 out at 2x'
     else: ev=None
     if mult<=SL or age>=dt.timedelta(days=MAX_DAYS):
-        t['cash']+=t['units']*out; t['units']=0; t['status']='closed'; t['closed']=now.isoformat(); t['pnl']=round(t['cash']-STAKE,2)
-        ev=('stopped out at −50%' if mult<=SL else 'closed after 7 days')
+        ev=_close(t,px,now,'stopped out at −50%' if mult<=SL else 'closed after 7 days')
     t['last']=px; return ev
 
 def value(t): return t['cash']+t['units']*(t.get('last') or t['entry'])*(1-COST)
@@ -174,6 +201,110 @@ def record(s, practice=False):
     pnl=sum(t['pnl'] for t in closed)+sum(value(t)-STAKE for t in opened)
     wins=sum(1 for t in closed if t['pnl']>0)
     return {'alerts':len(ts),'closed':len(closed),'wins':wins,'pnl':round(pnl,2)}
+
+def scoreboard(s, practice=False, current=True):
+    """Win rate, average return per trade and total P&L over finished trades. current=True: only trades opened under the
+    present sell rules (each trade stores its rules); current=False: only trades from the earlier rules."""
+    ts=[t for t in s['trades'] if bool(t.get('practice'))==practice and ('tp' in t)==current]
+    closed=[t for t in ts if t['status']=='closed']; opened=[t for t in ts if t['status']=='open']
+    wins=sum(1 for t in closed if t['pnl']>0); pnl=sum(t['pnl'] for t in closed)
+    rets=[t['pnl']/STAKE for t in closed]
+    best=max(closed,key=lambda t:t['pnl'],default=None); worst=min(closed,key=lambda t:t['pnl'],default=None)
+    reasons={}
+    for t in closed: reasons[t.get('reason','')]=reasons.get(t.get('reason',''),0)+1
+    return {'trades':len(ts),'closed':len(closed),'open':len(opened),'wins':wins,'losses':len(closed)-wins,
+            'win_rate':round(wins/len(closed),4) if closed else None,'avg_return':round(sum(rets)/len(rets),4) if rets else None,
+            'pnl':round(pnl,2),'open_pnl':round(sum(value(t)-STAKE for t in opened),2),'reasons':reasons,
+            'best':{'symbol':best['symbol'],'pnl':best['pnl']} if best else None,'worst':{'symbol':worst['symbol'],'pnl':worst['pnl']} if worst else None}
+
+def summary(s):
+    """What the radar-data branch publishes in summary.json (read by Kalshi Formula 6's 🏆 leaderboard)."""
+    return {'live':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s),'earlier_rules':scoreboard(s,current=False),
+            'practice_scoreboard':scoreboard(s,practice=True),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
+            'stake':STAKE,'cost_per_side':COST,'text':rules_text()},'paper_only':True}
+
+LEDGER_COLS=('opened','closed','symbol','mint','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours')
+def ledger_csv(s):
+    """Every paper trade, one row each (published as ledger.csv on the radar-data branch)."""
+    import csv, io
+    f=io.StringIO(); w=csv.writer(f); w.writerow(LEDGER_COLS)
+    for t in sorted(s['trades'],key=lambda t:t['opened']):
+        row=dict(t,practice=bool(t.get('practice')),return_pct=round(100*t['pnl']/STAKE,2) if t.get('pnl') is not None else '')
+        w.writerow([row.get(c,'') if row.get(c) is not None else '' for c in LEDGER_COLS])
+    return f.getvalue()
+
+def _money(x): return ('+' if x>=0 else '−')+'$%.2f'%abs(x)
+def _pct(x): return '—' if x is None else '%+.1f%%'%(x*100)
+def _held(td):
+    m=int(td.total_seconds()//60); return '%dm'%m if m<60 else '%dh %02dm'%(m//60,m%60)
+
+def score_line(s):
+    b=scoreboard(s)
+    if not b['closed']: return 'Scoreboard: no finished trades yet · %d open'%b['open']
+    return 'Scoreboard: %d finished · **%.0f%%** win rate · avg **%s** per trade · total **%s**'%(b['closed'],100*b['win_rate'],_pct(b['avg_return']),_money(b['pnl']))
+
+def buy_embed(p, now):
+    fill=p['price']*(1+COST)
+    return {'title':'🟢 BUY · $%s · paper trade'%p['symbol'][:20],'color':5763719,
+            'description':'Simulated **$10** buy at **%s** (%s after %.1f%% fees/slippage).\nSell rules, whichever comes first: %s\n'
+                          '_Paper only: no real coins are bought._'%(price(p['price']),price(fill),COST*100,rules_text()),'timestamp':now.isoformat()}
+
+def sell_embed(t, now, s):
+    win=t['pnl']>0; label=REASONS.get(t.get('reason'),t.get('reason') or 'Sold')
+    move=(t['exit']/t['entry']-1) if t.get('exit') and t['entry'] else 0
+    lines=['Bought $10 at %s · sold at %s (price %s) after %s'%(price(t['entry']),price(t.get('exit') or 0),_pct(move),_held(now-dt.datetime.fromisoformat(t['opened']))),
+           '%s **%s** (%s on $10, after fees)'%('✅ Win:' if win else '❌ Loss:',_money(t['pnl']),_pct(t['pnl']/STAKE)),
+           score_line(s)]
+    return {'title':'🔴 SELL · $%s · %s'%(t['symbol'][:20],label),'color':5763719 if win else 15548997,'description':'\n'.join(lines),
+            'footer':{'text':'Paper trade only · not advice'},'timestamp':now.isoformat()}
+
+def board_payload(s, now):
+    b=scoreboard(s); old=scoreboard(s,current=False)
+    rows=['**Rules:** $10 per alert · %s'%rules_text(),
+          '**Finished trades:** %d (%d wins · %d losses)'%(b['closed'],b['wins'],b['losses']),
+          '**Win rate:** %s'%('—' if b['win_rate'] is None else '%.0f%%'%(100*b['win_rate'])),
+          '**Average return per trade:** %s'%_pct(b['avg_return']),
+          '**Total P&L:** %s'%_money(b['pnl'])]
+    if b['open']: rows.append('**Open now:** %d trade%s (%s if sold now)'%(b['open'],'' if b['open']==1 else 's',_money(b['open_pnl'])))
+    if b['best']: rows.append('Best: $%s %s · Worst: $%s %s'%(b['best']['symbol'],_money(b['best']['pnl']),b['worst']['symbol'],_money(b['worst']['pnl'])))
+    if old['trades']: rows.append('_Earlier rules (half out at 2x, −50%%, 7 days): %d trades, %s finished P&L._'%(old['trades'],_money(old['pnl'])))
+    if b['closed']<30: rows.append('_Small sample: give it a few weeks before reading much into this._')
+    return {'username':'Meme Radar','allowed_mentions':{'parse':[]},'embeds':[{'title':'📊 Meme Radar paper scoreboard','color':15844367,
+            'description':'\n'.join(rows),'timestamp':now.isoformat(),'footer':{'text':'Paper trades only · high risk · not advice · updates itself'}}]}
+
+def _split(hook):
+    base,_,q=hook.partition('?'); return base,q
+
+def post_message(hook, p, opener=urllib.request.urlopen):
+    """POST and return the new message id (None on failure)."""
+    base,q=_split(hook); url=base+'?wait=true'+('&'+q if q else '')
+    try:
+        req=urllib.request.Request(url,data=json.dumps(p).encode(),headers={'Content-Type':'application/json','User-Agent':'MemeRadar/1.0'},method='POST')
+        with opener(req,timeout=20) as r: return json.loads(r.read().decode()).get('id')
+    except Exception: return None
+
+def edit_message(hook, mid, p, opener=urllib.request.urlopen):
+    """PATCH an earlier webhook message. True, False (try later) or 'missing' (deleted: post a new one)."""
+    base,q=_split(hook); url=base+'/messages/'+mid+('?'+q if q else '')
+    try:
+        req=urllib.request.Request(url,data=json.dumps(p).encode(),headers={'Content-Type':'application/json','User-Agent':'MemeRadar/1.0'},method='PATCH')
+        with opener(req,timeout=20) as r: return 200<=r.status<300
+    except urllib.error.HTTPError as e: return 'missing' if e.code==404 else False
+    except Exception: return False
+
+def update_board(s, now, hook=None, post=post_message, edit=edit_message, force=False):
+    """Keep one scoreboard message up to date (edited in place). Returns what it did."""
+    hook=HOOK if hook is None else hook
+    if not hook: return 'no_webhook'
+    if not (force or s.get('board_dirty')): return 'unchanged'
+    p=board_payload(s,now); b=s.setdefault('board',{})
+    if b.get('id'):
+        r=edit(hook,b['id'],p)
+        if r is True: s['board_dirty']=False; return 'edited'
+        if r!='missing': return 'edit_failed'
+    mid=post(hook,p)
+    if mid: b['id']=mid; s['board_dirty']=False; return 'posted'
+    return 'post_failed'
 
 # --- loop ---------------------------------------------------------------------------------------------------------------------
 def load(path=STATE_PATH):
@@ -187,7 +318,7 @@ def save(s, now, path=STATE_PATH):
     s['launches']=[l for l in s['launches'] if l['at']>=cut]
     s['holders']={k:v for k,v in s['holders'].items() if v[-1][0]>=cut}
     s['checked']={k:v for k,v in s['checked'].items() if isinstance(v,dict) and v['at']>=cut}
-    keep=(now-dt.timedelta(days=30)).isoformat(); s['trades']=[t for t in s['trades'] if t['status']=='open' or t.get('closed','')>=keep]
+    keep=(now-dt.timedelta(days=30)).isoformat()                 # trades are the paper ledger: never pruned
     s['alerted']={k:v for k,v in s['alerted'].items() if v>=keep}
     Path(path).parent.mkdir(parents=True,exist_ok=True); Path(path).write_text(json.dumps(s,default=str))
 
@@ -251,7 +382,7 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
                 open_trade(s,p,now,practice=True,score_=sc)
             continue
         if dry: log('WOULD ALERT',p['symbol'],sc,parts,checks); s['alerted'][p['mint']]=now.isoformat(); continue
-        if send(HOOK,payload([alert(p,sc,parts,age,checks,holders,cluster(p))])):
+        if send(HOOK,payload([alert(p,sc,parts,age,checks,holders,cluster(p)),buy_embed(p,now)])):
             s['alerted'][p['mint']]=now.isoformat(); open_trade(s,p,now,score_=sc); posts+=1
     # paper trades: refresh prices for open positions (up to 30 pools per call)
     opens=[t for t in s['trades'] if t['status']=='open']
@@ -261,11 +392,14 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
         except Exception as e: log('price error',type(e).__name__); continue
         for t in chunk:
             ev=update_trade(t,px.get(t['pool']),now)
-            if ev and not dry and not t.get('practice'):
-                r=record(s); v=value(t)
+            if not ev: continue
+            s['board_dirty']=True
+            if dry or t.get('practice'): continue
+            if t['status']=='closed': send(HOOK,payload([sell_embed(t,now,s)],ping=False))
+            else:                                                      # earlier rules: half out at 2x
+                v=value(t)
                 send(HOOK,payload([{'title':'📒 $%s · %s'%(t['symbol'],ev),'color':9807270,
-                    'description':'$10 paper buy is now worth **$%.2f** (%+.0f%%)\nRadar record: %d alerts · %d closed · %d wins · %s$%.2f overall'%(
-                        v,(v/STAKE-1)*100,r['alerts'],r['closed'],r['wins'],'+' if r['pnl']>=0 else '−',abs(r['pnl']))}],ping=False))
+                    'description':'$10 paper buy is now worth **$%.2f** (%+.0f%%)\n%s'%(v,(v/STAKE-1)*100,score_line(s))}],ping=False))
     return posts, sorted(rows,key=lambda r:(r[0],r[1]),reverse=True)[:8]
 
 def diagnose():
@@ -290,13 +424,16 @@ def main():
     mode=os.environ.get('MODE','run'); dry=mode=='probe'
     if mode=='diagnose': diagnose(); return
     minutes=int(os.environ.get('PROBE_MINUTES','12')) if dry else MAX_MINUTES
-    s=load(); start=time.time(); total=0
+    s=load(); start=time.time(); total=0; first=True
     try:
         while True:
-            now=dt.datetime.now(dt.timezone.utc); n,top=tick(s,now,dry=dry); total+=n
+            now=dt.datetime.now(dt.timezone.utc)
+            n,top=tick(s,now,dry=dry); total+=n
+            if not dry: update_board(s,now,force=first)                # refresh once per run, then whenever a trade opens or closes
+            first=False
             if dry: print(now.strftime('%H:%M'),'top:',[(sc,sym,parts) for sc,sym,parts in top[:5]])
             if (time.time()-start)/60>=minutes: break
             save(s,now); time.sleep(POLL)
     finally: save(s,dt.datetime.now(dt.timezone.utc))
-    print(json.dumps({'alerts':total,'record':record(s),'practice':record(s,practice=True)}))
+    print(json.dumps({'alerts':total,'record':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s)}))
 if __name__=='__main__': main()
