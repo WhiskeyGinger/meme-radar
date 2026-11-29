@@ -30,6 +30,11 @@ jobs:
           path: .state
           key: radar-state-${{ github.run_id }}
           restore-keys: radar-state-
+      - name: Restore the paper ledger from radar-data if the cache is gone
+        run: |
+          test -f .state/radar.json && exit 0
+          mkdir -p .state
+          git fetch -q --depth=1 origin radar-data && git show FETCH_HEAD:radar.json > .state/radar.json && echo "ledger restored" || rm -f .state/radar.json
       - name: Watch
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -52,7 +57,8 @@ jobs:
           python - <<'PY'
           import json, radar as R
           s=json.load(open('out/radar.json'))
-          json.dump({'live':R.record(s),'practice':R.record(s,practice=True)},open('out/summary.json','w'),indent=1)
+          json.dump(R.summary(s),open('out/summary.json','w'),indent=1)
+          open('out/ledger.csv','w').write(R.ledger_csv(s))
           PY
           cd out
           git init -q -b radar-data
