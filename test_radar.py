@@ -78,20 +78,37 @@ class Radar(unittest.TestCase):
             if '/tokens/' in url and url.endswith('/info'): return {'data':{'attributes':{'holders':{'count':1500}}}}
             if 'pools/multi' in url: return {'data':[pool('PX','MX','GIGACAT',px=0.002)],'included':[tok('MX','GIGACAT')]}
             raise AssertionError(url)
-        s=R.load(Path(d,'s.json'))
-        n,top=R.tick(s,NOW,fetch,lambda h,p:sent.append(p) or True,log=lambda *a:None)
+        s=R.load(Path(d,'s.json')); posted=[]; edits=[]
+        clock=lambda: NOW+dt.timedelta(seconds=20)                         # the post goes out 20 s after the scan
+        kw=dict(log=lambda *a:None,clock=clock,post=lambda p: posted.append(p) or 'm1',edit=lambda mid,p: edits.append((mid,p)))
+        n,top=R.tick(s,NOW,fetch,lambda h,p:sent.append(p) or True,**kw)
         self.assertEqual(n,1); e=sent[0]['embeds'][0]; self.assertTrue(e['title'].endswith('🐸 MEME RADAR · $GIGACAT'))
         self.assertIn('🚨 Viral signal: 7 coins named "GIGACAT"',e['description']); self.assertIn('✅ Mint revoked',e['description'])
-        buy=sent[0]['embeds'][1]; self.assertEqual(buy['title'],'🟢 BUY · $GIGACAT · paper trade')
-        self.assertIn('Simulated **$10** buy at **$0.001**',buy['description']); self.assertIn('+50% take profit · 🛑 −30% stop loss · ⏰ 24 h',buy['description'])
-        self.assertEqual(len(s['trades']),1)
-        n,_=R.tick(s,NOW+dt.timedelta(minutes=1),fetch,lambda h,p:sent.append(p) or True,log=lambda *a:None)
-        self.assertEqual(n,0); sell=sent[-1]['embeds'][0]; self.assertEqual(sell['title'],'🔴 SELL · $GIGACAT · 🎯 Take profit')
-        self.assertIn('✅ Win: **+$9.41**',sell['description']); self.assertIn('Scoreboard: 1 finished · **100%** win rate',sell['description'])
-        self.assertNotIn('content',sent[-1])                              # sells don't ping the role
+        buy=sent[0]['embeds'][1]; self.assertEqual(buy['title'],'🟢 BUY · $GIGACAT · paper trade v2')
+        self.assertIn('Spotted at **$0.001**',buy['description']); self.assertIn('price right after this post',buy['description'])
+        self.assertIn('+50% take profit · 🛑 −30% stop loss · ⏰ 24 h',buy['description'])
+        t=s['trades'][0]                                                   # bought at the price fetched after the post, not the scan price
+        self.assertEqual((t['version'],t['spotted_price'],t['entry'],t['spotted_at'],t['posted_at'],t['opened']),
+                         ('v2',0.001,0.002,NOW.isoformat(),clock().isoformat(),clock().isoformat()))
+        self.assertEqual(t['buy_move'],1.0)
+        R.tick(s,NOW+dt.timedelta(minutes=1),fetch,lambda h,p:sent.append(p) or True,**kw)
+        self.assertEqual((len(sent),posted),(1,[]))                         # same price as the buy: no sell
+        later={'data':[pool('PX','MX','GIGACAT',px=0.0031)],'included':[tok('MX','GIGACAT')]}
+        after={'data':[pool('PX','MX','GIGACAT',px=0.0033)],'included':[tok('MX','GIGACAT')]}
+        def fetch2(url):
+            if 'pools/multi' in url: return after if url.endswith('?include=base_token') and 'PX?' in url and posted else later
+            return fetch(url)
+        R.tick(s,NOW+dt.timedelta(minutes=2),fetch2,lambda h,p:sent.append(p) or True,**kw)
+        sig=posted[0]['embeds'][0]; self.assertEqual(sig['title'],'🔴 SELL · $GIGACAT · 🎯 Take profit')
+        self.assertIn('Sell signal at **$0.0031**',sig['description']); self.assertNotIn('content',posted[0])   # sells don't ping the role
+        self.assertEqual((t['status'],t['exit'],t['signal']['price'],t['reason']),('closed',0.0033,0.0031,'take_profit'))  # sold at the after-post price
+        self.assertEqual(edits[0][0],'m1'); sell=edits[0][1]['embeds'][0]
+        self.assertIn('Spotted at $0.001 · 🟢 BUY posted 20s later · bought at $0.002 (+100.0% since spotted)',sell['description'])
+        self.assertIn('sold right after this post at $0.0033',sell['description'])
+        self.assertIn('✅ Win:',sell['description']); self.assertIn('v2 Scoreboard: 1 finished · **100%** win rate',sell['description'])
         btn=sent[0]['components'][0]['components'][0]                     # buy alert carries the Pump.fun link button
         self.assertEqual((btn['type'],btn['style'],btn['label'],btn['url']),(2,5,'Buy on Pump.fun','https://pump.fun/coin/MX'))
-        self.assertNotIn('components',sent[-1])                           # sells don't
+        self.assertNotIn('components',posted[0])                          # sells don't
 
 class Fixes(unittest.TestCase):
     def test_costs_make_paper_trades_realistic(self):
@@ -140,7 +157,7 @@ class Scoreboard(unittest.TestCase):
     def trades(self):
         s={'trades':[]}; p={'mint':'M','pool':'P','symbol':'A','price':1.0}
         for i,exit_ in enumerate((1.6,0.6,1.2,None)):
-            t=R.open_trade(s,dict(p,symbol='C%d'%i),NOW)
+            t=R.open_trade(s,dict(p,symbol='C%d'%i),NOW); t['version']='v2'
             if exit_: R.update_trade(t,exit_,NOW+dt.timedelta(hours=25 if exit_==1.2 else 1))
         R.open_trade(s,dict(p,symbol='PR'),NOW,practice=True)
         old=R.open_trade(s,dict(p,symbol='OLD'),NOW); [old.pop(k) for k in ('tp','sl','max_hours')]; R.update_trade(old,0.4,NOW+dt.timedelta(hours=1))
@@ -173,6 +190,61 @@ class Scoreboard(unittest.TestCase):
         d=tempfile.mkdtemp(); s=dict(R.load(Path(d,'none.json')),trades=s['trades']); R.save(s,NOW,Path(d,'s.json')); self.assertEqual(len(R.load(Path(d,'s.json'))['trades']),6)
         rows=R.ledger_csv(s).strip().splitlines(); self.assertEqual(len(rows),7); self.assertTrue(rows[0].startswith('opened,closed,symbol'))
         self.assertIn('take_profit',R.ledger_csv(s))
+
+class PostTimed(unittest.TestCase):
+    """v2: buy right after the 🟢 BUY post, sell right after the 🔴 SELL post, 24 h timed from the BUY post."""
+    P={'mint':'M','pool':'P','symbol':'FROG','price':1.0}
+    def setUp(self):
+        old=R.COST; R.COST=0.0; self.addCleanup(setattr,R,'COST',old)
+    def px(self, *prices):
+        it=iter(prices)
+        def fetch(url):
+            v=next(it)
+            if isinstance(v,Exception): raise v
+            return {'data':[pool('P','M','FROG',px=v)],'included':[tok('M','FROG')]}
+        return fetch
+    def test_buy_uses_price_after_post(self):
+        s={'trades':[]}; posted=NOW+dt.timedelta(seconds=40)
+        t=R.open_after_post(s,self.P,NOW,self.px(1.1),lambda: posted)
+        self.assertEqual((t['entry'],t['spotted_price'],t['posted_at'],t['opened'],t['status']),(1.1,1.0,posted.isoformat(),posted.isoformat(),'open'))
+        self.assertAlmostEqual(t['units'],10/1.1); self.assertAlmostEqual(t['buy_move'],0.1)
+        self.assertIsNone(R.sell_rule(t,1.6,NOW+dt.timedelta(hours=1)))              # +45% from the post price is not +50%
+        self.assertEqual(R.sell_rule(t,1.66,NOW+dt.timedelta(hours=1)),'take_profit')
+        self.assertEqual(R.sell_rule(t,0.77,NOW+dt.timedelta(hours=1)),'stop_loss')
+        self.assertIsNone(R.sell_rule(t,1.1,NOW+dt.timedelta(hours=24)))             # 24 h counts from the post, not the scan
+        self.assertEqual(R.sell_rule(t,1.1,posted+dt.timedelta(hours=24)),'time_limit')
+    def test_missing_price_waits_for_next_check(self):
+        s=R.load(Path(tempfile.mkdtemp(),'s.json')); t=R.open_after_post(s,self.P,NOW,self.px(R.urllib.error.URLError('x')),lambda: NOW)
+        self.assertEqual((t['status'],t['entry']),('buying',None)); self.assertEqual(R.value(t),10)
+        self.assertEqual(R.scoreboard(s)['open'],1)
+        R.tick(s,NOW+dt.timedelta(minutes=1),lambda u: {'data':[pool('P','M','FROG',px=1.2)],'included':[tok('M','FROG')]} if 'pools/multi' in u else {'data':[]},
+               lambda h,p:True,log=lambda *a:None,clock=lambda: NOW,post=lambda p:'x',edit=lambda m,p:None)
+        self.assertEqual((t['status'],t['entry']),('open',1.2))
+    def test_sell_uses_price_after_post_and_failed_post_still_sells(self):
+        for mid in ('m9',None):
+            s={'trades':[]}; t=R.open_after_post(s,self.P,NOW,self.px(1.0),lambda: NOW); edits=[]
+            R.sell_after_post(s,t,0.69,NOW+dt.timedelta(hours=2),self.px(0.6),lambda: NOW+dt.timedelta(hours=2,seconds=5),lambda p: mid,lambda m,p: edits.append(m))
+            self.assertEqual((t['status'],t['reason'],t['exit'],t['pnl']),('closed','stop_loss',0.6,-4.0))
+            self.assertAlmostEqual(t['sell_move'],0.6/0.69-1,places=4)
+            self.assertEqual(edits,['m9'] if mid else []); self.assertEqual(bool(t['signal'].get('post_failed')),mid is None)
+    def test_sell_price_missing_waits(self):
+        s=R.load(Path(tempfile.mkdtemp(),'s.json')); t=R.open_after_post(s,self.P,NOW,self.px(1.0),lambda: NOW)
+        R.sell_after_post(s,t,1.5,NOW+dt.timedelta(hours=1),self.px(R.urllib.error.URLError('x')),lambda: NOW,lambda p:'m',lambda m,p:None)
+        self.assertEqual(t['status'],'selling')
+        R.tick(s,NOW+dt.timedelta(hours=1,minutes=1),lambda u: {'data':[pool('P','M','FROG',px=1.4)],'included':[tok('M','FROG')]} if 'pools/multi' in u else {'data':[]},
+               lambda h,p:True,log=lambda *a:None,clock=lambda: NOW,post=lambda p:'x',edit=lambda m,p:None)
+        self.assertEqual((t['status'],t['exit'],t['reason']),('closed',1.4,'take_profit'))
+    def test_versions_stay_separate(self):
+        s={'trades':[]}
+        old=R.open_trade(s,self.P,NOW); R.update_trade(old,1.5,NOW+dt.timedelta(hours=1))          # v1: priced at the scan
+        new=R.open_after_post(s,self.P,NOW,self.px(1.0),lambda: NOW)
+        self.assertEqual((R.version_of(old),R.version_of(new)),('v1','v2'))
+        self.assertEqual((R.scoreboard(s)['trades'],R.scoreboard(s,version='v1')['closed']),(1,1))
+        sm=R.summary(s); self.assertEqual((sm['version'],sm['scoreboard']['version'],sm['v1_scoreboard']['trades']),('v2','v2',1))
+        e=R.board_payload(s,NOW)['embeds'][0]; self.assertIn('**Version v2:**',e['description'])
+        self.assertIn('v1 (bought at the scan price, before the post), kept separate: 1 trades',e['fields'][-1]['value'])
+        rows=R.ledger_csv(s).splitlines(); self.assertIn('version,spotted_at,spotted_price,posted_at',rows[0])
+        self.assertTrue(rows[2].split(',')[16]=='v2')
 
 class PaperOnly(unittest.TestCase):
     def test_no_real_trading_code(self):
@@ -231,16 +303,17 @@ class Graduates(unittest.TestCase):
             if 'rugcheck' in url: return SAFE
             raise AssertionError(url)
         s=R.load(Path(d,'s.json')); old=R.ALERT_AT; R.ALERT_AT=101; self.addCleanup(setattr,R,'ALERT_AT',old)
-        n,_=R.tick(s,now,fetch,lambda h,p:sent.append(p) or True,log=lambda *a:None)
+        n,_=R.tick(s,now,fetch,lambda h,p:sent.append(p) or True,log=lambda *a:None,clock=lambda: now)
         return s,n,sent,urls
     def test_end_to_end_alert_with_buy(self):
         s,n,sent,urls=self.run_flow()
         self.assertEqual(n,1); e=sent[0]['embeds']; self.assertEqual(e[0]['title'],'🎓 GRADUATE · $GRAD')
         self.assertIn('Left Pump.fun **10m ago** (filled its curve in 30m)',e[0]['description'])
         self.assertIn('Price vs graduation: **+33.3%**',e[0]['description']); self.assertIn('🔗 X',e[0]['description'])
-        self.assertEqual(e[1]['title'],'🟢 BUY · $GRAD · 🎓 Graduates · paper trade')
+        self.assertEqual(e[1]['title'],'🟢 BUY · $GRAD · 🎓 Graduates · paper trade v2')
         self.assertEqual(sent[0]['components'][0]['components'][0]['url'],'https://pump.fun/coin/Gpump')
-        t=s['trades'][0]; self.assertEqual((t['strategy'],t['practice']),('graduate',False))
+        t=s['trades'][0]; self.assertEqual((t['strategy'],t['practice'],t['version'],t['status']),('graduate',False,'v2','open'))
+        self.assertEqual(t['entry'],0.0002); self.assertTrue(any(u.endswith('pools/multi/GP?include=base_token') for u in urls))
         self.assertEqual(R.scoreboard(s,strategy='graduate')['trades'],1); self.assertEqual(R.scoreboard(s)['trades'],0)
         self.assertTrue(any(u.endswith('/report') for u in urls))
         self.assertEqual(R.summary(s)['graduate_scoreboard']['trades'],1)
@@ -253,9 +326,9 @@ class Graduates(unittest.TestCase):
         self.assertEqual((n,sent),(0,[])); self.assertTrue(any(t['practice'] and t['strategy']=='graduate' for t in s['trades']))
     def test_sell_and_board_show_graduates(self):
         s={'trades':[]}; t=R.open_trade(s,{'mint':'M','pool':'P','symbol':'G','price':1.0},NOW,strategy='graduate')
-        R.update_trade(t,0.6,NOW+dt.timedelta(hours=1)); e=R.sell_embed(t,NOW+dt.timedelta(hours=1),s)
-        self.assertEqual(e['title'],'🔴 SELL · $G · 🎓 Graduates · 🛑 Stop loss'); self.assertIn('🎓 Graduates Scoreboard: 1 finished',e['description'])
-        names=[f['name'] for f in R.board_payload(s,NOW)['embeds'][0]['fields']]; self.assertIn('🎓 Graduates (just left Pump.fun)',names)
+        R.update_trade(t,0.6,NOW+dt.timedelta(hours=1)); e=R.sell_embed(t,NOW+dt.timedelta(hours=1),s)   # a v1 trade finishing
+        self.assertEqual(e['title'],'🔴 SELL · $G · 🎓 Graduates · 🛑 Stop loss'); self.assertIn('🎓 Graduates v1 Scoreboard: 1 finished',e['description'])
+        names=[f['name'] for f in R.board_payload(s,NOW)['embeds'][0]['fields']]; self.assertIn('🎓 Graduates (just left Pump.fun) · v2',names)
         self.assertIn('graduate',R.ledger_csv(s))
 
 class BuyButton(unittest.TestCase):

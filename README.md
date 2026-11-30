@@ -3,9 +3,14 @@
 Solana meme coins with real momentum that pass rug-pull safety checks, posted to Discord, with every alert
 paper-traded so the record is public.
 
-**Paper buy and sell signals.** Every alert comes with a 🟢 BUY card: a simulated $10 buy at the current price. The radar
-then watches the price every minute and posts 🔴 SELL with the profit or loss when the first rule hits: 🎯 +50% take
-profit, 🛑 −30% stop loss, or ⏰ 24 hours. Change them with the variables `TAKE_PROFIT` (0.5), `STOP_LOSS` (0.3) and
+**Paper buy and sell signals (v2, from 2026-11-30).** Every alert comes with a 🟢 BUY card. Right after that post goes
+through, the radar fetches the coin's price and uses it as the simulated $10 buy price, so results start when members can
+actually see the alert. It then watches the price every minute; when the first rule hits (🎯 +50% take profit, 🛑 −30% stop
+loss, or ⏰ 24 hours after the BUY post) it posts 🔴 SELL, fetches the price right after that post, sells at it, and edits the
+SELL post with the profit or loss. Each trade records when the coin was spotted, when the BUY posted, the spotted price, the
+buy price, the sell-signal price and the sell price, and the scoreboard shows the average price move in both gaps. If a
+price can't be read right after a post, the trade uses the next minute's price. Trades priced at the scan (v1,
+2026-11-29 to 2026-11-30) finish under their own rules and are counted separately. Change them with the variables `TAKE_PROFIT` (0.5), `STOP_LOSS` (0.3) and
 `MAX_HOURS` (24); each trade keeps the rules it was opened with. Trades opened before 2026-11-29 finish under the earlier
 rules (half out at 2x, −50%, 7 days) and are counted separately.
 
@@ -14,7 +19,7 @@ rules (half out at 2x, −50%, 7 days) and are counted separately.
 alert is posted with a plain link instead.
 
 **Scoreboard.** One 📊 message in the channel, edited in place: win rate, average return per trade and total P&L for the
-current rules, plus open trades. The ledger (every trade, never pruned) is published to the `radar-data` branch as
+current version (v2), plus open trades and the price moves between spotting/posting and signal/selling; v1 is a separate note. The ledger (every trade, never pruned) is published to the `radar-data` branch as
 `radar.json`, `ledger.csv` and `summary.json`; Kalshi Formula 6's 🏆 leaderboard reads `summary.json`.
 
 **🎓 Graduates.** A second scanner for coins that just left Pump.fun (moved to a PumpSwap pool, LP burned). It waits out
