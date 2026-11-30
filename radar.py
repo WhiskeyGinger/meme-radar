@@ -51,14 +51,16 @@ def pools(payload):
     for p in payload.get('data',[]):
         a=p.get('attributes',{}); base=((p.get('relationships') or {}).get('base_token') or {}).get('data') or {}
         mint=(base.get('id') or '').split('_',1)[-1]; tk=toks.get(base.get('id'),{})
-        tx=(a.get('transactions') or {}).get('h1') or {}; vol=a.get('volume_usd') or {}
+        txs=a.get('transactions') or {}; tx=txs.get('h1') or {}; vol=a.get('volume_usd') or {}; t15=txs.get('m15') or {}
+        dex=(((p.get('relationships') or {}).get('dex') or {}).get('data') or {}).get('id') or ''
         try: born=dt.datetime.fromisoformat((a.get('pool_created_at') or '').replace('Z','+00:00'))
         except ValueError: born=None
         out.append({'pool':a.get('address'),'mint':mint,'symbol':tk.get('symbol') or (a.get('name') or '?').split(' /')[0],
                     'name':tk.get('name') or a.get('name') or '','price':num(a.get('base_token_price_usd')),'liq':num(a.get('reserve_in_usd')),
                     'mcap':num(a.get('market_cap_usd')) or num(a.get('fdv_usd')),'vol_h1':num(vol.get('h1')),'buys':int(num(tx.get('buys'))),
                     'sells':int(num(tx.get('sells'))),'buyers':int(num(tx.get('buyers'))),'born':born,
-                    'chg_h1':num((a.get('price_change_percentage') or {}).get('h1'))})
+                    'chg_h1':num((a.get('price_change_percentage') or {}).get('h1')),'dex':dex,
+                    'buys15':int(num(t15.get('buys'))),'sells15':int(num(t15.get('sells'))),'buyers15':int(num(t15.get('buyers'))),'vol15':num(vol.get('m15'))})
     return [p for p in out if p['mint'] and p['mint']!='So11111111111111111111111111111111111111112']
 
 def on_curve(p): return p['liq']<1 and p['mcap']>0
@@ -113,6 +115,139 @@ def score(p, now, trending, cluster, holder_growth):
     if holder_growth is None: total=(total-parts['holders'])*100/85
     return min(100,round(total)), {k:round(v) for k,v in parts.items()}, age
 
+# --- 🎓 graduates: coins that just left Pump.fun -----------------------------------------------------------------------------
+# A Pump.fun coin "graduates" when its bonding curve fills: it moves to a PumpSwap pool and the pool's liquidity is burned.
+# Since July 2026 Pump.fun's BOOST mode auto-buys for the first 5 minutes after graduation, so nothing from that window is read as
+# demand: a graduate is judged from BOOST_WAIT minutes on, until GRAD_WINDOW minutes after it graduated, then dropped.
+GRAD_ON=os.environ.get('GRADUATES','on').lower()!='off'
+GRAD_AT=int(os.environ.get('GRAD_SCORE','60') or 60)              # alert at this score or more (0-100)
+GRAD_MIN_LIQ=float(os.environ.get('GRAD_MIN_LIQUIDITY','10000') or 10000)
+BOOST_WAIT=6; GRAD_WINDOW=45; GRAD_LOOKUPS=2                       # minutes, minutes, deep lookups per minute
+GRAD_DEX='pumpswap'
+RC_FULL='https://api.rugcheck.xyz/v1/tokens/%s/report'            # the summary endpoint returns 400 for brand-new coins
+
+def is_graduate_pool(p): return p.get('dex')==GRAD_DEX and (p.get('mint') or '').endswith('pump')
+
+def grad_price(ohlcv, born):
+    """Price at graduation: the open of the pool's first minute (GeckoTerminal ohlcv_list, newest first)."""
+    try: rows=ohlcv['data']['attributes']['ohlcv_list']
+    except (KeyError,TypeError): return 0.0
+    if not rows: return 0.0
+    first=min(rows,key=lambda r:r[0])
+    return num(first[1]) if born and first[0]<=born.timestamp()+120 else 0.0      # we have the first minute, not a later one
+
+def grad_safety(info, report, pool):
+    """(passed, checks, holders, dev_pct). info = GeckoTerminal token info attributes, report = RugCheck full report."""
+    checks=[('LP burned by PumpSwap',True)]; ok=True
+    lp=info.get('launchpad_details') or {}
+    done=bool(lp.get('completed')); checks.append(('Graduated from Pump.fun' if done else 'Not a Pump.fun graduate',done)); ok=ok and done
+    mint_ok=info.get('mint_authority')=='no' and not report.get('mintAuthority'); freeze_ok=info.get('freeze_authority')=='no' and not report.get('freezeAuthority')
+    checks+=[('Mint revoked' if mint_ok else 'Mint NOT revoked',mint_ok),('Freeze revoked' if freeze_ok else 'Freeze NOT revoked',freeze_ok)]; ok=ok and mint_ok and freeze_ok
+    dev=num(info.get('developer_holding_percentage'))
+    dev_ok=dev<5; checks.append(('Creator holds %s'%('%.1f%%'%dev if dev else 'nothing'),dev_ok)); ok=ok and dev_ok
+    holders=[h for h in (report.get('topHolders') or []) if h.get('owner')!=pool and h.get('address')!=pool]
+    top10=sum(num(h.get('pct')) for h in holders[:10]); conc_ok=top10<=30
+    checks.append(('Top 10 hold %.0f%%'%top10,conc_ok)); ok=ok and conc_ok
+    insiders=sum(num(h.get('pct')) for h in holders if h.get('insider'))
+    ins_ok=not report.get('graphInsidersDetected') and insiders<5
+    checks.append(('No insider wallets' if ins_ok else 'Insider wallets found',ins_ok)); ok=ok and ins_ok
+    # PumpSwap burns a graduate's LP tokens at migration (Pump.fun docs), but RugCheck still reports "LP Unlocked" for these pools,
+    # so that one warning is ignored for graduates. Every other danger still fails the coin.
+    danger=[r.get('name') for r in (report.get('risks') or []) if (r.get('level') or '').lower()=='danger' and 'lp unlocked' not in (r.get('name') or '').lower()]
+    if report.get('rugged'): danger.insert(0,'flagged as rugged')
+    if danger: ok=False; checks.append(('Danger: '+', '.join(danger[:2]),False))
+    return ok, checks, int(num(report.get('totalHolders'))), dev
+
+def grad_score(p, gp, holders, speed_min, socials):
+    """0-100 after the BOOST window. gp = graduation price (0 = unknown), speed_min = minutes from launch to graduation (None = unknown)."""
+    parts={}
+    held=p['price']/gp if gp else None
+    parts['held']=0 if held is None or held<1 else 15+scale(held,1,1.5,10)
+    parts['buyers']=scale(p['buyers15'],20,300,20)
+    tot=p['buys15']+p['sells15']; parts['pressure']=scale(p['buys15']/tot if tot else 0,0.5,0.7,15)
+    parts['volume']=scale(p['vol15']/p['liq'] if p['liq'] else 0,0.2,2,10)
+    parts['holders']=scale(holders,100,800,10)
+    parts['speed']=0 if speed_min is None else (10 if speed_min<=30 else max(0.0,10*(360-speed_min)/330))
+    parts['socials']=min(10,socials)
+    total=sum(parts.values()); room=100
+    if held is None: room-=25
+    if speed_min is None: room-=10
+    return min(100,round(total*100/room)), {k:round(v) for k,v in parts.items()}, held
+
+def socials_of(info):
+    pts=(4 if info.get('twitter_handle') else 0)+(3 if info.get('telegram_handle') else 0)+(3 if info.get('websites') else 0)
+    names=[n for n,k in (('X','twitter_handle'),('Telegram','telegram_handle'),('website','websites')) if info.get(k)]
+    return pts, names
+
+def grad_alert(p, sc, held, age_min, speed_min, checks, holders, names):
+    lines=['Left Pump.fun **%dm ago**%s · Liquidity %s · MC %s'%(age_min,' (filled its curve in %s)'%_held(dt.timedelta(minutes=speed_min)) if speed_min is not None else '',usd(p['liq']),usd(p['mcap'])),
+           'Last 15m: %d buyers · %d%% buys · volume %s'%(p['buyers15'],round(100*p['buys15']/max(1,p['buys15']+p['sells15'])),usd(p['vol15'])),
+           ('Price vs graduation: **%s** — held up after the 5-min auto-buy'%_pct(held-1)) if held else 'Price at graduation: not available',
+           ' · '.join(('✅ ' if ok else '⚠️ ')+t for t,ok in checks)]
+    if holders: lines.append('👥 %s holders'%f'{holders:,}')
+    lines.append('🔗 '+(', '.join(names) if names else 'no socials listed'))
+    lines+=['Score **%d**/100'%sc,
+            '[DexScreener](https://dexscreener.com/solana/%s) · [RugCheck](https://rugcheck.xyz/tokens/%s)'%(p['pool'],p['mint']),'`%s`'%p['mint']]
+    return {'title':'🎓 GRADUATE · $%s'%p['symbol'][:20],'description':'\n'.join(lines),'color':3447003,
+            'footer':{'text':'Just left Pump.fun · very high risk · paper trade only · not advice'}}
+
+def track_graduates(s, new, now):
+    """Remember launches (for curve speed) and freshly graduated pools from the new-pools lists."""
+    born=s.setdefault('pumpborn',{}); g=s.setdefault('grads',{})
+    for p in new:
+        if not p['born'] or not p['mint'].endswith('pump'): continue
+        if p['dex']=='pump-fun': born.setdefault(p['mint'],int(p['born'].timestamp()))
+        elif is_graduate_pool(p) and p['mint'] not in g and now-p['born']<=dt.timedelta(minutes=GRAD_WINDOW):
+            g[p['mint']]={'pool':p['pool'],'born':p['born'].isoformat(),'symbol':p['symbol']}
+
+def check_graduates(s, now, fetch, send, log, dry, quiet):
+    """Judge tracked graduates once their BOOST window is over. Returns alerts posted."""
+    g=s.get('grads') or {}; posts=0
+    due=[(m,v) for m,v in g.items() if not v.get('done') and m not in s['alerted']
+         and dt.timedelta(minutes=BOOST_WAIT)<=now-dt.datetime.fromisoformat(v['born'])<=dt.timedelta(minutes=GRAD_WINDOW)]
+    for m,v in g.items():
+        if not v.get('done') and now-dt.datetime.fromisoformat(v['born'])>dt.timedelta(minutes=GRAD_WINDOW): v['done']='expired'
+    if not due: return 0
+    due=due[:30]; inc='?include=base_token,dex'
+    try: live={q['mint']:q for q in pools(fetch(GT+'pools/multi/'+','.join(v['pool'] for _,v in due)+inc))}
+    except Exception as e: log('graduates error',type(e).__name__); return 0
+    if dry: log('GRADS DUE',[(v['symbol'],int((now-dt.datetime.fromisoformat(v['born'])).total_seconds()//60),round(live[m]['liq']) if m in live else None,
+                              live[m]['buyers15'] if m in live else None) for m,v in due])
+    ranked=sorted(((live[m]['buyers15'],m,v) for m,v in due if m in live and live[m]['liq']>=GRAD_MIN_LIQ and live[m]['buyers15']>=20),reverse=True)
+    lookups=0
+    for _,m,v in ranked:
+        p=live[m]; b=dt.datetime.fromisoformat(v['born'])
+        cache=v.get('deep')
+        if not cache or cache['at']<(now-dt.timedelta(minutes=10)).isoformat():
+            if lookups>=GRAD_LOOKUPS: continue
+            lookups+=1
+            try:                                                       # each piece is kept, so an outage only retries what's missing
+                if 'info' not in v:
+                    a_=((fetch(GT_TOKEN%m).get('data') or {}).get('attributes') or {})
+                    v['info']={k:a_.get(k) for k in ('mint_authority','freeze_authority','developer_holding_percentage','launchpad_details',
+                                                      'twitter_handle','telegram_handle','websites')}
+                    if not (v['info'].get('launchpad_details') or {}).get('completed'): v['done']='not_graduate'; continue
+                if 'gp' not in v: v['gp']=grad_price(fetch(GT+'pools/%s/ohlcv/minute?aggregate=1&limit=60'%p['pool']),b)
+                rep=fetch(RC_FULL%m)
+            except Exception as e: log('graduate lookup',p['symbol'],getattr(e,'code',type(e).__name__)); continue
+            finally: sleep_between(1.5)
+            info=v['info']; ok,checks,holders,dev=grad_safety(info,rep,p['pool']); pts,names=socials_of(info)
+            cache=v['deep']={'at':now.isoformat(),'ok':ok,'checks':checks,'holders':holders,'socials':pts,'names':names}
+        launched=s.get('pumpborn',{}).get(m); speed=(b.timestamp()-launched)/60 if launched else None
+        sc,parts,held=grad_score(p,v.get('gp') or 0,cache['holders'],speed,cache['socials'])
+        v['last']={'at':now.isoformat(),'score':sc}
+        if dry: log('GRADUATE',p['symbol'],sc,parts,'PASS' if cache['ok'] else 'FAIL',[t for t,good in cache['checks'] if not good] or '')
+        if not cache['ok'] or sc<GRAD_AT: continue
+        v['done']='traded'
+        if quiet:                                                   # overnight: practice trade, not posted
+            open_trade(s,p,now,practice=True,score_=sc,strategy='graduate'); continue
+        if dry: log('WOULD ALERT GRADUATE',p['symbol'],sc); s['alerted'][m]=now.isoformat(); continue
+        age=int((now-b).total_seconds()//60)
+        if send(HOOK,payload([grad_alert(p,sc,held,age,speed,cache['checks'],cache['holders'],cache['names']),buy_embed(p,now,'graduate')])):
+            s['alerted'][m]=now.isoformat(); open_trade(s,p,now,score_=sc,strategy='graduate'); posts+=1
+        else: v['done']=None
+    return posts
+
 # --- messages -----------------------------------------------------------------------------------------------------------------
 def usd(x):
     return '$%.1fM'%(x/1e6) if x>=1e6 else '$%dK'%round(x/1e3) if x>=1e3 else '$%.0f'%x
@@ -161,12 +296,15 @@ def rules_text(tp=None, sl=None, hours=None):
     tp=TAKE_PROFIT if tp is None else tp; sl=STOP_LOSS if sl is None else sl; hours=MAX_HOURS if hours is None else hours
     return '🎯 +%g%% take profit · 🛑 −%g%% stop loss · ⏰ %g h limit'%(tp*100,sl*100,hours)
 
-def open_trade(s, p, now, practice=False, score_=None):
+STRATEGIES={'radar':'🐸 Radar','graduate':'🎓 Graduates'}
+def strategy_of(t): return t.get('strategy') or 'radar'
+
+def open_trade(s, p, now, practice=False, score_=None, strategy='radar'):
     """$10 paper buy at the quoted price plus COST (fee + slippage); exits pay COST too (see update_trade)."""
     fill=p['price']*(1+COST)
     s['trades'].append({'mint':p['mint'],'pool':p['pool'],'symbol':p['symbol'],'entry':p['price'],'fill':fill,'opened':now.isoformat(),
                         'units':STAKE/fill if fill else 0,'cash':0.0,'half_out':False,'status':'open','checks':[],'practice':practice,'score':score_,
-                        'tp':TAKE_PROFIT,'sl':STOP_LOSS,'max_hours':MAX_HOURS})
+                        'tp':TAKE_PROFIT,'sl':STOP_LOSS,'max_hours':MAX_HOURS,'strategy':strategy})
     s['board_dirty']=True
     return s['trades'][-1]
 
@@ -202,10 +340,10 @@ def record(s, practice=False):
     wins=sum(1 for t in closed if t['pnl']>0)
     return {'alerts':len(ts),'closed':len(closed),'wins':wins,'pnl':round(pnl,2)}
 
-def scoreboard(s, practice=False, current=True):
+def scoreboard(s, practice=False, current=True, strategy='radar'):
     """Win rate, average return per trade and total P&L over finished trades. current=True: only trades opened under the
     present sell rules (each trade stores its rules); current=False: only trades from the earlier rules."""
-    ts=[t for t in s['trades'] if bool(t.get('practice'))==practice and ('tp' in t)==current]
+    ts=[t for t in s['trades'] if bool(t.get('practice'))==practice and ('tp' in t)==current and strategy_of(t)==strategy]
     closed=[t for t in ts if t['status']=='closed']; opened=[t for t in ts if t['status']=='open']
     wins=sum(1 for t in closed if t['pnl']>0); pnl=sum(t['pnl'] for t in closed)
     rets=[t['pnl']/STAKE for t in closed]
@@ -220,16 +358,17 @@ def scoreboard(s, practice=False, current=True):
 def summary(s):
     """What the radar-data branch publishes in summary.json (read by Kalshi Formula 6's 🏆 leaderboard)."""
     return {'live':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s),'earlier_rules':scoreboard(s,current=False),
-            'practice_scoreboard':scoreboard(s,practice=True),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
+            'practice_scoreboard':scoreboard(s,practice=True),'graduate_scoreboard':scoreboard(s,strategy='graduate'),
+            'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
             'stake':STAKE,'cost_per_side':COST,'text':rules_text()},'paper_only':True}
 
-LEDGER_COLS=('opened','closed','symbol','mint','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours')
+LEDGER_COLS=('opened','closed','symbol','mint','strategy','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours')
 def ledger_csv(s):
     """Every paper trade, one row each (published as ledger.csv on the radar-data branch)."""
     import csv, io
     f=io.StringIO(); w=csv.writer(f); w.writerow(LEDGER_COLS)
     for t in sorted(s['trades'],key=lambda t:t['opened']):
-        row=dict(t,practice=bool(t.get('practice')),return_pct=round(100*t['pnl']/STAKE,2) if t.get('pnl') is not None else '')
+        row=dict(t,strategy=strategy_of(t),practice=bool(t.get('practice')),return_pct=round(100*t['pnl']/STAKE,2) if t.get('pnl') is not None else '')
         w.writerow([row.get(c,'') if row.get(c) is not None else '' for c in LEDGER_COLS])
     return f.getvalue()
 
@@ -238,14 +377,14 @@ def _pct(x): return '—' if x is None else '%+.1f%%'%(x*100)
 def _held(td):
     m=int(td.total_seconds()//60); return '%dm'%m if m<60 else '%dh %02dm'%(m//60,m%60)
 
-def score_line(s):
-    b=scoreboard(s)
-    if not b['closed']: return 'Scoreboard: no finished trades yet · %d open'%b['open']
-    return 'Scoreboard: %d finished · **%.0f%%** win rate · avg **%s** per trade · total **%s**'%(b['closed'],100*b['win_rate'],_pct(b['avg_return']),_money(b['pnl']))
+def score_line(s, strategy='radar'):
+    b=scoreboard(s,strategy=strategy); pre='' if strategy=='radar' else STRATEGIES[strategy]+' '
+    if not b['closed']: return pre+'Scoreboard: no finished trades yet · %d open'%b['open']
+    return pre+'Scoreboard: %d finished · **%.0f%%** win rate · avg **%s** per trade · total **%s**'%(b['closed'],100*b['win_rate'],_pct(b['avg_return']),_money(b['pnl']))
 
-def buy_embed(p, now):
+def buy_embed(p, now, strategy='radar'):
     fill=p['price']*(1+COST)
-    return {'title':'🟢 BUY · $%s · paper trade'%p['symbol'][:20],'color':5763719,
+    return {'title':'🟢 BUY · $%s · %spaper trade'%(p['symbol'][:20],'' if strategy=='radar' else STRATEGIES[strategy]+' · '),'color':5763719,
             'description':'Simulated **$10** buy at **%s** (%s after %.1f%% fees/slippage).\nSell rules, whichever comes first: %s\n'
                           '_Paper only: no real coins are bought._'%(price(p['price']),price(fill),COST*100,rules_text()),'timestamp':now.isoformat()}
 
@@ -254,23 +393,31 @@ def sell_embed(t, now, s):
     move=(t['exit']/t['entry']-1) if t.get('exit') and t['entry'] else 0
     lines=['Bought $10 at %s · sold at %s (price %s) after %s'%(price(t['entry']),price(t.get('exit') or 0),_pct(move),_held(now-dt.datetime.fromisoformat(t['opened']))),
            '%s **%s** (%s on $10, after fees)'%('✅ Win:' if win else '❌ Loss:',_money(t['pnl']),_pct(t['pnl']/STAKE)),
-           score_line(s)]
+           score_line(s,strategy_of(t))]
+    if strategy_of(t)!='radar': label=STRATEGIES[strategy_of(t)]+' · '+label
     return {'title':'🔴 SELL · $%s · %s'%(t['symbol'][:20],label),'color':5763719 if win else 15548997,'description':'\n'.join(lines),
             'footer':{'text':'Paper trade only · not advice'},'timestamp':now.isoformat()}
 
-def board_payload(s, now):
-    b=scoreboard(s); old=scoreboard(s,current=False)
-    rows=['**Rules:** $10 per alert · %s'%rules_text(),
-          '**Finished trades:** %d (%d wins · %d losses)'%(b['closed'],b['wins'],b['losses']),
+def _board_rows(b):
+    rows=['**Finished trades:** %d (%d wins · %d losses)'%(b['closed'],b['wins'],b['losses']),
           '**Win rate:** %s'%('—' if b['win_rate'] is None else '%.0f%%'%(100*b['win_rate'])),
           '**Average return per trade:** %s'%_pct(b['avg_return']),
           '**Total P&L:** %s'%_money(b['pnl'])]
     if b['open']: rows.append('**Open now:** %d trade%s (%s if sold now)'%(b['open'],'' if b['open']==1 else 's',_money(b['open_pnl'])))
     if b['best']: rows.append('Best: $%s %s · Worst: $%s %s'%(b['best']['symbol'],_money(b['best']['pnl']),b['worst']['symbol'],_money(b['worst']['pnl'])))
-    if old['trades']: rows.append('_Earlier rules (half out at 2x, −50%%, 7 days): %d trades, %s finished P&L._'%(old['trades'],_money(old['pnl'])))
-    if b['closed']<30: rows.append('_Small sample: give it a few weeks before reading much into this._')
+    return '\n'.join(rows)
+
+def board_payload(s, now):
+    b=scoreboard(s); g=scoreboard(s,strategy='graduate'); old=scoreboard(s,current=False)
+    fields=[{'name':'🐸 Radar alerts','value':_board_rows(b),'inline':False}]
+    if GRAD_ON or g['trades']: fields.append({'name':'🎓 Graduates (just left Pump.fun)','value':_board_rows(g),'inline':False})
+    notes=[]
+    if old['trades']: notes.append('Earlier rules (half out at 2x, −50%%, 7 days): %d trades, %s finished P&L.'%(old['trades'],_money(old['pnl'])))
+    if b['closed']+g['closed']<30: notes.append('Small sample: give it a few weeks before reading much into this.')
+    if notes: fields.append({'name':'Notes','value':'\n'.join('_%s_'%n for n in notes),'inline':False})
     return {'username':'Meme Radar','allowed_mentions':{'parse':[]},'embeds':[{'title':'📊 Meme Radar paper scoreboard','color':15844367,
-            'description':'\n'.join(rows),'timestamp':now.isoformat(),'footer':{'text':'Paper trades only · high risk · not advice · updates itself'}}]}
+            'description':'**Rules:** $10 per alert · %s'%rules_text(),'fields':fields,'timestamp':now.isoformat(),
+            'footer':{'text':'Paper trades only · high risk · not advice · updates itself'}}]}
 
 def _split(hook):
     base,_,q=hook.partition('?'); return base,q
@@ -318,6 +465,8 @@ def save(s, now, path=STATE_PATH):
     s['launches']=[l for l in s['launches'] if l['at']>=cut]
     s['holders']={k:v for k,v in s['holders'].items() if v[-1][0]>=cut}
     s['checked']={k:v for k,v in s['checked'].items() if isinstance(v,dict) and v['at']>=cut}
+    s['grads']={k:v for k,v in (s.get('grads') or {}).items() if v['born']>=cut}
+    old=int((now-dt.timedelta(hours=6)).timestamp()); s['pumpborn']={k:v for k,v in (s.get('pumpborn') or {}).items() if v>=old}
     keep=(now-dt.timedelta(days=30)).isoformat()                 # trades are the paper ledger: never pruned
     s['alerted']={k:v for k,v in s['alerted'].items() if v>=keep}
     Path(path).parent.mkdir(parents=True,exist_ok=True); Path(path).write_text(json.dumps(s,default=str))
@@ -329,7 +478,7 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
     inc='?include=base_token'
     new=[]; trend=[]
     for page in (1,2):
-        try: new+=pools(fetch(GT+'new_pools'+inc+'&page=%d'%page))
+        try: new+=pools(fetch(GT+'new_pools'+inc+(',dex' if GRAD_ON else '')+'&page=%d'%page))
         except Exception as e: log('new_pools error',type(e).__name__)
     for d in ('&duration=5m','&duration=1h',''):
         try: trend+=pools(fetch(GT+'trending_pools'+inc+d))
@@ -341,6 +490,7 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
         n=norm_name(p); recent=(now-dt.timedelta(minutes=30)).isoformat()
         return len({l['mint'] for l in s['launches'] if l['name']==n and n and l['at']>=recent})
     trending={p['pool'] for p in trend}; cands={}
+    if GRAD_ON: track_graduates(s,new,now)
     for p in new+trend:
         if p['mint'] in s['alerted'] or not big_enough(p): continue
         if p['born'] and now-p['born']>dt.timedelta(hours=24): continue
@@ -384,6 +534,7 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
         if dry: log('WOULD ALERT',p['symbol'],sc,parts,checks); s['alerted'][p['mint']]=now.isoformat(); continue
         if send(HOOK,payload([alert(p,sc,parts,age,checks,holders,cluster(p)),buy_embed(p,now)])):
             s['alerted'][p['mint']]=now.isoformat(); open_trade(s,p,now,score_=sc); posts+=1
+    if GRAD_ON: posts+=check_graduates(s,now,fetch,send,log,dry,quiet)
     # paper trades: refresh prices for open positions (up to 30 pools per call)
     opens=[t for t in s['trades'] if t['status']=='open']
     for i in range(0,len(opens),30):
