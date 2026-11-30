@@ -156,7 +156,7 @@ class Scoreboard(unittest.TestCase):
         s=self.trades(); posted=[]; edits=[]
         post=lambda h,p: posted.append(p) or '123'
         self.assertEqual(R.update_board(s,NOW,'https://hook',post,None),'posted'); self.assertEqual(s['board']['id'],'123')
-        d=posted[0]['embeds'][0]['description']
+        e=posted[0]['embeds'][0]; d=e['description']+'\n'+'\n'.join(f['name']+'\n'+f['value'] for f in e['fields'])
         for want in ('**Win rate:** 67%','**Average return per trade:**','**Total P&L:**','**Open now:** 1 trade','Earlier rules','Small sample'):
             self.assertIn(want,d)
         self.assertEqual(R.update_board(s,NOW,'https://hook',post,None),'unchanged')
@@ -176,5 +176,82 @@ class PaperOnly(unittest.TestCase):
         src=Path(R.__file__).read_text().lower()
         for word in ('private_key','privatekey','secret_key','keypair','sendtransaction','signtransaction','jup.ag','jupiter','/swap','raydium.io/'):
             self.assertNotIn(word,src)
+
+GRAD_INFO={'mint_authority':'no','freeze_authority':'no','developer_holding_percentage':'0.0','twitter_handle':'gradx','telegram_handle':None,
+           'websites':[],'launchpad_details':{'completed':True,'completed_at':'2026-11-28T17:50:00Z'}}
+def grad_report(pool, top=(4,3,2), insider=False):
+    hs=[{'owner':pool,'pct':80.0,'insider':False}]+[{'owner':'W%d'%i,'address':'A%d'%i,'pct':x,'insider':insider} for i,x in enumerate(top)]
+    return {'topHolders':hs,'graphInsidersDetected':0,'risks':[],'rugged':False,'totalHolders':450,'mintAuthority':None,'freezeAuthority':None}
+def gpool(addr,mint,sym,dex='pumpswap',age_m=10,base=None,px=0.0002,liq=25000,b15=300,s15=150,buyers15=180,vol15=40000):
+    p=pool(addr,mint,sym,liq=liq,px=px); a=p['attributes']; a['pool_created_at']=((base or NOW)-dt.timedelta(minutes=age_m)).isoformat()
+    a['transactions']['m15']={'buys':b15,'sells':s15,'buyers':buyers15}; a['volume_usd']['m15']=str(vol15)
+    p['relationships']['dex']={'data':{'id':dex,'type':'dex'}}; return p
+
+class Graduates(unittest.TestCase):
+    def test_safety(self):
+        ok,checks,h,dev=R.grad_safety(GRAD_INFO,grad_report('POOL'),'POOL')
+        self.assertTrue(ok); self.assertIn(('Top 10 hold 9%',True),checks); self.assertEqual(h,450)   # the pool's own 80% is not a holder
+        self.assertFalse(R.grad_safety(dict(GRAD_INFO,developer_holding_percentage='12'),grad_report('POOL'),'POOL')[0])
+        self.assertFalse(R.grad_safety(GRAD_INFO,grad_report('POOL',top=(20,10,5)),'POOL')[0])
+        self.assertFalse(R.grad_safety(GRAD_INFO,grad_report('POOL',insider=True),'POOL')[0])
+        self.assertFalse(R.grad_safety(dict(GRAD_INFO,freeze_authority='yes'),grad_report('POOL'),'POOL')[0])
+        self.assertFalse(R.grad_safety(dict(GRAD_INFO,launchpad_details={'completed':False}),grad_report('POOL'),'POOL')[0])
+        self.assertFalse(R.grad_safety(GRAD_INFO,dict(grad_report('POOL'),rugged=True),'POOL')[0])
+        lp=dict(grad_report('POOL'),risks=[{'name':'Large Amount of LP Unlocked','level':'danger'}])
+        self.assertTrue(R.grad_safety(GRAD_INFO,lp,'POOL')[0])                 # false flag on PumpSwap pools
+        self.assertFalse(R.grad_safety(GRAD_INFO,dict(lp,risks=lp['risks']+[{'name':'Copycat token','level':'danger'}]),'POOL')[0])
+    def test_score_rewards_holding_up_after_boost(self):
+        p=R.pools({'data':[gpool('GP','Gpump','GRAD')],'included':[tok('Gpump','GRAD')]})[0]
+        self.assertEqual((p['dex'],p['buyers15'],p['vol15']),('pumpswap',180,40000.0)); self.assertTrue(R.is_graduate_pool(p))
+        up=R.grad_score(p,0.00016,450,20,4)[0]; down=R.grad_score(p,0.00025,450,20,4)[0]
+        self.assertGreater(up,down); self.assertEqual(R.grad_score(p,0.00025,450,20,4)[1]['held'],0)
+        self.assertGreater(R.grad_score(p,0,450,None,4)[0],0)                     # unknowns are rescaled, not zero
+    def test_grad_price_needs_the_first_minute(self):
+        born=NOW-dt.timedelta(minutes=10); first=int(born.timestamp())//60*60
+        o={'data':{'attributes':{'ohlcv_list':[[first+120,3,3,3,3,1],[first,2,2,2,2,1]]}}}
+        self.assertEqual(R.grad_price(o,born),2.0)
+        self.assertEqual(R.grad_price({'data':{'attributes':{'ohlcv_list':[[first+600,3,3,3,3,1]]}}},born),0.0)
+    def run_flow(self, age_m=10, quiet=False):
+        d=tempfile.mkdtemp(); sent=[]; urls=[]
+        now=NOW.replace(hour=8) if quiet else NOW                    # 08 UTC = 2 AM Central (quiet hours)
+        launch=gpool('CURVE','Gpump','GRAD',dex='pump-fun',age_m=40,liq=0,base=now)
+        grad=gpool('GP','Gpump','GRAD',age_m=age_m,base=now)
+        born=now-dt.timedelta(minutes=age_m); first=int(born.timestamp())//60*60
+        def fetch(url):
+            urls.append(url)
+            if 'new_pools' in url: return {'data':[launch,grad],'included':[tok('Gpump','GRAD')]} if 'page=1' in url else {'data':[]}
+            if 'trending' in url: return {'data':[]}
+            if 'pools/multi' in url: return {'data':[grad],'included':[tok('Gpump','GRAD')]}
+            if url.endswith('/info'): return {'data':{'attributes':GRAD_INFO}}
+            if 'ohlcv' in url: return {'data':{'attributes':{'ohlcv_list':[[first,0.00015,0,0,0,1]]}}}
+            if url.endswith('/report'): return grad_report('GP')
+            if 'rugcheck' in url: return SAFE
+            raise AssertionError(url)
+        s=R.load(Path(d,'s.json')); old=R.ALERT_AT; R.ALERT_AT=101; self.addCleanup(setattr,R,'ALERT_AT',old)
+        n,_=R.tick(s,now,fetch,lambda h,p:sent.append(p) or True,log=lambda *a:None)
+        return s,n,sent,urls
+    def test_end_to_end_alert_with_buy(self):
+        s,n,sent,urls=self.run_flow()
+        self.assertEqual(n,1); e=sent[0]['embeds']; self.assertEqual(e[0]['title'],'🎓 GRADUATE · $GRAD')
+        self.assertIn('Left Pump.fun **10m ago** (filled its curve in 30m)',e[0]['description'])
+        self.assertIn('Price vs graduation: **+33.3%**',e[0]['description']); self.assertIn('🔗 X',e[0]['description'])
+        self.assertEqual(e[1]['title'],'🟢 BUY · $GRAD · 🎓 Graduates · paper trade')
+        t=s['trades'][0]; self.assertEqual((t['strategy'],t['practice']),('graduate',False))
+        self.assertEqual(R.scoreboard(s,strategy='graduate')['trades'],1); self.assertEqual(R.scoreboard(s)['trades'],0)
+        self.assertTrue(any(u.endswith('/report') for u in urls))
+        self.assertEqual(R.summary(s)['graduate_scoreboard']['trades'],1)
+    def test_boost_window_is_skipped(self):
+        s,n,sent,urls=self.run_flow(age_m=3)
+        self.assertEqual((n,sent),(0,[])); self.assertFalse(any('/report' in u for u in urls))
+        self.assertIn('Gpump',s['grads'])                              # tracked, judged after minute 6
+    def test_overnight_graduates_are_practice(self):
+        s,n,sent,_=self.run_flow(quiet=True)
+        self.assertEqual((n,sent),(0,[])); self.assertTrue(any(t['practice'] and t['strategy']=='graduate' for t in s['trades']))
+    def test_sell_and_board_show_graduates(self):
+        s={'trades':[]}; t=R.open_trade(s,{'mint':'M','pool':'P','symbol':'G','price':1.0},NOW,strategy='graduate')
+        R.update_trade(t,0.6,NOW+dt.timedelta(hours=1)); e=R.sell_embed(t,NOW+dt.timedelta(hours=1),s)
+        self.assertEqual(e['title'],'🔴 SELL · $G · 🎓 Graduates · 🛑 Stop loss'); self.assertIn('🎓 Graduates Scoreboard: 1 finished',e['description'])
+        names=[f['name'] for f in R.board_payload(s,NOW)['embeds'][0]['fields']]; self.assertIn('🎓 Graduates (just left Pump.fun)',names)
+        self.assertIn('graduate',R.ledger_csv(s))
 
 if __name__=='__main__': unittest.main()

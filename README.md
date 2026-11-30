@@ -13,6 +13,14 @@ rules (half out at 2x, −50%, 7 days) and are counted separately.
 current rules, plus open trades. The ledger (every trade, never pruned) is published to the `radar-data` branch as
 `radar.json`, `ledger.csv` and `summary.json`; Kalshi Formula 6's 🏆 leaderboard reads `summary.json`.
 
+**🎓 Graduates.** A second scanner for coins that just left Pump.fun (moved to a PumpSwap pool, LP burned). It waits out
+the first 6 minutes, when Pump.fun's BOOST mode auto-buys, then judges each graduate until 45 minutes after it left. Safety:
+graduated, mint and freeze revoked, creator holds under 5%, top 10 holders (not counting the pool) at most 30%, no insider
+wallets, no RugCheck danger (RugCheck's "LP Unlocked" is ignored for these pools because PumpSwap burns the LP). Score 0–100:
+price held at or above the graduation price (25), buyers in the last 15 min (20), buy pressure (15), volume vs liquidity (10),
+holders (10), how fast it filled the curve (10), socials (10). Alerts at `GRAD_SCORE` (60), liquidity at least
+`GRAD_MIN_LIQUIDITY` ($10K), with a 🟢 BUY / 🔴 SELL on the same rules and its own scoreboard section. `GRADUATES=off` turns it off.
+
 **Paper only.** There is no wallet, key, swap or order code here, and a test fails if any is added.
 
 Score (0–100): unique buyers, holder growth, volume vs liquidity, buy pressure, freshness, trending, and a
