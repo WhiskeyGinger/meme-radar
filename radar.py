@@ -243,7 +243,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet):
             open_trade(s,p,now,practice=True,score_=sc,strategy='graduate'); continue
         if dry: log('WOULD ALERT GRADUATE',p['symbol'],sc); s['alerted'][m]=now.isoformat(); continue
         age=int((now-b).total_seconds()//60)
-        if send(HOOK,payload([grad_alert(p,sc,held,age,speed,cache['checks'],cache['holders'],cache['names']),buy_embed(p,now,'graduate')])):
+        if send(HOOK,payload([grad_alert(p,sc,held,age,speed,cache['checks'],cache['holders'],cache['names']),buy_embed(p,now,'graduate')],buy=p['mint'])):
             s['alerted'][m]=now.isoformat(); open_trade(s,p,now,score_=sc,strategy='graduate'); posts+=1
         else: v['done']=None
     return posts
@@ -268,24 +268,48 @@ def alert(p, sc, parts, age, checks, holders, cluster):
     return {'title':('🔴 TOP SIGNAL · ' if top else '')+'🐸 MEME RADAR · $%s'%p['symbol'][:20],'description':'\n'.join(lines),'color':15548997 if top else 5763719,
             'footer':{'text':'High risk · most meme coins go to zero · paper trade only · not advice'}}
 
-def payload(embeds, ping=True):
+PUMP_COIN='https://pump.fun/coin/%s'
+BUY_LABEL='Buy on Pump.fun'
+
+def buy_button(mint):
+    """Discord action row with one link-style button (style 5) to the coin's Pump.fun page. A link only: nothing is bought here."""
+    return [{'type':1,'components':[{'type':2,'style':5,'label':BUY_LABEL,'url':PUMP_COIN%mint}]}]
+
+def payload(embeds, ping=True, buy=None):
+    """buy = the coin's mint: adds the 'Buy on Pump.fun' link button (buy alerts only)."""
     m={'username':'Meme Radar','allowed_mentions':{'parse':[]},'embeds':embeds}
     if ping and PING_ROLE_ID.isdigit(): m['content']='<@&%s>'%PING_ROLE_ID; m['allowed_mentions']={'parse':[],'roles':[PING_ROLE_ID]}
+    if buy: m['components']=buy_button(buy)
     return m
 
-def deliver(hook, p, opener=urllib.request.urlopen, sleep=time.sleep):
-    if not hook: print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:600]); return True
-    url=hook+('&' if '?' in hook else '?')+'wait=true'
+def without_button(p):
+    """Fallback when Discord rejects the button: same message, button swapped for a plain link (<> stops a link preview)."""
+    q=dict(p); rows=q.pop('components',[])
+    links=['[%s](<%s>)'%(b['label'],b['url']) for r in rows for b in r.get('components',[]) if b.get('url')]
+    if links: q['content']='\n'.join(([q['content']] if q.get('content') else [])+links)
+    return q
+
+def _post(url, p, opener, sleep):
+    """True (posted), False (gave up) or 'rejected' (Discord refused the message itself: 4xx other than 429)."""
     for a in range(3):
         try:
             req=urllib.request.Request(url,data=json.dumps(p).encode(),headers={'Content-Type':'application/json','User-Agent':'MemeRadar/1.0'},method='POST')
             with opener(req,timeout=20) as r: return 200<=r.status<300
         except urllib.error.HTTPError as e:
             if e.code==429: sleep(2); continue
-            if e.code<500: return False
+            if e.code<500: return 'rejected'
         except (urllib.error.URLError,TimeoutError): pass
         sleep(2**a)
     return False
+
+def deliver(hook, p, opener=urllib.request.urlopen, sleep=time.sleep):
+    if not hook: print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:600]); return True
+    url=hook+('&' if '?' in hook else '?')+'wait=true'
+    if p.get('components'):                                          # webhooks only send components with with_components=true
+        r=_post(url+'&with_components=true',p,opener,sleep)
+        if r!='rejected': return r
+        p=without_button(p)                                          # button refused: post again with a plain link instead
+    return _post(url,p,opener,sleep) is True
 
 # --- paper trades -------------------------------------------------------------------------------------------------------------
 # Simulated only. Nothing here (or anywhere in this repo) can buy or sell a real coin.
@@ -532,7 +556,7 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False):
                 open_trade(s,p,now,practice=True,score_=sc)
             continue
         if dry: log('WOULD ALERT',p['symbol'],sc,parts,checks); s['alerted'][p['mint']]=now.isoformat(); continue
-        if send(HOOK,payload([alert(p,sc,parts,age,checks,holders,cluster(p)),buy_embed(p,now)])):
+        if send(HOOK,payload([alert(p,sc,parts,age,checks,holders,cluster(p)),buy_embed(p,now)],buy=p['mint'])):
             s['alerted'][p['mint']]=now.isoformat(); open_trade(s,p,now,score_=sc); posts+=1
     if GRAD_ON: posts+=check_graduates(s,now,fetch,send,log,dry,quiet)
     # paper trades: refresh prices for open positions (up to 30 pools per call)
