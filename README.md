@@ -9,6 +9,10 @@ profit, 🛑 −30% stop loss, or ⏰ 24 hours. Change them with the variables `
 `MAX_HOURS` (24); each trade keeps the rules it was opened with. Trades opened before 2026-11-29 finish under the earlier
 rules (half out at 2x, −50%, 7 days) and are counted separately.
 
+**Buy on Pump.fun button.** Every buy alert (🐸 radar and 🎓 graduates) has a "Buy on Pump.fun" link button that opens
+`https://pump.fun/coin/<contract address>`. It's only a link; the radar itself never buys. If Discord refuses the button, the
+alert is posted with a plain link instead.
+
 **Scoreboard.** One 📊 message in the channel, edited in place: win rate, average return per trade and total P&L for the
 current rules, plus open trades. The ledger (every trade, never pruned) is published to the `radar-data` branch as
 `radar.json`, `ledger.csv` and `summary.json`; Kalshi Formula 6's 🏆 leaderboard reads `summary.json`.

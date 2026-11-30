@@ -89,6 +89,9 @@ class Radar(unittest.TestCase):
         self.assertEqual(n,0); sell=sent[-1]['embeds'][0]; self.assertEqual(sell['title'],'🔴 SELL · $GIGACAT · 🎯 Take profit')
         self.assertIn('✅ Win: **+$9.41**',sell['description']); self.assertIn('Scoreboard: 1 finished · **100%** win rate',sell['description'])
         self.assertNotIn('content',sent[-1])                              # sells don't ping the role
+        btn=sent[0]['components'][0]['components'][0]                     # buy alert carries the Pump.fun link button
+        self.assertEqual((btn['type'],btn['style'],btn['label'],btn['url']),(2,5,'Buy on Pump.fun','https://pump.fun/coin/MX'))
+        self.assertNotIn('components',sent[-1])                           # sells don't
 
 class Fixes(unittest.TestCase):
     def test_costs_make_paper_trades_realistic(self):
@@ -236,6 +239,7 @@ class Graduates(unittest.TestCase):
         self.assertIn('Left Pump.fun **10m ago** (filled its curve in 30m)',e[0]['description'])
         self.assertIn('Price vs graduation: **+33.3%**',e[0]['description']); self.assertIn('🔗 X',e[0]['description'])
         self.assertEqual(e[1]['title'],'🟢 BUY · $GRAD · 🎓 Graduates · paper trade')
+        self.assertEqual(sent[0]['components'][0]['components'][0]['url'],'https://pump.fun/coin/Gpump')
         t=s['trades'][0]; self.assertEqual((t['strategy'],t['practice']),('graduate',False))
         self.assertEqual(R.scoreboard(s,strategy='graduate')['trades'],1); self.assertEqual(R.scoreboard(s)['trades'],0)
         self.assertTrue(any(u.endswith('/report') for u in urls))
@@ -253,5 +257,43 @@ class Graduates(unittest.TestCase):
         self.assertEqual(e['title'],'🔴 SELL · $G · 🎓 Graduates · 🛑 Stop loss'); self.assertIn('🎓 Graduates Scoreboard: 1 finished',e['description'])
         names=[f['name'] for f in R.board_payload(s,NOW)['embeds'][0]['fields']]; self.assertIn('🎓 Graduates (just left Pump.fun)',names)
         self.assertIn('graduate',R.ledger_csv(s))
+
+class BuyButton(unittest.TestCase):
+    class Resp:
+        status=200
+        def __enter__(self): return self
+        def __exit__(self,*a): return False
+    def opener(self, fail_components=False, code=400):
+        calls=[]
+        def op(req,timeout=None):
+            import json; calls.append((req.full_url,json.loads(req.data)))
+            if fail_components and 'with_components=true' in req.full_url:
+                raise R.urllib.error.HTTPError(req.full_url,code,'bad',{},None)
+            return self.Resp()
+        return op,calls
+    def test_button_sent_with_components_flag(self):
+        op,calls=self.opener()
+        self.assertTrue(R.deliver('https://discord.com/api/webhooks/1/x',R.payload([{'title':'t'}],buy='MINTpump'),opener=op,sleep=lambda s:None))
+        self.assertEqual(len(calls),1); self.assertTrue(calls[0][0].endswith('?wait=true&with_components=true'))
+        self.assertEqual(calls[0][1]['components'][0]['components'][0]['url'],'https://pump.fun/coin/MINTpump')
+    def test_rejected_button_falls_back_to_plain_link(self):
+        op,calls=self.opener(fail_components=True); old=R.PING_ROLE_ID; R.PING_ROLE_ID='123'; self.addCleanup(setattr,R,'PING_ROLE_ID',old)
+        self.assertTrue(R.deliver('https://discord.com/api/webhooks/1/x?thread_id=9',R.payload([{'title':'t'}],buy='MINTpump'),opener=op,sleep=lambda s:None))
+        self.assertEqual(len(calls),2); url,body=calls[1]
+        self.assertNotIn('with_components',url); self.assertNotIn('components',body); self.assertIn('thread_id=9',url)
+        self.assertEqual(body['content'],'<@&123>\n[Buy on Pump.fun](<https://pump.fun/coin/MINTpump>)')
+        self.assertEqual(body['allowed_mentions'],{'parse':[],'roles':['123']}); self.assertEqual(body['embeds'],[{'title':'t'}])
+    def test_messages_without_button_unchanged(self):
+        op,calls=self.opener(fail_components=True)
+        self.assertNotIn('components',R.payload([{'title':'t'}],ping=False))
+        self.assertTrue(R.deliver('https://h/x',R.payload([{'title':'t'}],ping=False),opener=op,sleep=lambda s:None))
+        self.assertEqual(len(calls),1); self.assertTrue(calls[0][0].endswith('?wait=true'))
+        op2,calls2=self.opener()                                          # a 400 on a plain message is still a plain failure
+        def bad(req,timeout=None): calls2.append(1); raise R.urllib.error.HTTPError(req.full_url,400,'bad',{},None)
+        self.assertFalse(R.deliver('https://h/x',R.payload([{'title':'t'}]),opener=bad,sleep=lambda s:None)); self.assertEqual(len(calls2),1)
+    def test_outage_does_not_double_post(self):                         # 5xx on the button post: give up, no fallback repost
+        calls=[]
+        def down(req,timeout=None): calls.append(1); raise R.urllib.error.HTTPError(req.full_url,503,'down',{},None)
+        self.assertFalse(R.deliver('https://h/x',R.payload([{'title':'t'}],buy='M'),opener=down,sleep=lambda s:None)); self.assertEqual(len(calls),3)
 
 if __name__=='__main__': unittest.main()
