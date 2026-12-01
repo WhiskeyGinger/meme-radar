@@ -39,6 +39,9 @@ GT_TOKEN=GT+'tokens/%s/info'
 UA={'User-Agent':'MemeRadar/1.0','Accept':'application/json'}
 
 # --- data --------------------------------------------------------------------------------------------------------------------
+# House style (Dec 2026): every Odds & Ends scanner posts under its own name and cast avatar.
+WHO={'username':'Odds & Ends · Meme Radar','avatar_url':'https://raw.githubusercontent.com/WhiskeyGinger/prediction-contest/main/brand/avatars/frog.png'}
+
 def get(url, opener=urllib.request.urlopen, tries=3, sleep=time.sleep):
     for a in range(tries):
         try:
@@ -285,7 +288,7 @@ def buy_button(mint):
 
 def payload(embeds, ping=True, buy=None):
     """buy = the coin's mint: adds the 'Buy on Pump.fun' link button (buy alerts only)."""
-    m={'username':'Meme Radar','allowed_mentions':{'parse':[]},'embeds':embeds}
+    m={**WHO,'allowed_mentions':{'parse':[]},'embeds':embeds}
     if ping and PING_ROLE_ID.isdigit(): m['content']='<@&%s>'%PING_ROLE_ID; m['allowed_mentions']={'parse':[],'roles':[PING_ROLE_ID]}
     if buy: m['components']=buy_button(buy)
     return m
@@ -525,7 +528,7 @@ def board_payload(s, now):
     if old['trades']: notes.append('Earlier rules (half out at 2x, −50%%, 7 days): %d trades, %s finished P&L.'%(old['trades'],_money(old['pnl'])))
     if b['closed']+g['closed']<30: notes.append('Small sample: give it a few weeks before reading much into this.')
     if notes: fields.append({'name':'Notes','value':'\n'.join('_%s_'%n for n in notes),'inline':False})
-    return {'username':'Meme Radar','allowed_mentions':{'parse':[]},'embeds':[{'title':'📊 Meme Radar paper scoreboard','color':15844367,
+    return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'📊 Meme Radar paper scoreboard','color':15844367,
             'description':'**Version %s:** %s.\n**Rules:** $10 per alert · %s (timed from the BUY post)'%(VERSION,VERSION_TEXT,rules_text()),'fields':fields,'timestamp':now.isoformat(),
             'footer':{'text':'Paper trades only · high risk · not advice · updates itself'}}]}
 
