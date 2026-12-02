@@ -11,6 +11,12 @@ def pool(addr,mint,sym,liq=120000,vol=600000,buys=900,sells=400,buyers=700,age_h
             'transactions':{'h1':{'buys':buys,'sells':sells,'buyers':buyers}},'price_change_percentage':{'h1':'40'}},
             'relationships':{'base_token':{'data':{'id':'solana_'+mint,'type':'token'}}}}
 def tok(mint,sym): return {'id':'solana_'+mint,'type':'token','attributes':{'symbol':sym,'name':sym.title()}}
+
+def zero_costs(tc):
+    """Turn every trading cost off for a test (all three tiers), restoring them afterwards."""
+    for k in ('COST','COST_MID','COST_THIN'):
+        tc.addCleanup(setattr,R,k,getattr(R,k)); setattr(R,k,0.0)
+
 SAFE={'risks':[{'name':'Mutable metadata','level':'warn'}],'score':101,'lpLockedPct':100}
 
 class Radar(unittest.TestCase):
@@ -41,8 +47,7 @@ class Radar(unittest.TestCase):
         weak=R.pools({'data':[pool('P2','M2','MEH',vol=20000,buys=100,sells=200,buyers=40,age_h=20)],'included':[tok('M2','MEH')]})[0]
         self.assertLess(R.score(weak,NOW,set(),1,0)[0],30)
     def test_paper_trade(self):
-        R.COST=0.0
-        self.addCleanup(setattr,R,'COST',0.015)
+        zero_costs(self)
         p={'mint':'M','pool':'P','symbol':'FROG','price':1.0}
         s={'trades':[]}; t=R.open_trade(s,p,NOW)
         self.assertEqual((t['tp'],t['sl'],t['max_hours']),(0.5,0.3,24))
@@ -55,8 +60,7 @@ class Radar(unittest.TestCase):
         self.assertIsNone(R.update_trade(t,1.1,NOW+dt.timedelta(hours=23,minutes=59)))
         self.assertEqual(R.update_trade(t,1.1,NOW+dt.timedelta(hours=24)),'time_limit'); self.assertEqual(t['pnl'],1.0)
     def test_earlier_rules_trades_finish_under_their_own_rules(self):
-        R.COST=0.0
-        self.addCleanup(setattr,R,'COST',0.015)
+        zero_costs(self)
         s={'trades':[]}; t=R.open_trade(s,{'mint':'M','pool':'P','symbol':'FROG','price':1.0},NOW)
         for k in ('tp','sl','max_hours'): del t[k]                       # a trade opened before 2026-11-29
         self.assertEqual(R.update_trade(t,2.0,NOW+dt.timedelta(hours=1)),'took $10 out at 2x'); self.assertAlmostEqual(t['units'],5.0)
@@ -112,9 +116,9 @@ class Radar(unittest.TestCase):
 
 class Fixes(unittest.TestCase):
     def test_costs_make_paper_trades_realistic(self):
-        s={'trades':[]}; p={'mint':'M','pool':'P','symbol':'X','price':1.0}
+        s={'trades':[]}; p={'mint':'M','pool':'P','symbol':'X','price':1.0,'liq':200000}
         R.open_trade(s,p,NOW); t=s['trades'][0]
-        self.assertAlmostEqual(t['units'],10/1.015)
+        self.assertAlmostEqual(t['units'],10/1.015); self.assertEqual(t['cost'],0.015)
         R.update_trade(t,1.0,NOW+dt.timedelta(days=7,minutes=1)); self.assertLess(t['pnl'],-0.25)   # flat price still loses the costs
     def test_score_without_holder_data_is_not_penalised(self):
         p=R.pools({'data':[pool('P1','M1','FROG')],'included':[tok('M1','FROG')]})[0]
@@ -195,7 +199,7 @@ class PostTimed(unittest.TestCase):
     """v2: buy right after the 🟢 BUY post, sell right after the 🔴 SELL post, 24 h timed from the BUY post."""
     P={'mint':'M','pool':'P','symbol':'FROG','price':1.0}
     def setUp(self):
-        old=R.COST; R.COST=0.0; self.addCleanup(setattr,R,'COST',old)
+        zero_costs(self)
     def px(self, *prices):
         it=iter(prices)
         def fetch(url):
@@ -392,5 +396,26 @@ class ProbeFix(unittest.TestCase):
         s={'alerted':{'PROBED':'2026-12-01T12:00:00+00:00','POSTED':'2026-12-01T13:00:00+00:00','OLD':'2026-11-30T12:00:00+00:00'},
            'trades':[{'mint':'POSTED','practice':False},{'mint':'PROBED','practice':True}]}
         self.assertEqual(R.release_probe_marks(s),['PROBED']); self.assertEqual(set(s['alerted']),{'POSTED','OLD'}); self.assertTrue(s['probe_marks_released'])
+
+class HonestPrices(unittest.TestCase):
+    def test_cost_tiers_by_liquidity(self):
+        self.assertEqual(R.cost_for({'liq':200000}),0.015); self.assertEqual(R.cost_for({'liq':50000}),0.02)
+        self.assertEqual(R.cost_for({'liq':12000}),0.03); self.assertEqual(R.cost_for({'liq':0,'mcap':5000}),0.03)   # still on the Pump.fun curve
+    def test_old_trades_keep_their_flat_cost(self):
+        t={'entry':1.0,'units':10/1.015,'cash':0.0,'status':'open','last':1.0}                         # opened before per-trade costs
+        self.assertAlmostEqual(R.value(t),10/1.015*(1-0.015))
+    def test_practice_trade_uses_a_fresh_price(self):
+        zero_costs(self); s={'trades':[]}; p={'mint':'M','pool':'P','symbol':'X','price':1.0,'liq':200000}
+        t=R.open_practice(s,p,NOW,fetch=lambda u:{'data':[pool('P','M','X',px=1.2)],'included':[tok('M','X')]},clock=lambda:NOW)
+        self.assertTrue(t['practice']); self.assertEqual(t['version'],'v2'); self.assertAlmostEqual(t['entry'],1.2)
+        self.assertEqual(t['spotted_price'],1.0); self.assertAlmostEqual(t['buy_move'],0.2)
+    def test_practice_trade_waits_when_price_unreadable(self):
+        s={'trades':[]}; p={'mint':'M','pool':'P','symbol':'X','price':1.0,'liq':200000}
+        def down(u): raise RuntimeError('x')
+        t=R.open_practice(s,p,NOW,fetch=down,clock=lambda:NOW); self.assertEqual(t['status'],'buying')
+    def test_median_return_reported(self):
+        tr=lambda pnl:{'practice':False,'tp':0.5,'strategy':'radar','version':'v2','status':'closed','pnl':pnl,'symbol':'X'}
+        sb=R.scoreboard({'trades':[tr(30.0),tr(-3.0),tr(-3.0)]}); self.assertAlmostEqual(sb['median_return'],-0.3); self.assertAlmostEqual(sb['avg_return'],0.8)
+        self.assertIn('practice_v2_scoreboard',R.summary({'trades':[]}))
 
 if __name__=='__main__': unittest.main()
