@@ -104,7 +104,9 @@ class Radar(unittest.TestCase):
             return fetch(url)
         R.tick(s,NOW+dt.timedelta(minutes=2),fetch2,lambda h,p:sent.append(p) or True,**kw)
         sig=posted[0]['embeds'][0]; self.assertEqual(sig['title'],'🔴 SELL · $GIGACAT · 🎯 Take profit')
-        self.assertIn('Sell signal at **$0.0031**',sig['description']); self.assertNotIn('content',posted[0])   # sells don't ping the role
+        self.assertIn('Sell signal at **$0.0031**',sig['description']); self.assertNotIn('content',posted[0])   # no PING_ROLE_ID set in tests
+        self.assertEqual(posted[0]['components'][0]['components'][0]['label'],'Sell on Pump.fun')
+        self.assertNotIn('content',edits[0][1]); self.assertIn('components',edits[0][1])   # the edit keeps the button, doesn't re-ping
         self.assertEqual((t['status'],t['exit'],t['signal']['price'],t['reason']),('closed',0.0033,0.0031,'take_profit'))  # sold at the after-post price
         self.assertEqual(edits[0][0],'m1'); sell=edits[0][1]['embeds'][0]
         self.assertIn('Spotted at $0.001 · 🟢 BUY posted 20s later · bought at $0.002 (+100.0% since spotted)',sell['description'])
@@ -112,7 +114,6 @@ class Radar(unittest.TestCase):
         self.assertIn('✅ Win:',sell['description']); self.assertIn('v2 Scoreboard: 1 finished · **100%** win rate',sell['description'])
         btn=sent[0]['components'][0]['components'][0]                     # buy alert carries the Pump.fun link button
         self.assertEqual((btn['type'],btn['style'],btn['label'],btn['url']),(2,5,'Buy on Pump.fun','https://pump.fun/coin/MX'))
-        self.assertNotIn('components',posted[0])                          # sells don't
 
 class Fixes(unittest.TestCase):
     def test_costs_make_paper_trades_realistic(self):
@@ -368,6 +369,39 @@ class BuyButton(unittest.TestCase):
         op2,calls2=self.opener()                                          # a 400 on a plain message is still a plain failure
         def bad(req,timeout=None): calls2.append(1); raise R.urllib.error.HTTPError(req.full_url,400,'bad',{},None)
         self.assertFalse(R.deliver('https://h/x',R.payload([{'title':'t'}]),opener=bad,sleep=lambda s:None)); self.assertEqual(len(calls2),1)
+    def test_sell_signal_pings_with_sell_button(self):
+        old=R.PING_ROLE_ID; R.PING_ROLE_ID='123'; self.addCleanup(setattr,R,'PING_ROLE_ID',old)
+        s={'trades':[]}; t=R.open_after_post(s,PostTimed.P,NOW,PostTimed.px(self,1.0),lambda: NOW); posts=[]
+        R.sell_after_post(s,t,1.6,NOW+dt.timedelta(hours=1),PostTimed.px(self,1.6),lambda: NOW,lambda p: posts.append(p) or 'm',lambda m,p:None)
+        b=posts[0]['components'][0]['components'][0]
+        self.assertEqual((posts[0]['content'],b['label'],b['url']),('<@&123>','Sell on Pump.fun','https://pump.fun/coin/'+t['mint']))
+        self.assertIn('this is your cue',posts[0]['embeds'][0]['description'])
+    def test_post_message_button_flag_and_fallback(self):
+        calls=[]
+        class Ok:
+            status=200
+            def read(self): return b'{"id":"55"}'
+            def __enter__(self): return self
+            def __exit__(self,*a): pass
+        def op(req,timeout=None):
+            import json; calls.append((req.full_url,json.loads(req.data)))
+            if 'with_components=true' in req.full_url: raise R.urllib.error.HTTPError(req.full_url,400,'bad',{},None)
+            return Ok()
+        self.assertEqual(R.post_message('https://h/x?thread_id=9',R.payload([{'title':'t'}],ping=False,sell='MINTpump'),opener=op),'55')
+        self.assertEqual(len(calls),2); self.assertIn('with_components=true',calls[0][0]); self.assertNotIn('components',calls[1][1])
+        self.assertEqual(calls[1][1]['content'],'[Sell on Pump.fun](<https://pump.fun/coin/MINTpump>)'); self.assertIn('thread_id=9',calls[1][0])
+        def down(req,timeout=None): calls.append(1); raise R.urllib.error.HTTPError(req.full_url,503,'down',{},None)
+        calls.clear(); self.assertIsNone(R.post_message('https://h/x',R.payload([{'title':'t'}],sell='M'),opener=down)); self.assertEqual(len(calls),1)
+    def test_edit_message_sends_components_flag(self):
+        urls=[]
+        class Ok:
+            status=200
+            def __enter__(self): return self
+            def __exit__(self,*a): pass
+        def op(req,timeout=None): urls.append(req.full_url); return Ok()
+        R.edit_message('https://h/x?thread_id=9','7',R.payload([{'title':'t'}],ping=False,sell='M'),opener=op)
+        R.edit_message('https://h/x','7',R.payload([{'title':'t'}],ping=False),opener=op)
+        self.assertEqual(urls,['https://h/x/messages/7?thread_id=9&with_components=true','https://h/x/messages/7'])
     def test_outage_does_not_double_post(self):                         # 5xx on the button post: give up, no fallback repost
         calls=[]
         def down(req,timeout=None): calls.append(1); raise R.urllib.error.HTTPError(req.full_url,503,'down',{},None)

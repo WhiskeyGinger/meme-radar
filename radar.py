@@ -292,16 +292,19 @@ def alert(p, sc, parts, age, checks, holders, cluster):
 
 PUMP_COIN='https://pump.fun/coin/%s'
 BUY_LABEL='Buy on Pump.fun'
+SELL_LABEL='Sell on Pump.fun'
 
-def buy_button(mint):
-    """Discord action row with one link-style button (style 5) to the coin's Pump.fun page. A link only: nothing is bought here."""
-    return [{'type':1,'components':[{'type':2,'style':5,'label':BUY_LABEL,'url':PUMP_COIN%mint}]}]
+def buy_button(mint, label=BUY_LABEL):
+    """Discord action row with one link-style button (style 5) to the coin's Pump.fun page. A link only: nothing is bought
+    or sold here."""
+    return [{'type':1,'components':[{'type':2,'style':5,'label':label,'url':PUMP_COIN%mint}]}]
 
-def payload(embeds, ping=True, buy=None):
-    """buy = the coin's mint: adds the 'Buy on Pump.fun' link button (buy alerts only)."""
+def payload(embeds, ping=True, buy=None, sell=None):
+    """buy / sell = the coin's mint: adds the 'Buy on Pump.fun' (buy alerts) or 'Sell on Pump.fun' (sell alerts) link button."""
     m={**WHO,'allowed_mentions':{'parse':[]},'embeds':embeds}
     if ping and PING_ROLE_ID.isdigit(): m['content']='<@&%s>'%PING_ROLE_ID; m['allowed_mentions']={'parse':[],'roles':[PING_ROLE_ID]}
     if buy: m['components']=buy_button(buy)
+    elif sell: m['components']=buy_button(sell,SELL_LABEL)
     return m
 
 def without_button(p):
@@ -524,7 +527,8 @@ def signal_embed(t):
     label=REASONS.get(t['signal']['reason'],t['signal']['reason']); sig=t['signal']
     if strategy_of(t)!='radar': label=STRATEGIES[strategy_of(t)]+' · '+label
     return {'title':'🔴 SELL · $%s · %s'%(t['symbol'][:20],label),'color':9807270,
-            'description':'Sell signal at **%s** (%s since the buy at %s). Selling the $10 paper trade at the price right after this post…'%(
+            'description':'Sell signal at **%s** (%s since the buy at %s). Selling the $10 paper trade at the price right after this post…\n'
+                           'If you bought this coin from the 🟢 BUY alert, this is your cue: the button opens it on Pump.fun so you can sell.'%(
                 price(sig['price']),_pct(sig['price']/t['entry']-1),price(t['entry'])),
             'footer':{'text':'Paper trade only · not advice'},'timestamp':sig['at']}
 
@@ -558,16 +562,25 @@ def _split(hook):
     base,_,q=hook.partition('?'); return base,q
 
 def post_message(hook, p, opener=urllib.request.urlopen):
-    """POST and return the new message id (None on failure)."""
+    """POST and return the new message id (None on failure). A message with a button is sent with with_components=true;
+    if Discord refuses the button (4xx other than 429), it is posted again with a plain link instead."""
     base,q=_split(hook); url=base+'?wait=true'+('&'+q if q else '')
-    try:
-        req=urllib.request.Request(url,data=json.dumps(p).encode(),headers={'Content-Type':'application/json','User-Agent':'MemeRadar/1.0'},method='POST')
+    def send(u, body):
+        req=urllib.request.Request(u,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','User-Agent':'MemeRadar/1.0'},method='POST')
         with opener(req,timeout=20) as r: return json.loads(r.read().decode()).get('id')
+    if p.get('components'):
+        try: return send(url+'&with_components=true',p)
+        except urllib.error.HTTPError as e:
+            if e.code==429 or e.code>=500: return None
+            p=without_button(p)
+        except Exception: return None
+    try: return send(url,p)
     except Exception: return None
 
 def edit_message(hook, mid, p, opener=urllib.request.urlopen):
     """PATCH an earlier webhook message. True, False (try later) or 'missing' (deleted: post a new one)."""
-    base,q=_split(hook); url=base+'/messages/'+mid+('?'+q if q else '')
+    base,q=_split(hook); q='&'.join(x for x in (q,'with_components=true' if p.get('components') else '') if x)
+    url=base+'/messages/'+mid+('?'+q if q else '')
     try:
         req=urllib.request.Request(url,data=json.dumps(p).encode(),headers={'Content-Type':'application/json','User-Agent':'MemeRadar/1.0'},method='PATCH')
         with opener(req,timeout=20) as r: return 200<=r.status<300
@@ -614,7 +627,7 @@ def sell_after_post(s, t, px, now, fetch, clock, post, edit):
     If the post fails the trade is still sold the same way (post_failed is recorded). If the price can't be read the
     trade waits ('selling') and is sold at the next price check."""
     t['signal']={'reason':sell_rule(t,px,now),'price':px,'at':now.isoformat()}
-    mid=post(payload([signal_embed(t)],ping=False))
+    mid=post(payload([signal_embed(t)],sell=t['mint']))                # pings the role, like a BUY: it's the cue to sell
     t['signal']['posted_at']=clock().isoformat()
     if mid: t['signal']['msg']=mid if isinstance(mid,str) else None
     else: t['signal']['post_failed']=True
@@ -625,7 +638,7 @@ def sell_after_post(s, t, px, now, fetch, clock, post, edit):
 def complete_sell(s, t, px, at, edit):
     finish_sell(t,px,at); s['board_dirty']=True
     mid=t['signal'].get('msg')
-    if mid: edit(mid,payload([sell_embed(t,at,s)],ping=False))
+    if mid: edit(mid,payload([sell_embed(t,at,s)],ping=False,sell=t['mint']))   # no content key: the ping isn't sent again
 
 def _post_id(p):
     if not HOOK: print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:600]); return True
@@ -717,7 +730,7 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False, clock=None, post
             if not ev: continue
             s['board_dirty']=True
             if dry or t.get('practice'): continue
-            if t['status']=='closed': send(HOOK,payload([sell_embed(t,now,s)],ping=False))
+            if t['status']=='closed': send(HOOK,payload([sell_embed(t,now,s)],sell=t['mint']))
             else:                                                      # earlier rules: half out at 2x
                 v=value(t)
                 send(HOOK,payload([{'title':'📒 $%s · %s'%(t['symbol'],ev),'color':9807270,
