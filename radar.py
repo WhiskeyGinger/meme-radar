@@ -31,7 +31,18 @@ VERSION='v2'
 VERSION_TEXT='bought right after the 🟢 BUY post, sold right after the 🔴 SELL post'
 V1_TEXT='bought at the scan price, before the post'
 TP=2.0; SL=0.5; MAX_DAYS=7                                      # earlier rules, kept only for trades opened before 2026-11-29
-COST=float(os.environ.get('TRADE_COST','0.015') or 0.015)       # per side: DEX/Pump.fun fee + typical slippage on a small buy
+COST=float(os.environ.get('TRADE_COST','0.015') or 0.015)       # per side: DEX/Pump.fun fee + typical slippage on a small buy (busy pools)
+# Thin markets cost more per side even on $10: the price moves while the order lands and bots front-run small buys.
+# Trades opened from 2026-12-02 store their own rate ('cost'); older trades keep the flat COST they were opened with.
+COST_THIN=float(os.environ.get('TRADE_COST_THIN','0.03') or 0.03)        # liquidity under $25K, or still on the Pump.fun curve
+COST_MID=float(os.environ.get('TRADE_COST_MID','0.02') or 0.02)          # liquidity $25K–$100K
+def cost_for(p):
+    """Per-side trading cost for a coin, from its pool liquidity."""
+    liq=p.get('liq') or 0
+    if liq<25000: return COST_THIN
+    if liq<100000: return COST_MID
+    return COST
+def rate(t): return t.get('cost',COST)
 ALLOW_CURVE=os.environ.get('ALLOW_CURVE','off').lower()=='on'   # strict mode (owner's choice): no LP lock -> no alert
 PRACTICE_AT=int(os.environ.get('PRACTICE_SCORE','55') or 55)    # near misses (score 55-69, safe) are practice-traded, never posted
 QUIET_UTC=tuple(int(h) for h in (os.environ.get('QUIET_HOURS_UTC','5,6,7,8,9,10,11,12') or '').split(',') if h.strip().isdigit())  # 11 PM-7 AM Central: track prices, no alerts
@@ -251,7 +262,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
         if not cache['ok'] or sc<GRAD_AT: continue
         v['done']='traded'
         if quiet:                                                   # overnight: practice trade, not posted
-            open_trade(s,p,now,practice=True,score_=sc,strategy='graduate'); continue
+            open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); continue
         if dry: log('WOULD ALERT GRADUATE',p['symbol'],sc); s['alerted'][m]=now.isoformat(); continue
         age=int((now-b).total_seconds()//60)
         if send(HOOK,payload([grad_alert(p,sc,held,age,speed,cache['checks'],cache['holders'],cache['names']),buy_embed(p,now,'graduate')],buy=p['mint'])):
@@ -335,11 +346,11 @@ STRATEGIES={'radar':'🐸 Radar','graduate':'🎓 Graduates'}
 def strategy_of(t): return t.get('strategy') or 'radar'
 
 def open_trade(s, p, now, practice=False, score_=None, strategy='radar'):
-    """$10 paper buy at the quoted price plus COST (fee + slippage); exits pay COST too (see update_trade)."""
-    fill=p['price']*(1+COST)
+    """$10 paper buy at the quoted price plus the coin's trading cost (fee + slippage); exits pay it too."""
+    c=cost_for(p); fill=p['price']*(1+c)
     s['trades'].append({'mint':p['mint'],'pool':p['pool'],'symbol':p['symbol'],'entry':p['price'],'fill':fill,'opened':now.isoformat(),
                         'units':STAKE/fill if fill else 0,'cash':0.0,'half_out':False,'status':'open','checks':[],'practice':practice,'score':score_,
-                        'tp':TAKE_PROFIT,'sl':STOP_LOSS,'max_hours':MAX_HOURS,'strategy':strategy})
+                        'tp':TAKE_PROFIT,'sl':STOP_LOSS,'max_hours':MAX_HOURS,'strategy':strategy,'cost':c})
     s['board_dirty']=True
     return s['trades'][-1]
 
@@ -353,8 +364,17 @@ def price_now(fetch, pool):
     except Exception: return 0.0
 
 def _fill(t, px, at):
-    t['entry']=px; t['fill']=px*(1+COST); t['units']=STAKE/t['fill']; t['entry_at']=at.isoformat(); t['last']=px; t['status']='open'
+    t['entry']=px; t['fill']=px*(1+rate(t)); t['units']=STAKE/t['fill']; t['entry_at']=at.isoformat(); t['last']=px; t['status']='open'
     t['buy_move']=round(px/t['spotted_price']-1,4) if t.get('spotted_price') else None
+
+def open_practice(s, p, spotted, fetch, clock, score_=None, strategy='radar'):
+    """v2 practice buy (never posted): priced at a price fetched now, not the scan's earlier price, like a posted alert."""
+    t=open_trade(s,p,clock(),practice=True,score_=score_,strategy=strategy)
+    t.update(version=VERSION,spotted_at=spotted.isoformat(),spotted_price=p['price'],entry=None,fill=None,units=0)
+    px=price_now(fetch,p['pool'])
+    if px: _fill(t,px,clock())
+    else: t['status']='buying'
+    return t
 
 def open_after_post(s, p, spotted, fetch, clock, score_=None, strategy='radar'):
     """v2 paper buy, called right after the 🟢 BUY post succeeded: priced at the coin's price fetched now, clock starts now.
@@ -383,7 +403,7 @@ def finish_sell(t, px, at):
     return t
 
 def _close(t, px, now, reason):
-    out=px*(1-COST)
+    out=px*(1-rate(t))
     t['cash']+=t['units']*out; t['units']=0; t['status']='closed'; t['closed']=now.isoformat(); t['pnl']=round(t['cash']-STAKE,2)
     t['exit']=px; t['reason']=reason; t['last']=px
     return reason
@@ -396,7 +416,7 @@ def update_trade(t, px, now):
         r=sell_rule(t,px,now)
         if r: return _close(t,px,now,r)
         t['last']=px; return None
-    out=px*(1-COST)                                                  # earlier rules (trades opened before 2026-11-29)
+    out=px*(1-rate(t))                                               # earlier rules (trades opened before 2026-11-29)
     if not t['half_out'] and mult>=TP:
         sell=min(t['units'],STAKE/out); t['units']-=sell; t['cash']+=sell*out; t['half_out']=True; ev='took $10 out at 2x'
     else: ev=None
@@ -406,7 +426,7 @@ def update_trade(t, px, now):
 
 def value(t):
     if t['status']=='buying': return STAKE                          # v2 buy waiting for its after-post price
-    return t['cash']+t['units']*(t.get('last') or t.get('entry') or 0)*(1-COST)
+    return t['cash']+t['units']*(t.get('last') or t.get('entry') or 0)*(1-rate(t))
 
 def record(s, practice=False):
     ts=[t for t in s['trades'] if bool(t.get('practice'))==practice]
@@ -436,6 +456,7 @@ def scoreboard(s, practice=False, current=True, strategy='radar', version=None):
     return {'version':version,'trades':len(ts),'closed':len(closed),'open':len(opened)+pending,'wins':wins,'losses':len(closed)-wins,
             'avg_buy_move':_avg(t.get('buy_move') for t in ts),'avg_sell_move':_avg(t.get('sell_move') for t in closed),
             'win_rate':round(wins/len(closed),4) if closed else None,'avg_return':round(sum(rets)/len(rets),4) if rets else None,
+            'median_return':round(sorted(rets)[len(rets)//2] if len(rets)%2 else sum(sorted(rets)[len(rets)//2-1:len(rets)//2+1])/2,4) if rets else None,
             'pnl':round(pnl,2),'open_pnl':round(sum(value(t)-STAKE for t in opened),2),'reasons':reasons,
             'best':{'symbol':best['symbol'],'pnl':best['pnl']} if best else None,'worst':{'symbol':worst['symbol'],'pnl':worst['pnl']} if worst else None}
 
@@ -445,8 +466,9 @@ def summary(s):
             'v1_scoreboard':scoreboard(s,version='v1'),'v1_graduate_scoreboard':scoreboard(s,strategy='graduate',version='v1'),
             'earlier_rules':scoreboard(s,current=False),
             'practice_scoreboard':scoreboard(s,practice=True),'graduate_scoreboard':scoreboard(s,strategy='graduate'),
-            'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
-            'stake':STAKE,'cost_per_side':COST,'text':rules_text()},'paper_only':True}
+            'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),
+            'practice_v2_scoreboard':scoreboard(s,practice=True,version='v2'),'graduate_practice_v2_scoreboard':scoreboard(s,practice=True,strategy='graduate',version='v2'),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
+            'stake':STAKE,'cost_per_side':COST,'cost_per_side_mid':COST_MID,'cost_per_side_thin':COST_THIN,'text':rules_text()},'paper_only':True}
 
 LEDGER_COLS=('opened','closed','symbol','mint','strategy','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours',
              'version','spotted_at','spotted_price','posted_at','entry_at','buy_move_pct','signal_at','signal_price','sell_posted_at','sell_move_pct')
@@ -479,7 +501,7 @@ def buy_embed(p, now, strategy='radar'):
     return {'title':'🟢 BUY · $%s · %spaper trade %s'%(p['symbol'][:20],'' if strategy=='radar' else STRATEGIES[strategy]+' · ',VERSION),'color':5763719,
             'description':'Spotted at **%s**. Simulated **$10** buy at the price right after this post (plus %.1f%% fees/slippage); '
                           'the 🔴 SELL post shows it.\nSell rules, whichever comes first, timed from this post: %s\n'
-                          '_Paper only: no real coins are bought._'%(price(p['price']),COST*100,rules_text()),'timestamp':now.isoformat()}
+                          '_Paper only: no real coins are bought._'%(price(p["price"]),cost_for(p)*100,rules_text()),'timestamp':now.isoformat()}
 
 def sell_embed(t, now, s):
     win=t['pnl']>0; label=REASONS.get(t.get('reason'),t.get('reason') or 'Sold')
@@ -667,7 +689,7 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False, clock=None, post
         if not ok: continue
         if sc<ALERT_AT or quiet:                                          # near miss (or overnight): practice trade, never posted
             if sc>=PRACTICE_AT and not any(t['mint']==p['mint'] and t.get('practice') for t in s['trades']):
-                open_trade(s,p,now,practice=True,score_=sc)
+                open_practice(s,p,now,fetch,clock,score_=sc)
             continue
         if dry: log('WOULD ALERT',p['symbol'],sc,parts,checks); s['alerted'][p['mint']]=now.isoformat(); continue
         if send(HOOK,payload([alert(p,sc,parts,age,checks,holders,cluster(p)),buy_embed(p,now)],buy=p['mint'])):
