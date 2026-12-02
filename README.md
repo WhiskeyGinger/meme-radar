@@ -18,6 +18,11 @@ rules (half out at 2x, −50%, 7 days) and are counted separately.
 `https://pump.fun/coin/<contract address>`. It's only a link; the radar itself never buys. If Discord refuses the button, the
 alert is posted with a plain link instead.
 
+**Sell alerts.** Every 🔴 SELL signal pings `PING_ROLE_ID` like a buy alert does and carries a "Sell on Pump.fun" link button
+to the same coin page, so anyone who bought from the 🟢 BUY alert gets a nudge the moment a sell rule hits and can sell in one
+tap. The button stays when the post is edited with the paper result; the edit doesn't ping again. Again, only a link: you make
+the trade yourself.
+
 **Scoreboard.** One 📊 message in the channel, edited in place: win rate, average return per trade and total P&L for the
 current version (v2), plus open trades and the price moves between spotting/posting and signal/selling; v1 is a separate note. The ledger (every trade, never pruned) is published to the `radar-data` branch as
 `radar.json`, `ledger.csv` and `summary.json`; Kalshi Formula 6's 🏆 leaderboard reads `summary.json`.
