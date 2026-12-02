@@ -720,11 +720,24 @@ def diagnose():
             print('  %-12s age %6.1fh liq %9.0f mc %10.0f vol1h %9.0f buyers %5d buys %5d sells %5d chg1h %6.1f'%(p['symbol'][:12],age,p['liq'],p['mcap'],p['vol_h1'],p['buyers'],p['buys'],p['sells'],p['chg_h1']))
         time.sleep(2.5)
 
+PROBE_FIX_FROM='2026-12-01T10:00:00+00:00'   # probe runs from here until the fix marked coins alerted without posting them
+
+def release_probe_marks(s, since=PROBE_FIX_FROM):
+    """One-time repair: forget 'alerted' marks made by probe runs (no live trade was ever opened for the coin), so those
+    coins can still be alerted. A real alert always opens a live (non-practice) trade right after the post."""
+    posted={t['mint'] for t in s.get('trades',[]) if not t.get('practice')}
+    gone=[m for m,at in s['alerted'].items() if at>=since and m not in posted]
+    for m in gone: del s['alerted'][m]
+    s['probe_marks_released']=True
+    return gone
+
 def main():
     mode=os.environ.get('MODE','run'); dry=mode=='probe'
     if mode=='diagnose': diagnose(); return
     minutes=int(os.environ.get('PROBE_MINUTES','12')) if dry else MAX_MINUTES
     s=load(); start=time.time(); total=0; first=True
+    if not dry and not s.get('probe_marks_released'): print('released probe marks:',len(release_probe_marks(s)))
+    keep=(lambda s_,t_: None) if dry else save    # probe = look only: never writes state (no alerted marks, no trades)
     try:
         while True:
             now=dt.datetime.now(dt.timezone.utc)
@@ -733,7 +746,7 @@ def main():
             first=False
             if dry: print(now.strftime('%H:%M'),'top:',[(sc,sym,parts) for sc,sym,parts in top[:5]])
             if (time.time()-start)/60>=minutes: break
-            save(s,now); time.sleep(POLL)
-    finally: save(s,dt.datetime.now(dt.timezone.utc))
+            keep(s,now); time.sleep(POLL)
+    finally: keep(s,dt.datetime.now(dt.timezone.utc))
     print(json.dumps({'alerts':total,'record':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s)}))
 if __name__=='__main__': main()

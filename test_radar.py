@@ -369,4 +369,28 @@ class BuyButton(unittest.TestCase):
         def down(req,timeout=None): calls.append(1); raise R.urllib.error.HTTPError(req.full_url,503,'down',{},None)
         self.assertFalse(R.deliver('https://h/x',R.payload([{'title':'t'}],buy='M'),opener=down,sleep=lambda s:None)); self.assertEqual(len(calls),3)
 
+class ProbeFix(unittest.TestCase):
+    def test_workflow_defaults_to_run(self):
+        y=Path(R.__file__).with_name('.github').joinpath('workflows','radar.yml').read_text()
+        self.assertIn('default: run',y); self.assertNotIn('default: probe',y)
+    def test_probe_saves_nothing(self):
+        d=tempfile.mkdtemp(); path=Path(d,'radar.json'); path.write_text('{"alerted": {}, "trades": []}')
+        saved=[]; orig=(R.save,R.tick,R.load,R.time.sleep,R.update_board)
+        try:
+            R.save=lambda s,now,path=None: saved.append(1)
+            def tick(s,now,dry=False): s['alerted']['M']=now.isoformat(); return 0,[]
+            R.tick=tick; R.load=lambda path=None: {'alerted':{},'trades':[]}; R.time.sleep=lambda x:None
+            os.environ['MODE']='probe'; os.environ['PROBE_MINUTES']='0'; R.main()
+            self.assertEqual(saved,[])
+            os.environ['MODE']='run'; R.MAX_MINUTES_ORIG=R.MAX_MINUTES; R.MAX_MINUTES=0
+            R.update_board=lambda *a,**k: None
+            R.main(); self.assertTrue(saved)
+        finally:
+            R.save,R.tick,R.load,R.time.sleep,R.update_board=orig; os.environ.pop('MODE',None); os.environ.pop('PROBE_MINUTES',None)
+            if hasattr(R,'MAX_MINUTES_ORIG'): R.MAX_MINUTES=R.MAX_MINUTES_ORIG
+    def test_release_probe_marks(self):
+        s={'alerted':{'PROBED':'2026-12-01T12:00:00+00:00','POSTED':'2026-12-01T13:00:00+00:00','OLD':'2026-11-30T12:00:00+00:00'},
+           'trades':[{'mint':'POSTED','practice':False},{'mint':'PROBED','practice':True}]}
+        self.assertEqual(R.release_probe_marks(s),['PROBED']); self.assertEqual(set(s['alerted']),{'POSTED','OLD'}); self.assertTrue(s['probe_marks_released'])
+
 if __name__=='__main__': unittest.main()
