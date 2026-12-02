@@ -5,8 +5,8 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: run, probe (watches ~12 minutes, posts nothing), or diagnose (prints live market data)
-        default: probe
+        description: run, probe (watches ~12 minutes, posts nothing, saves nothing), or diagnose (prints live market data)
+        default: run   # hourly starts send no inputs; probe here silently stopped all alerts on 2026-12-01
       mint:
         description: (diagnose only) token mint to test the safety lookup
         default: ''
