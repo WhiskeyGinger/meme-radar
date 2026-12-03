@@ -88,7 +88,8 @@ def info_of(payload):
 # GeckoTerminal tags coins by theme ('Dog', 'Cat', 'Murad Picks'...), never plainly 'meme'. A coin counts as a meme coin when a tag
 # contains one of these words; coins with no tags or only other tags (DeFi, stablecoins, staking...) are skipped.
 MEME_WORDS=('meme','dog','cat','frog','animal','murad','pepe','wojak','chill','bonk','celebrit','politic','culture','pump.fun','pumpfun',
-            'character','monkey','ape','parody','troll','anime','mascot','with something','bear','bull','duck','hippo','penguin')
+            'character','monkey','ape','parody','troll','anime','mascot','with something','bear','bull','duck','hippo','penguin',
+            'inu','pump fun','urban dictionary','ai agent','nmurad','terminal of truths')
 NOT_MEME=('stable','staking','lst','wrapped','bridged','defi','exchange','lending','oracle','infrastructure','layer','tokenized','rwa','yield','dex')
 
 def is_meme(info):
@@ -96,7 +97,8 @@ def is_meme(info):
     has=lambda words: any(re.search(r'(^|[^a-z])'+re.escape(w),tags) for w in words)     # word starts: 'cat' is not in 'application'
     return has(MEME_WORDS) and not has(NOT_MEME)
 
-# Well-known older Solana meme coins, checked every day besides the busiest pools (a wrong or dead address is simply skipped).
+# Well-known older Solana meme coins, checked every day besides the busiest pools, whatever their tags (a wrong or dead address is
+# simply skipped). BOME (tagged 'Archives') is the reason seeds skip the tag check.
 SEEDS=('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263','EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm','7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr',
        'MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5','63LfDmNb3MQ8mw9MtZ2To9bEA2M71kZUUGq5tiJxcqj9','J3NKxxXZcnNiMjKw9hYb2K4LUxgwB6t1FtPtQVsv3KFr',
        '5mbK36SZ7J19An8jFochhQS4of8g6BwUjbeCSxBSoWdp','6ogzHhzdrQr9Pgv6hZ2MNze7UrzBMAFyBBWUYp1Fhitx','Df6yfrKC8kZE3KNkrHERKzAetSxbrWeniQfyJY4Jpump',
@@ -184,7 +186,7 @@ def scan(s, now, fetch=R.get, log=print):
         try: info=info_of(fetch(GT+'tokens/%s/info'%m))
         except Exception as e: log('info error',m[:8],type(e).__name__); skipped['no data']+=1; continue
         finally: pause()
-        if not is_meme(info): skipped['not meme']+=1; log('not meme',tok['symbol'],info['categories']); continue
+        if m not in SEEDS and not is_meme(info): skipped['not meme']+=1; log('not meme',tok['symbol'],info['categories']); continue
         s.setdefault('universe',{})[m]=tok['symbol']
         if info['holders']:
             hs=s.setdefault('holders',{}).setdefault(m,[]); day=now.date().isoformat()
@@ -289,10 +291,10 @@ def event_embed(kind, t, sol, now):
 
 def board_payload(s, rows, now, sol):
     b=scoreboard(s,sol); passed=[r for r in rows if r['ok']]
-    near=[r for r in rows if not r['ok'] and sum(1 for c in r['checks'] if not c[1])==1][:5]
-    def miss(r): return next(t for t,ok in r['checks'] if not ok)
+    near=[r for r in rows if not r['ok']][:5]                                 # rows come sorted: fewest misses first
+    def miss(r): return '; '.join(t for t,ok in r['checks'] if not ok) or 'RugCheck lookup failed'
     fields=[{'name':'✅ Passing every filter today (%d)'%len(passed),'value':'\n'.join(coin_line(r) for r in passed[:10]) or '_None today._','inline':False}]
-    if near: fields.append({'name':'👀 One filter short','value':'\n'.join('$%s · %s'%(r['symbol'][:16],miss(r)) for r in near),'inline':False})
+    if near: fields.append({'name':'👀 Closest (what they miss)','value':'\n'.join('$%s · %s'%(r['symbol'][:16],miss(r)) for r in near),'inline':False})
     rows_=['**Paper trades:** %d (%d open · %d finished)'%(b['trades'],b['open'],b['closed'])]
     if b['open']: rows_.append('**Open now:** avg %s · vs SOL %s · %s if sold now'%(R._pct(b['open_avg_return']),R._pct(b['open_avg_vs_sol']),R._money(b['open_pnl'])))
     if b['closed']: rows_.append('**Finished (90 days):** %d wins · avg %s per trade · vs SOL %s · total %s'%(b['wins'],R._pct(b['avg_return']),R._pct(b['avg_vs_sol']),R._money(b['pnl'])))

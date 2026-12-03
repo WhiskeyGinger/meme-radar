@@ -4,12 +4,10 @@ on:
     - cron: "47 15 * * *"   # 9:47 AM Central
     - cron: "47 18 * * *"   # backup 12:47 PM (does nothing if today's run already happened)
     - cron: "47 21 * * *"   # backup 3:47 PM
-  push:
-    branches: [claude/cult-coins]   # preview only while this is being built: prints the list, posts and saves nothing
   workflow_dispatch:
     inputs:
       mode:
-        description: run (once a day; posts, paper-buys, saves) or preview (prints today's list; posts, buys and saves nothing)
+        description: run (once a day; posts, paper-buys, saves), preview (prints today's list; posts, buys and saves nothing) or diagnose
         default: run
       force:
         description: yes = run again even if today's run already happened
@@ -43,16 +41,16 @@ jobs:
         env:
           DISCORD_CULT_WEBHOOK: ${{ secrets.DISCORD_CULT_WEBHOOK }}   # optional own channel; otherwise the radar's private channel
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          MODE: ${{ github.event_name == 'push' && 'preview' || inputs.mode || 'run' }}
+          MODE: ${{ inputs.mode || 'run' }}
           FORCE: ${{ inputs.force || 'no' }}
         run: python cult.py
       - uses: actions/cache/save@v4
-        if: always() && github.event_name != 'push'
+        if: always() && inputs.mode != 'preview' && inputs.mode != 'diagnose'
         with:
           path: .state
           key: cult-state-${{ github.run_id }}
       - name: Publish paper record to the cult-data branch
-        if: always() && github.event_name != 'push'
+        if: always() && inputs.mode != 'preview' && inputs.mode != 'diagnose'
         continue-on-error: true
         run: |
           test -f .state/cult.json || exit 0

@@ -98,7 +98,7 @@ class Run(unittest.TestCase):
         self.assertEqual(s['universe'],{'MCULT':'CULT'})
     def test_meme_tags(self):
         for tags,meme in ((['Dog','Animal'],True),(['Murad Picks'],True),(['Bonk Flippers'],True),([],False),(['DeFi'],False),
-                          (['Liquid Staking Tokens'],False),(['Stablecoins'],False),(['Decentralized Application'],False),(['Cat'],True)):
+                          (['Liquid Staking Tokens'],False),(['Stablecoins'],False),(['Decentralized Application'],False),(['Cat'],True),(['Pump Fun','Ai Agents'],True),(['Inu'],True)):
             self.assertEqual(C.is_meme({'categories':tags}),meme,tags)
     def test_preview_buys_and_posts_nothing(self):
         s=C.load(Path(tempfile.mkdtemp())/'none.json'); sent=[]
@@ -124,6 +124,8 @@ class Run(unittest.TestCase):
         p=C.board_payload(s,rows,NOW,200.0); f=p['embeds'][0]['fields']
         self.assertIn('Passing every filter today (1)',f[0]['name']); self.assertIn('$CULT',f[0]['value'])
         self.assertTrue(all(len(x['value'])<=1024 for x in f))
+        rows[0]['ok']=False; rows[0]['checks'][0]=('Age 90 days',False)
+        f=C.board_payload(s,rows,NOW,200.0)['embeds'][0]['fields']; self.assertIn('Closest',f[1]['name']); self.assertIn('Age 90 days',f[1]['value'])
         self.assertTrue(C.ran_today(s,NOW+dt.timedelta(hours=3))); self.assertFalse(C.ran_today(s,NOW+dt.timedelta(hours=15)))
         self.assertEqual(C.summary(s)['passing'],['CULT'])
 
