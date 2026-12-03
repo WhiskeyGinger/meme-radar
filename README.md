@@ -43,6 +43,19 @@ Score (0–100): unique buyers, holder growth, volume vs liquidity, buy pressure
 viral signal (several new coins launched with the same name). Safety gate (RugCheck): mint and freeze revoked,
 liquidity locked/burned, top 10 holders ≤ 30%, no "danger" risks, liquidity ≥ $40K.
 
+**🛕 Cult coins (`cult.py`, workflow `cult.yml`, from 2026-12-03).** The opposite of the radar: a once-a-day, long-term test of the
+"memecoin supercycle" idea. It checks Solana's busiest pools plus a seed list of well-known older meme coins (and every meme coin it
+has seen before) against strict filters: 180+ days of price history; fell 70%+ from a peak and is now 1.5x+ off the low after it
+(survived, didn't die); market cap $5M–$500M; $500K+ liquidity across all pools; top 10 wallets ≤ 50% (GeckoTerminal counts exchange
+and pool wallets, so BONK/WIF/POPCAT show 40–45%); mint and freeze revoked; no RugCheck danger besides LP warnings; median daily volume
+$100K+ on 25+ of the last 30 days; 10,000+ holders. Holder counts are stored daily and holder growth counts in the score once there
+are 7+ days. Social buzz on X isn't measured (paid data). The first time a coin passes, it gets a $10 paper buy (1% cost per side),
+held 90 days with no stop loss, checked at 30 days, sold at 90, and compared with simply holding SOL over the same days. One
+🛕 watchlist message (passing coins, the closest misses, scoreboard) is edited daily. It posts to `DISCORD_CULT_WEBHOOK` if set,
+otherwise to the radar's private channel. Runs 9:47 AM Central with backups at 12:47 and 3:47 PM (only one run a day does anything);
+`MODE=preview` prints today's list and changes nothing. The record goes to the `cult-data` branch. Every threshold is at
+the top of `cult.py`.
+
 **High risk. Most meme coins go to zero. Research and paper trading only, not advice.**
 
 Paper trades include costs (`TRADE_COST`, default 1.5% per side for fees and slippage). Strict safety: coins still on
