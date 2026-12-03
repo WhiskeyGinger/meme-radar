@@ -39,6 +39,8 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           PING_ROLE_ID: ${{ vars.PING_ROLE_ID || '' }}
+          DISCORD_GRADUATES_WEBHOOK: ${{ secrets.DISCORD_GRADUATES_WEBHOOK }}   # optional: members channel for 🎓 Graduates only
+          GRAD_PING_ROLE_ID: ${{ vars.GRAD_PING_ROLE_ID || '' }}
           ALERT_SCORE: ${{ vars.ALERT_SCORE || '70' }}
           MODE: ${{ inputs.mode || 'run' }}
           TEST_MINT: ${{ inputs.mint || '' }}

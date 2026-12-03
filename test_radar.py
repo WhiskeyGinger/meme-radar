@@ -336,6 +336,51 @@ class Graduates(unittest.TestCase):
         names=[f['name'] for f in R.board_payload(s,NOW)['embeds'][0]['fields']]; self.assertIn('🎓 Graduates (just left Pump.fun) · v2',names)
         self.assertIn('graduate',R.ledger_csv(s))
 
+class GraduatesMembersChannel(unittest.TestCase):
+    """Optional DISCORD_GRADUATES_WEBHOOK: 🎓 Graduates alerts, sells and scoreboard are copied to a members channel."""
+    def setUp(self):
+        zero_costs(self)
+        for k,v in (('GRAD_HOOK','https://members'),('GRAD_PING_ROLE_ID','777'),('PING_ROLE_ID','123')):
+            old=getattr(R,k); setattr(R,k,v); self.addCleanup(setattr,R,k,old)
+    def test_graduate_buy_is_copied_with_members_ping(self):
+        s,n,sent,_=Graduates.run_flow(self)
+        self.assertEqual(n,1); self.assertEqual(len(sent),2)          # owner's channel, then the members channel
+        own,mem=sent
+        self.assertEqual(own['content'],'<@&123>'); self.assertEqual(mem['content'],'<@&777>')
+        self.assertEqual(mem['allowed_mentions'],{'parse':[],'roles':['777']}); self.assertEqual(mem['embeds'],own['embeds'])
+        self.assertEqual(mem['components'],own['components']); self.assertEqual(len(s['trades']),1)
+    def test_no_members_role_means_no_ping(self):
+        R.GRAD_PING_ROLE_ID=''
+        q=R.for_members(R.payload([{'title':'t'}])); self.assertNotIn('content',q); self.assertEqual(q['allowed_mentions'],{'parse':[]})
+    def test_radar_alert_is_not_copied(self):
+        s={'trades':[]}; t=R.open_after_post(s,PostTimed.P,NOW,PostTimed.px(self,1.0),lambda: NOW); posts=[]; copied=[]
+        old=R.post_message; R.post_message=lambda h,p: copied.append(h) or 'g'; self.addCleanup(setattr,R,'post_message',old)
+        R.sell_after_post(s,t,1.6,NOW+dt.timedelta(hours=1),PostTimed.px(self,1.6),lambda: NOW,lambda p: posts.append(p) or 'm',lambda m,p:None)
+        self.assertEqual((len(posts),copied),(1,[]))
+    def test_graduate_sell_is_copied_and_edited_with_result(self):
+        s={'trades':[]}; t=R.open_after_post(s,PostTimed.P,NOW,PostTimed.px(self,1.0),lambda: NOW,strategy='graduate')
+        copied=[]; edits=[]
+        o1,o2=R.post_message,R.edit_message
+        R.post_message=lambda h,p: copied.append((h,p)) or 'g1'; R.edit_message=lambda h,m,p: edits.append((h,m,p)) or True
+        self.addCleanup(setattr,R,'post_message',o1); self.addCleanup(setattr,R,'edit_message',o2)
+        R.sell_after_post(s,t,1.6,NOW+dt.timedelta(hours=1),PostTimed.px(self,1.6),lambda: NOW,lambda p:'m',lambda m,p:None)
+        self.assertEqual(copied[0][0],'https://members'); self.assertEqual(copied[0][1]['content'],'<@&777>')
+        self.assertEqual(t['signal']['gmsg'],'g1'); self.assertEqual(t['status'],'closed')
+        self.assertEqual((edits[0][0],edits[0][1]),('https://members','g1')); self.assertNotIn('content',edits[0][2])   # result edit doesn't re-ping
+        self.assertIn('Win',edits[0][2]['embeds'][0]['description'])
+    def test_members_board_shows_graduates_only_and_edits_on_change(self):
+        s={'trades':[]}; R.open_trade(s,{'mint':'A','pool':'PA','symbol':'R','price':1.0},NOW)
+        R.open_after_post(s,PostTimed.P,NOW,PostTimed.px(self,1.0),lambda: NOW,strategy='graduate')
+        p=R.grad_board_payload(s,NOW); names=[f['name'] for f in p['embeds'][0]['fields']]
+        self.assertEqual(names[0],'🎓 Graduates (just left Pump.fun) · v2'); self.assertFalse(any('Radar' in n for n in names))
+        posted=[]; edits=[]
+        post=lambda h,p: posted.append(h) or '55'; edit=lambda h,m,p: edits.append(m) or True
+        self.assertEqual(R.update_grad_board(s,NOW,'https://members',post,edit),'posted'); self.assertEqual(s['grad_board']['id'],'55')
+        self.assertEqual(R.update_grad_board(s,NOW+dt.timedelta(minutes=1),'https://members',post,edit),'unchanged')
+        R.open_after_post(s,dict(PostTimed.P,mint='M2'),NOW,PostTimed.px(self,1.0),lambda: NOW,strategy='graduate')   # a new graduate trade changes the board
+        self.assertEqual(R.update_grad_board(s,NOW,'https://members',post,edit),'edited'); self.assertEqual(edits,['55'])
+        self.assertEqual(R.update_grad_board(s,NOW,'',post,edit),'no_webhook')
+
 class BuyButton(unittest.TestCase):
     class Resp:
         status=200
