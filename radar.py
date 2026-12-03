@@ -14,6 +14,8 @@ RC='https://api.rugcheck.xyz/v1/tokens/%s/report/summary'
 STATE_PATH=Path(os.environ.get('STATE_PATH','.state/radar.json'))
 HOOK=os.environ.get('DISCORD_WEBHOOK_URL','').strip()
 PING_ROLE_ID=os.environ.get('PING_ROLE_ID','').strip()
+GRAD_HOOK=os.environ.get('DISCORD_GRADUATES_WEBHOOK','').strip()   # optional members channel: 🎓 Graduates only (BUY, SELL, own scoreboard)
+GRAD_PING_ROLE_ID=os.environ.get('GRAD_PING_ROLE_ID','').strip()   # role pinged in that channel (none if unset)
 ALERT_AT=int(os.environ.get('ALERT_SCORE','70') or 70)
 TOP_AT=int(os.environ.get('TOP_SCORE','85') or 85)          # 🔴 TOP SIGNAL: this score or more AND every safety check passed
 MIN_LIQ=float(os.environ.get('MIN_LIQUIDITY','40000') or 40000)
@@ -265,7 +267,9 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
             open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); continue
         if dry: log('WOULD ALERT GRADUATE',p['symbol'],sc); s['alerted'][m]=now.isoformat(); continue
         age=int((now-b).total_seconds()//60)
-        if send(HOOK,payload([grad_alert(p,sc,held,age,speed,cache['checks'],cache['holders'],cache['names']),buy_embed(p,now,'graduate')],buy=p['mint'])):
+        msg=payload([grad_alert(p,sc,held,age,speed,cache['checks'],cache['holders'],cache['names']),buy_embed(p,now,'graduate')],buy=p['mint'])
+        if send(HOOK,msg):
+            if GRAD_HOOK: send(GRAD_HOOK,for_members(msg))             # members channel: same card, its own ping; never blocks the trade
             s['alerted'][m]=now.isoformat(); open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate'); posts+=1
         else: v['done']=None
     return posts
@@ -312,6 +316,12 @@ def without_button(p):
     q=dict(p); rows=q.pop('components',[])
     links=['[%s](<%s>)'%(b['label'],b['url']) for r in rows for b in r.get('components',[]) if b.get('url')]
     if links: q['content']='\n'.join(([q['content']] if q.get('content') else [])+links)
+    return q
+
+def for_members(p):
+    """The same message for the 🎓 Graduates members channel: the owner's role ping is swapped for GRAD_PING_ROLE_ID (or dropped)."""
+    q={k:v for k,v in p.items() if k!='content'}; q['allowed_mentions']={'parse':[]}
+    if p.get('content') and GRAD_PING_ROLE_ID.isdigit(): q['content']='<@&%s>'%GRAD_PING_ROLE_ID; q['allowed_mentions']={'parse':[],'roles':[GRAD_PING_ROLE_ID]}
     return q
 
 def _post(url, p, opener, sleep):
@@ -601,6 +611,30 @@ def update_board(s, now, hook=None, post=post_message, edit=edit_message, force=
     if mid: b['id']=mid; s['board_dirty']=False; return 'posted'
     return 'post_failed'
 
+def grad_board_payload(s, now):
+    """Scoreboard for the 🎓 Graduates members channel: Graduates only, current version, honest small-sample note."""
+    g=scoreboard(s,strategy='graduate')
+    fields=[{'name':'🎓 Graduates (just left Pump.fun) · %s'%VERSION,'value':_board_rows(g),'inline':False}]
+    if g['closed']<30: fields.append({'name':'Notes','value':'_Small sample: give it a few weeks before reading much into this._','inline':False})
+    return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'📊 🎓 Graduates paper scoreboard','color':15844367,
+            'description':'Every alert here is paper-traded: a simulated **$10** buy right after the 🟢 BUY post and a sell right after the '
+                          '🔴 SELL post, fees included.\n**Rules:** %s (timed from the BUY post)'%rules_text(),'fields':fields,'timestamp':now.isoformat(),
+            'footer':{'text':'Paper trades only · most meme coins go to zero · not advice · updates itself'}}]}
+
+def update_grad_board(s, now, hook=None, post=post_message, edit=edit_message):
+    """Keep the members channel's Graduates scoreboard up to date; edits only when its numbers change."""
+    hook=GRAD_HOOK if hook is None else hook
+    if not hook: return 'no_webhook'
+    p=grad_board_payload(s,now); sig=json.dumps(p['embeds'][0]['fields'],sort_keys=True,ensure_ascii=False); b=s.setdefault('grad_board',{})
+    if b.get('id') and b.get('sig')==sig: return 'unchanged'
+    if b.get('id'):
+        r=edit(hook,b['id'],p)
+        if r is True: b['sig']=sig; return 'edited'
+        if r!='missing': return 'edit_failed'
+    mid=post(hook,p)
+    if mid: b['id']=mid; b['sig']=sig; return 'posted'
+    return 'post_failed'
+
 # --- loop ---------------------------------------------------------------------------------------------------------------------
 def load(path=STATE_PATH):
     try: s=json.loads(Path(path).read_text())
@@ -627,7 +661,10 @@ def sell_after_post(s, t, px, now, fetch, clock, post, edit):
     If the post fails the trade is still sold the same way (post_failed is recorded). If the price can't be read the
     trade waits ('selling') and is sold at the next price check."""
     t['signal']={'reason':sell_rule(t,px,now),'price':px,'at':now.isoformat()}
-    mid=post(payload([signal_embed(t)],sell=t['mint']))                # pings the role, like a BUY: it's the cue to sell
+    msg=payload([signal_embed(t)],sell=t['mint']); mid=post(msg)       # pings the role, like a BUY: it's the cue to sell
+    if GRAD_HOOK and strategy_of(t)=='graduate':                       # members channel gets the same cue
+        gmid=post_message(GRAD_HOOK,for_members(msg))
+        if isinstance(gmid,str): t['signal']['gmsg']=gmid
     t['signal']['posted_at']=clock().isoformat()
     if mid: t['signal']['msg']=mid if isinstance(mid,str) else None
     else: t['signal']['post_failed']=True
@@ -639,6 +676,8 @@ def complete_sell(s, t, px, at, edit):
     finish_sell(t,px,at); s['board_dirty']=True
     mid=t['signal'].get('msg')
     if mid: edit(mid,payload([sell_embed(t,at,s)],ping=False,sell=t['mint']))   # no content key: the ping isn't sent again
+    gmid=t['signal'].get('gmsg')
+    if gmid and GRAD_HOOK: edit_message(GRAD_HOOK,gmid,for_members(payload([sell_embed(t,at,s)],ping=False,sell=t['mint'])))
 
 def _post_id(p):
     if not HOOK: print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:600]); return True
@@ -778,6 +817,7 @@ def main():
             now=dt.datetime.now(dt.timezone.utc)
             n,top=tick(s,now,dry=dry); total+=n
             if not dry: update_board(s,now,force=first)                # refresh once per run, then whenever a trade opens or closes
+            if not dry and GRAD_HOOK: update_grad_board(s,now)
             first=False
             if dry: print(now.strftime('%H:%M'),'top:',[(sc,sym,parts) for sc,sym,parts in top[:5]])
             if (time.time()-start)/60>=minutes: break
