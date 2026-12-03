@@ -1,0 +1,66 @@
+name: Cult coins
+on:
+  schedule:
+    - cron: "47 15 * * *"   # 9:47 AM Central
+    - cron: "47 18 * * *"   # backup 12:47 PM (does nothing if today's run already happened)
+    - cron: "47 21 * * *"   # backup 3:47 PM
+  push:
+    branches: [claude/cult-coins]   # preview only while this is being built: prints the list, posts and saves nothing
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: run (once a day; posts, paper-buys, saves) or preview (prints today's list; posts, buys and saves nothing)
+        default: run
+      force:
+        description: yes = run again even if today's run already happened
+        default: 'no'
+concurrency:
+  group: cult
+  cancel-in-progress: false
+permissions:
+  contents: write   # only to publish the paper record to the cult-data branch
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest
+      - uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: cult-state-${{ github.run_id }}
+          restore-keys: cult-state-
+      - name: Restore the paper record from cult-data if the cache is gone
+        run: |
+          test -f .state/cult.json && exit 0
+          mkdir -p .state
+          git fetch -q --depth=1 origin cult-data && git show FETCH_HEAD:cult.json > .state/cult.json && echo "record restored" || rm -f .state/cult.json
+      - name: Scan
+        env:
+          DISCORD_CULT_WEBHOOK: ${{ secrets.DISCORD_CULT_WEBHOOK }}   # optional own channel; otherwise the radar's private channel
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          MODE: ${{ github.event_name == 'push' && 'preview' || inputs.mode || 'run' }}
+          FORCE: ${{ inputs.force || 'no' }}
+        run: python cult.py
+      - uses: actions/cache/save@v4
+        if: always() && github.event_name != 'push'
+        with:
+          path: .state
+          key: cult-state-${{ github.run_id }}
+      - name: Publish paper record to the cult-data branch
+        if: always() && github.event_name != 'push'
+        continue-on-error: true
+        run: |
+          test -f .state/cult.json || exit 0
+          mkdir -p out && cp .state/cult.json out/cult.json
+          python -c "import json, cult as C; json.dump(C.summary(json.load(open('out/cult.json'))),open('out/summary.json','w'),indent=1)"
+          cd out
+          git init -q -b cult-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Cult coins paper record (run ${{ github.run_id }})"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" cult-data
