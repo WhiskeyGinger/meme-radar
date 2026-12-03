@@ -161,7 +161,7 @@ def scan(s, now, fetch=R.get, log=print):
         try: info=info_of(fetch(GT+'tokens/%s/info'%m))
         except Exception as e: log('info error',m[:8],type(e).__name__); skipped['no data']+=1; continue
         finally: pause()
-        if not is_meme(info): skipped['not meme']+=1; continue
+        if not is_meme(info): skipped['not meme']+=1; log('not meme',tok['symbol'],info['categories']); continue
         if info['holders']:
             hs=s.setdefault('holders',{}).setdefault(m,[]); day=now.date().isoformat()
             if hs and hs[-1][0]==day: hs[-1][1]=info['holders']
@@ -329,8 +329,24 @@ def ran_today(s, now):
     last=s.get('last_run')
     return bool(last) and dt.datetime.fromisoformat(last).astimezone(CENTRAL).date()==now.astimezone(CENTRAL).date()
 
+def diagnose(fetch=R.get):
+    """Print what GeckoTerminal returns for a few well-known meme coins and its category lists (posts and saves nothing)."""
+    for m in ('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263','EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm','7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr'):
+        try: a=(fetch(GT+'tokens/%s/info'%m).get('data') or {}).get('attributes') or {}; print('INFO',m[:6],sorted(a),a.get('categories'),a.get('gt_category_ids'),a.get('holders'))
+        except Exception as e: print('INFO',m[:6],'ERROR',e)
+        pause()
+    for url in ('https://api.geckoterminal.com/api/v2/categories?page=1','https://api.geckoterminal.com/api/v2/categories?page=2',
+                'https://api.geckoterminal.com/api/v2/categories/meme/pools?page=1','https://api.geckoterminal.com/api/v2/categories/solana-meme-coins/pools?page=1',
+                GT+'pools?include=base_token&sort=h24_volume_usd_desc&page=6'):
+        try:
+            d=fetch(url); rows=d.get('data') or []
+            print('URL',url[40:],len(rows),[(r.get('id'),(r.get('attributes') or {}).get('name')) for r in rows[:60]])
+        except Exception as e: print('URL',url[40:],'ERROR',getattr(e,'code',''),e)
+        pause()
+
 def main():
     mode=os.environ.get('MODE','run'); now=dt.datetime.now(dt.timezone.utc); s=load()
+    if mode=='diagnose': diagnose(); return
     if mode=='run' and ran_today(s,now) and os.environ.get('FORCE','')!='yes':
         print('Already ran today (Central time); nothing to do.'); return
     rows,new=run(s,now,preview=mode=='preview')

@@ -43,7 +43,7 @@ jobs:
         env:
           DISCORD_CULT_WEBHOOK: ${{ secrets.DISCORD_CULT_WEBHOOK }}   # optional own channel; otherwise the radar's private channel
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          MODE: ${{ github.event_name == 'push' && 'preview' || inputs.mode || 'run' }}
+          MODE: ${{ github.event_name == 'push' && 'diagnose' || inputs.mode || 'run' }}
           FORCE: ${{ inputs.force || 'no' }}
         run: python cult.py
       - uses: actions/cache/save@v4
