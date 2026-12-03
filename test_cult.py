@@ -2,6 +2,7 @@ import unittest, datetime as dt, os, tempfile
 from pathlib import Path
 os.environ['NO_SLEEP']='1'
 import cult as C, radar as R
+C.SEEDS=()
 
 NOW=dt.datetime(2026,12,3,16,0,tzinfo=dt.timezone.utc)
 DAY=86400
@@ -45,7 +46,7 @@ class Judge(unittest.TestCase):
         cases=[(TOK,INFO,C.history(candles(survivor(150)),NOW)),                                # too young
                (TOK,INFO,C.history(candles([0.5+0.001*i for i in range(400)]),NOW)),             # never crashed
                (dict(TOK,mcap=2e6),INFO,h),(dict(TOK,mcap=9e8),INFO,h),(dict(TOK,liq=2e5),INFO,h),
-               (TOK,dict(INFO,top10=55.0),h),(TOK,dict(INFO,top10=None),h),(TOK,dict(INFO,mint_authority='yes'),h),
+               (TOK,dict(INFO,top10=65.0),h),(TOK,dict(INFO,top10=None),h),(TOK,dict(INFO,mint_authority='yes'),h),
                (TOK,dict(INFO,holders=4000),h),(TOK,INFO,C.history(candles(survivor(),vol=20000),NOW))]
         for tok,info,hh in cases: self.assertFalse(C.judge(tok,info,hh,RUG)[0],(tok,info))
         self.assertFalse(C.judge(TOK,INFO,h,{'risks':[{'name':'Freeze Authority still enabled','level':'danger'}]})[0])
@@ -77,7 +78,7 @@ class Fake:
             return {'data':[{'attributes':{'address':m,'symbol':s,'market_cap_usd':'40000000','total_reserve_in_usd':'1500000','price_usd':str(self.price)},
                              'relationships':{'top_pools':{'data':[{'id':'solana_'+p}]}}} for m,s,p in (('MCULT','CULT','POOL1'),('MUTIL','UTIL','POOL2'))]}
         if 'tokens/MCULT/info' in url:
-            return {'data':{'attributes':{'categories':['Meme'],'holders':{'count':'60000','distribution_percentage':{'top_10':'18'}},
+            return {'data':{'attributes':{'categories':['Dog','Animal'],'holders':{'count':'60000','distribution_percentage':{'top_10':'18'}},
                                           'mint_authority':'no','freeze_authority':'no','twitter_handle':'cult'}}}
         if 'tokens/MUTIL/info' in url: return {'data':{'attributes':{'categories':['DeFi'],'holders':{'count':'90000'}}}}
         if 'ohlcv/day' in url: return candles(survivor())
@@ -94,7 +95,11 @@ class Run(unittest.TestCase):
         s={'holders':{},'trades':[]}; rows=C.scan(s,NOW,Fake(),log=lambda *a:None)
         self.assertEqual([r['symbol'] for r in rows],['CULT']); self.assertTrue(rows[0]['ok'])
         self.assertEqual(s['holders']['MCULT'],[['2026-12-03',60000]])
-        self.assertFalse(any('MTINY' in u for u in Fake().calls))
+        self.assertEqual(s['universe'],{'MCULT':'CULT'})
+    def test_meme_tags(self):
+        for tags,meme in ((['Dog','Animal'],True),(['Murad Picks'],True),(['Bonk Flippers'],True),([],False),(['DeFi'],False),
+                          (['Liquid Staking Tokens'],False),(['Stablecoins'],False),(['Decentralized Application'],False),(['Cat'],True)):
+            self.assertEqual(C.is_meme({'categories':tags}),meme,tags)
     def test_preview_buys_and_posts_nothing(self):
         s=C.load(Path(tempfile.mkdtemp())/'none.json'); sent=[]
         rows,new=C.run(s,NOW,Fake(),send=sent.append,log=lambda *a:None,preview=True)

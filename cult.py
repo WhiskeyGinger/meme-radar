@@ -6,7 +6,8 @@ coins, and checks each one against strict on-chain filters (owner, 2026-12-03):
   - Survived a crash: fell at least MIN_CRASH (70%) from a peak at some point, and the price now is at least MIN_BOUNCE (1.5x)
     its lowest close after that peak (it didn't die)
   - Size: market cap MIN_MCAP-MAX_MCAP ($5M-$500M), liquidity across all its pools at least MIN_LIQ ($500K)
-  - Spread-out ownership: top 10 wallets hold at most MAX_TOP10 (35%) (GeckoTerminal counts exchange wallets too)
+  - Spread-out ownership: top 10 wallets hold at most MAX_TOP10 (50%). GeckoTerminal counts exchange and pool wallets too, which
+    is why BONK, WIF and POPCAT all show 40-45%
   - Safe contract: mint and freeze authority revoked, no RugCheck "danger" other than LP warnings
   - Steady trading: median daily volume over 30 days at least MIN_VOL ($100K), and trading on 25+ of those 30 days
   - Community: at least MIN_HOLDERS (10,000) holders; holder growth is recorded daily and counts in the score once known
@@ -17,7 +18,7 @@ HOLD_DAYS (90) with no stop loss (the thesis is buy and hold), marked at 30 days
 every step, so each trade is compared with simply holding SOL. PAPER ONLY: no wallet, keys or order code, and a test fails if
 any is added. High risk, research only. Not advice.
 """
-import datetime as dt, json, math, os, statistics, sys, time
+import datetime as dt, json, math, os, re, statistics, sys, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import radar as R
@@ -36,7 +37,7 @@ MIN_CRASH=env('CULT_MIN_CRASH',0.70)
 MIN_BOUNCE=env('CULT_MIN_BOUNCE',1.5)
 MIN_MCAP=env('CULT_MIN_MCAP',5e6); MAX_MCAP=env('CULT_MAX_MCAP',5e8)
 MIN_LIQ=env('CULT_MIN_LIQUIDITY',5e5)
-MAX_TOP10=env('CULT_MAX_TOP10',35)
+MAX_TOP10=env('CULT_MAX_TOP10',50)
 MIN_VOL=env('CULT_MIN_VOLUME',1e5); MIN_VOL_DAYS=25
 MIN_HOLDERS=env('CULT_MIN_HOLDERS',1e4)
 PAGES=int(env('CULT_PAGES',10))                       # 20 pools per page, busiest first
@@ -84,7 +85,26 @@ def info_of(payload):
             'mint_authority':a.get('mint_authority'),'freeze_authority':a.get('freeze_authority'),
             'twitter_handle':a.get('twitter_handle'),'telegram_handle':a.get('telegram_handle'),'websites':a.get('websites') or []}
 
-def is_meme(info): return any('meme' in c.lower() for c in info['categories'])
+# GeckoTerminal tags coins by theme ('Dog', 'Cat', 'Murad Picks'...), never plainly 'meme'. A coin counts as a meme coin when a tag
+# contains one of these words; coins with no tags or only other tags (DeFi, stablecoins, staking...) are skipped.
+MEME_WORDS=('meme','dog','cat','frog','animal','murad','pepe','wojak','chill','bonk','celebrit','politic','culture','pump.fun','pumpfun',
+            'character','monkey','ape','parody','troll','anime','mascot','with something','bear','bull','duck','hippo','penguin')
+NOT_MEME=('stable','staking','lst','wrapped','bridged','defi','exchange','lending','oracle','infrastructure','layer','tokenized','rwa','yield','dex')
+
+def is_meme(info):
+    tags=' | '.join(c.lower() for c in info['categories'])
+    has=lambda words: any(re.search(r'(^|[^a-z])'+re.escape(w),tags) for w in words)     # word starts: 'cat' is not in 'application'
+    return has(MEME_WORDS) and not has(NOT_MEME)
+
+# Well-known older Solana meme coins, checked every day besides the busiest pools (a wrong or dead address is simply skipped).
+SEEDS=('DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263','EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm','7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr',
+       'MEW1gQWJ3nEXg2qgERiKu7FAFj79PHvQVREQUzScPP5','63LfDmNb3MQ8mw9MtZ2To9bEA2M71kZUUGq5tiJxcqj9','J3NKxxXZcnNiMjKw9hYb2K4LUxgwB6t1FtPtQVsv3KFr',
+       '5mbK36SZ7J19An8jFochhQS4of8g6BwUjbeCSxBSoWdp','6ogzHhzdrQr9Pgv6hZ2MNze7UrzBMAFyBBWUYp1Fhitx','Df6yfrKC8kZE3KNkrHERKzAetSxbrWeniQfyJY4Jpump',
+       '9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump','2qEHjDLDLbuBgRYvsxhc5D6uDWAivNFZGan56P1tpump','CzLSujWBLFsSjncfkh59rUFqvafWcY5tzedWJSuypump',
+       'ED5nyyWEzpPPiWimP8vYm7sD7TD3LAt3Q3gRTWHzPJBY','ukHH6c7mMyiWCf1b9pnWe25TSpkDDt3H5pQZgZ74J82','7BgBvyjrZX1YKz4oh9mjb8ZScatkkwb8DzFx7LoiVkM3',
+       'HhJpBhRRn4g56VsyLuT8DL5Bv31HkXqsrahTTUCZeZg4','5z3EqYQo9HiCEs3R84RCDMu2n7anpDMxRhdK8PSWmrRC','WENWENvqqNya429ubCdR81ZmD69brwQaaBYY6p3LCpk',
+       '3S8qX1MsMqRbiwKg2cQyx7nis1oHMgaCuc9c4VfvVdPN','3B5wuUrMEi5yATD7on46hKfej3pfmd7t1RKgrsN3pump','8Ki8DpuWNxu9VsS3kQbarsCWMcFGWkzzA8pUPto9zBd5',
+       '8x5VqbHA8D7NkD52uNuS5nnt3PwA8pLD34ymskeSo2Wn','HeLp6NuQkmYB4pYWo2zYs22mESHXPQYzXbB8n4V98jwC','25hAyBQfoDhfWx9ay6rarbgvWGwDdNqcHsXS3jQ3mTDJ')
 
 def history(ohlcv, now):
     """Facts from a pool's daily candles (GeckoTerminal ohlcv_list [ts, o, h, l, c, v], any order)."""
@@ -148,7 +168,9 @@ def scan(s, now, fetch=R.get, log=print):
     {'mint','symbol','name','ok','checks','score','parts','tok','info','hist','growth','pool'}."""
     found=discover(fetch,log=log)
     pre=[m for m,p in found.items() if p['mcap']==0 or MIN_MCAP*0.5<=p['mcap']<=MAX_MCAP*2]
-    log('pools: %d coins, %d in the market cap range'%(len(found),len(pre)))
+    known=list(SEEDS)+[m for m in s.get('universe',{}) if m not in SEEDS]       # remembered meme coins are re-checked daily
+    pre+=[m for m in known if m not in pre]
+    log('pools: %d coins, %d to check (%d remembered or seed coins)'%(len(found),len(pre),len(known)))
     toks={}
     for i in range(0,len(pre),30):
         try: toks.update(token_rows(fetch(GT+'tokens/multi/'+','.join(pre[i:i+30])+'?include=top_pools')))
@@ -157,17 +179,20 @@ def scan(s, now, fetch=R.get, log=print):
     rows=[]; skipped={'not meme':0,'no data':0}
     for m in pre:
         tok=toks.get(m)
-        if not tok or not (MIN_MCAP*0.5<=tok['mcap']<=MAX_MCAP*2): continue
+        if not tok: skipped['no data']+=1; continue
+        if not (MIN_MCAP*0.5<=tok['mcap']<=MAX_MCAP*2): skipped['size']=skipped.get('size',0)+1; continue
         try: info=info_of(fetch(GT+'tokens/%s/info'%m))
         except Exception as e: log('info error',m[:8],type(e).__name__); skipped['no data']+=1; continue
         finally: pause()
         if not is_meme(info): skipped['not meme']+=1; log('not meme',tok['symbol'],info['categories']); continue
+        s.setdefault('universe',{})[m]=tok['symbol']
         if info['holders']:
             hs=s.setdefault('holders',{}).setdefault(m,[]); day=now.date().isoformat()
             if hs and hs[-1][0]==day: hs[-1][1]=info['holders']
             else: hs.append([day,info['holders']])
             s['holders'][m]=hs[-120:]
-        pool=tok['top_pool'] or found[m]['pool']
+        pool=tok['top_pool'] or (found.get(m) or {}).get('pool')
+        if not pool: skipped['no data']+=1; continue
         try: h=history(fetch(GT+'pools/%s/ohlcv/day?aggregate=1&limit=1000&currency=usd&token=%s'%(pool,m)),now)
         except Exception as e: log('history error',tok['symbol'],type(e).__name__); h=None
         finally: pause()
@@ -295,7 +320,7 @@ def update_board(s, payload, post=None, edit=None):
 def load(path=STATE_PATH):
     try: s=json.loads(Path(path).read_text())
     except (OSError,ValueError): s={}
-    for k,v in (('holders',{}),('trades',[]),('board',{})): s.setdefault(k,v)
+    for k,v in (('holders',{}),('trades',[]),('board',{}),('universe',{})): s.setdefault(k,v)
     return s
 
 def save(s, path=STATE_PATH):
