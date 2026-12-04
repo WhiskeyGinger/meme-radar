@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: run (once a day; posts, paper-buys, saves), preview (prints today's list; posts, buys and saves nothing) or diagnose
+        description: run (once a day; posts, paper-buys, saves), or preview (prints today's list; posts, buys and saves nothing)
         default: run
       force:
         description: yes = run again even if today's run already happened
@@ -45,12 +45,12 @@ jobs:
           FORCE: ${{ inputs.force || 'no' }}
         run: python cult.py
       - uses: actions/cache/save@v4
-        if: always() && inputs.mode != 'preview' && inputs.mode != 'diagnose'
+        if: always() && inputs.mode != 'preview'
         with:
           path: .state
           key: cult-state-${{ github.run_id }}
       - name: Publish paper record to the cult-data branch
-        if: always() && inputs.mode != 'preview' && inputs.mode != 'diagnose'
+        if: always() && inputs.mode != 'preview'
         continue-on-error: true
         run: |
           test -f .state/cult.json || exit 0
