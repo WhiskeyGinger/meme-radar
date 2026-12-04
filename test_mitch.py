@@ -119,6 +119,13 @@ class Run(unittest.TestCase):
         self.assertTrue(rows[0]['ok']); self.assertEqual((new,sent,s['trades']),([],[],[]))
     def test_failed_post_means_no_trade(self):
         s=self.state(); M.run(s,NOW,Fake(),send=lambda p: False,log=lambda *a:None); self.assertEqual(s['trades'],[])
+    def test_token_lookup_failure_falls_back_to_pool_rows(self):
+        class Broken(Fake):
+            def __call__(self, url):
+                if 'tokens/multi/' in url: raise OSError('down')
+                return super().__call__(url)
+        s=M.load(Path(tempfile.mkdtemp())/'none.json'); M.run(s,NOW,Broken(),send=lambda p:True,log=lambda *a:None)
+        self.assertEqual(s['watch'][MINT]['holders'][-1][1],1200)
     def test_watch_expires(self):
         s=self.state(); s['watch'][MINT]['seen']=(NOW-dt.timedelta(hours=30)).isoformat()
         self.assertEqual(M.refresh_watch(s,{},NOW),[])

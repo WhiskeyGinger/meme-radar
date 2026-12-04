@@ -137,10 +137,10 @@ def info_of(payload):
 def scan(s, now, fetch=R.get, log=print):
     """Rows for every watched coin that got as far as the floor check: {'mint','symbol','ok','checks','tok','info','pool','fl'}."""
     found=discover(fetch,now,log); watched=refresh_watch(s,found,now)
-    toks={}
-    for i in range(0,len(watched),30):
-        try: toks.update(C.token_rows(fetch(GT+'tokens/multi/'+','.join(watched[i:i+30])+'?include=top_pools')))
-        except Exception as e: log('tokens error',type(e).__name__)
+    toks={m:{'mcap':p['mcap'],'liq':p['liq'],'price':p['price'],'symbol':p['symbol'],'name':p['name'],'top_pool':p['pool']} for m,p in found.items()}
+    for i in range(0,len(watched),30):                     # fresher numbers; if this call fails, today's pool rows still count
+        try: toks.update({m:t for m,t in C.token_rows(fetch(GT+'tokens/multi/'+','.join(watched[i:i+30])+'?include=top_pools')).items() if t['price']})
+        except Exception as e: log('tokens error',getattr(e,'code',type(e).__name__))
         finally: pause()
     held={t['mint'] for t in s.get('trades',[])}
     rows=[]
