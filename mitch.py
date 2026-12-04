@@ -315,10 +315,16 @@ def run(s, now, fetch=R.get, send=None, log=print, preview=False, clock=None):
 def summary(s):
     return {'name':NAME,'version':VERSION,'version_text':VERSION_TEXT,'scoreboard':scoreboard(s),'last_run':s.get('last_run'),'paper_only':True}
 
+EVERY_MIN=15
+
 def main():
-    mode=os.environ.get('MODE','run'); now=dt.datetime.now(dt.timezone.utc); s=load()
-    rows,new=run(s,now,preview=mode=='preview',clock=lambda: dt.datetime.now(dt.timezone.utc))
-    if mode!='preview': save(s)
-    print(json.dumps({'watching':len(s['watch']),'checked':len(rows),'new_paper_buys':[t['symbol'] for t in new],'scoreboard':scoreboard(s)}))
+    """PASSES scans, EVERY_MIN minutes apart (one hourly start covers the hour); the record is saved after each."""
+    mode=os.environ.get('MODE','run'); passes=int(os.environ.get('PASSES','1') or 1); s=load()
+    clock=lambda: dt.datetime.now(dt.timezone.utc); start=clock()
+    for i in range(passes):
+        if i: time.sleep(max(0,(start+dt.timedelta(minutes=EVERY_MIN*i)-clock()).total_seconds()))
+        rows,new=run(s,clock(),preview=mode=='preview',clock=clock)
+        if mode!='preview': save(s)
+        print(json.dumps({'pass':i+1,'watching':len(s['watch']),'checked':len(rows),'new_paper_buys':[t['symbol'] for t in new],'scoreboard':scoreboard(s)}),flush=True)
 
 if __name__=='__main__': main()

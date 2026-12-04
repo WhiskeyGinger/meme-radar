@@ -1,7 +1,10 @@
 name: Mitchs
 on:
+  workflow_run:                    # GitHub skips this repo's own schedules, so start whenever the hourly Meme radar run starts
+    workflows: ["Meme radar"]
+    types: [requested]
   schedule:
-    - cron: "4,19,34,49 * * * *"   # every 15 minutes (GitHub sometimes skips one; holder history uses real timestamps)
+    - cron: "4 * * * *"            # backup only; a start while one is running just waits
   workflow_dispatch:
     inputs:
       mode:
@@ -15,7 +18,7 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 58
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -37,6 +40,7 @@ jobs:
           DISCORD_MITCH_WEBHOOK: ${{ secrets.DISCORD_MITCH_WEBHOOK }}   # optional own channel; otherwise the radar's private channel
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           MODE: ${{ inputs.mode || 'run' }}
+          PASSES: ${{ inputs.mode == 'preview' && '1' || '4' }}   # 4 scans, 15 minutes apart
         run: python mitch.py
       - uses: actions/cache/save@v4
         if: always() && inputs.mode != 'preview'
