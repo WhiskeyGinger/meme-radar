@@ -59,6 +59,18 @@ SOL. One 🛕 watchlist message (screen passers with their trigger status, close
 `MODE=preview` prints today's list and changes nothing. Record: `cult-data` branch. Every threshold is a `CULT_*` variable at the top
 of `cult.py`.
 
+**🪖 Mitch's (testing name; `mitch.py`, workflow `mitch.yml`, from 2026-12-04).** An early "trench" strategy in the style of Mitch
+(@idrawline), every 15 minutes. It watches Solana trending and busy Pump.fun/meme coins with market cap $150K–$10M, $25K+ liquidity
+and a pool at least 3 hours old (each watched 24 hours after it was last a candidate) and records their holder counts. A coin is a
+🟢 BUY when a floor is forming: 30–90% below its peak, no new 24-hour low in the last 4 hours and 1.1x+ off that low; holders up 5%+
+in about 4 hours and not falling in the last hour (300+ holders); and it's safe: mint and freeze revoked, creator under 5%, top 10 real
+wallets ≤ 30%, linked/insider wallets ≤ 5%, no RugCheck danger besides LP warnings. Mitch's "delusional community" check isn't
+measurable; the alert links the socials. Paper trades: $10 at the price right after the BUY posts (cost by liquidity); 🛑 −50% stop
+until the money is back; 💰 sell half at 2x (money back); 🌙 the moonbag is sold at 10x or after 14 days; ⏰ no 2x in 7 days → sold.
+Prices are checked every 15 minutes. Its own 📊 scoreboard message is edited every run. Posts to `DISCORD_MITCH_WEBHOOK` if set,
+otherwise the radar's private channel. Record: `mitch-data` branch. Thresholds are `MITCH_*` variables at the top of `mitch.py`.
+If it leaves testing, rename it (`NAME` in `mitch.py`) and its channel.
+
 **High risk. Most meme coins go to zero. Research and paper trading only, not advice.**
 
 Paper trades include costs (`TRADE_COST`, default 1.5% per side for fees and slippage). Strict safety: coins still on
