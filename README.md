@@ -97,6 +97,13 @@ accusations: a flagged wallet can also be a bot, and nothing here tries to ident
 and fills as graduates are checked (wallet snapshots only began with this change; nothing is back-filled from after a collapse,
 when the dumpers have already left the top holders).
 
+**🛡️ /rugcheck (`rugbot/worker.js`, from 2026-12-05).** A Discord slash command on a free Cloudflare Worker: `/rugcheck <address>`
+answers in the channel with a 🚩 flagged / 🔎 on-watch card for a listed wallet, a top-holder check for a coin's contract address
+(RugCheck's top holders against the list), or ✅ not on the list. It reads `flagged.json` (flagged and watch lists) from the
+public `wallets-data` branch; it holds no keys besides the bot token used once by `/register`. Test: `node rugbot/test_worker.mjs`.
+Setup: paste `worker.js` into a Cloudflare Worker, set `DISCORD_PUBLIC_KEY`, `DISCORD_APPLICATION_ID` and the secret
+`DISCORD_TOKEN`, open `<worker>/register` once, then set the Developer Portal's Interactions Endpoint URL to the Worker's URL.
+
 **High risk. Most meme coins go to zero. Research and paper trading only, not advice.**
 
 Paper trades include costs (`TRADE_COST`, default 1.5% per side for fees and slippage). Strict safety: coins still on

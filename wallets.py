@@ -194,10 +194,12 @@ def update_board(s, p, post=None, edit=None):
 
 def flagged_export(s, w, now):
     """What the radar reads (flagged.json on the wallets-data branch)."""
-    fl=ranked(w,'flagged')
+    fl=ranked(w,'flagged'); wa=ranked(w,'watch')
+    det=lambda e,t: {'tier':t,'rugs':e['rugs'],'ok':e['ok'],'rate':round(e['rate'],4),'last':e['last'],
+                     'coins':[sym for _,sym,_,o,_ in e['coins'] if o=='rug'][:10]}
     return {'updated':now.isoformat(),'rule':'%d+ collapsed coins at a %d%%+ collapse rate'%(MIN_RUGS,round(100*MIN_RATE)),
-            'flagged':[a for a,_ in fl],'detail':{a:{'rugs':e['rugs'],'ok':e['ok'],'rate':round(e['rate'],4),'last':e['last'],
-            'coins':[sym for _,sym,_,o,_ in e['coins'] if o=='rug'][:10]} for a,e in fl},'coverage':coverage(s,now)}
+            'flagged':[a for a,_ in fl],'watch':[a for a,_ in wa],                 # the /rugcheck bot reads both lists
+            'detail':{**{a:det(e,'watch') for a,e in wa},**{a:det(e,'flagged') for a,e in fl}},'coverage':coverage(s,now)}
 
 # --- run ----------------------------------------------------------------------------------------------------------------------
 def run(s, radar, now, fetch=R.get, send=None, post=None, edit=None, log=print):

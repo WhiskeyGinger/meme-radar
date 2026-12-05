@@ -54,6 +54,9 @@ class RugIntel(unittest.TestCase):
     def test_export_and_board_when_empty(self):
         s=W.load(Path(tempfile.mkdtemp(),'w.json')); x=W.flagged_export(s,{},NOW)
         self.assertEqual(x['flagged'],[]); self.assertIn('3+ collapsed',x['rule'])
+        s['coins']={'M%d'%i:{'symbol':'C%d'%i,'pool':'P','at':iso(3),'price':1,'wallets':[['F',1.0]]+([['W',1.0]] if i<2 else []),'outcome':'rug'} for i in range(3)}
+        x=W.flagged_export(s,W.tally(s),NOW)
+        self.assertEqual((x['flagged'],x['watch'],x['detail']['F']['tier'],x['detail']['W']['tier'],x['detail']['F']['rugs']),(['F'],['W'],'flagged','watch',3))
         f=W.board_payload(s,{},NOW)['embeds'][0]['fields']; self.assertTrue(f[1]['value'].startswith('None yet'))
         self.assertTrue(all(len(x['value'])<=1024 for x in f))
     def test_no_webhook_posts_nothing(self):
