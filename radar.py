@@ -191,7 +191,8 @@ FILTER_NETWORK=8; FILTER_INSIDERS=20; FILTER_CLONES=6; FILTER_CREATOR_COINS=3; F
 FILTERS={'wallet_groups':'Linked wallet group of %d+ or %d+ linked wallets'%(FILTER_NETWORK,FILTER_INSIDERS),
          'clone_balances':'%d+ top wallets holding near-identical amounts'%FILTER_CLONES,
          'serial_creator':'Creator launched %d+ other coins'%FILTER_CREATOR_COINS,
-         'heavy_selling':'Sells in the last %d min ≥ %d%% of liquidity'%(FILTER_SELL_MIN,FILTER_SELL_SHARE*100)}
+         'heavy_selling':'Sells in the last %d min ≥ %d%% of liquidity'%(FILTER_SELL_MIN,FILTER_SELL_SHARE*100),
+         'flagged_wallet':'A top holder is on the 🛡️ Rug Intel flagged list'}
 RUG=-0.9                                                                # a trade that lost 90%+ counts as a rug
 
 def clone_group(pcts, tol=0.03, floor=0.1):
@@ -208,7 +209,7 @@ def grad_facts(report, pool, dev=None):
     nets=[int(num(n.get('size'))) for n in (report.get('insiderNetworks') or []) if isinstance(n,dict)]
     ct=report.get('creatorTokens')
     if isinstance(ct,dict): ct=ct.get('tokens') or ct.get('items')
-    return {'insiders':int(num(report.get('graphInsidersDetected'))),'networks':sorted(nets,reverse=True)[:10],
+    return {'wallets':top_wallets(report,pool),'insiders':int(num(report.get('graphInsidersDetected'))),'networks':sorted(nets,reverse=True)[:10],
             'biggest_network':max(nets,default=0),'network_wallets':sum(nets),
             'top10':round(sum(num(h.get('pct')) for h in hs[:10]),2),'insider_pct':round(sum(num(h.get('pct')) for h in hs if h.get('insider')),2),
             'clone_group':clone_group([num(h.get('pct')) for h in hs]),'creator_pct':dev,
@@ -226,6 +227,27 @@ def recent_sells(payload, now, liq, minutes=FILTER_SELL_MIN):
         if (a.get('kind') or '').lower()=='sell' and at>=since: sold+=num(a.get('volume_in_usd'))
     return round(sold/liq,4) if liq else None
 
+# 🛡️ Rug Intel (wallets.py) publishes the wallets it has flagged; the workflow copies them here before the run (log only).
+FLAGGED_PATH=Path(os.environ.get('FLAGGED_PATH','.state/flagged_wallets.json'))
+def load_flagged(path=FLAGGED_PATH):
+    try: return set(json.loads(Path(path).read_text()).get('flagged') or [])
+    except (OSError,ValueError,AttributeError): return set()
+FLAGGED=load_flagged()
+
+WALLET_OBS_HOURS=48
+WALLETS_KEPT=20                                                         # top real wallets saved per graduate check
+def top_wallets(report, pool):
+    """[[owner, pct, insider], ...] for the biggest real wallets: the pool and RugCheck-labelled accounts (exchanges, programs,
+    lockers) are left out. Saved at check time, so 🛡️ Rug Intel sees who held a coin before it collapsed, not after."""
+    known=set((report.get('knownAccounts') or {}).keys()) if isinstance(report.get('knownAccounts'),dict) else set()
+    out=[]
+    for h in report.get('topHolders') or []:
+        o=h.get('owner') or h.get('address')
+        if not o or o==pool or h.get('address')==pool or o in known or h.get('address') in known: continue
+        out.append([o,round(num(h.get('pct')),3),bool(h.get('insider'))])
+        if len(out)>=WALLETS_KEPT: break
+    return out
+
 def would_block(facts, sell_share=None):
     """Which test filters would have stopped this graduate (log only)."""
     out=[]
@@ -233,6 +255,7 @@ def would_block(facts, sell_share=None):
     if facts['clone_group']>=FILTER_CLONES: out.append('clone_balances')
     if (facts.get('creator_tokens') or 0)>=FILTER_CREATOR_COINS: out.append('serial_creator')
     if sell_share is not None and sell_share>=FILTER_SELL_SHARE: out.append('heavy_selling')
+    if FLAGGED and any(w[0] in FLAGGED for w in facts.get('wallets') or []): out.append('flagged_wallet')
     return out
 
 def filter_report(s):
@@ -248,6 +271,11 @@ def filter_report(s):
                               'winners_blocked':sum(1 for t in hit if t.get('reason')=='take_profit'),
                               'avg_return_blocked':_avg(ret(t) for t in hit),'avg_return_kept':_avg(ret(t) for t in kept)}
     return out
+
+def observe_wallets(s, mint, p, cache, now):
+    """Latest top-wallet snapshot of every graduate given a deep check (bought or not), for 🛡️ Rug Intel. Kept WALLET_OBS_HOURS."""
+    s.setdefault('wallet_obs',{})[mint]={'symbol':p['symbol'],'pool':p['pool'],'at':now.isoformat(),'price':p['price'],'liq':p['liq'],
+                                         'ok':cache['ok'],'wallets':cache['facts']['wallets']}
 
 def grad_deep(info, report, pool, now):
     """The cached result of a graduate's deep lookup: safety verdict, the numbers behind it, socials."""
@@ -328,7 +356,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
                 rep=fetch(RC_FULL%m)
             except Exception as e: log('graduate lookup',p['symbol'],getattr(e,'code',type(e).__name__)); continue
             finally: sleep_between(1.5)
-            cache=v['deep']=grad_deep(v['info'],rep,p['pool'],now)
+            cache=v['deep']=grad_deep(v['info'],rep,p['pool'],now); observe_wallets(s,m,p,cache,now)
         launched=s.get('pumpborn',{}).get(m); speed=(b.timestamp()-launched)/60 if launched else None
         sc,parts,held=grad_score(p,v.get('gp') or 0,cache['holders'],speed,cache['socials'])
         v['last']={'at':now.isoformat(),'score':sc}
@@ -338,7 +366,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
             try: rep=fetch(RC_FULL%m)                                # because rugs drain in minutes and linked wallets show up late
             except Exception as e: log('graduate recheck',p['symbol'],getattr(e,'code',type(e).__name__)); continue   # no fresh check, no buy
             finally: sleep_between(1.5)
-            cache=v['deep']=grad_deep(v['info'],rep,p['pool'],now)
+            cache=v['deep']=grad_deep(v['info'],rep,p['pool'],now); observe_wallets(s,m,p,cache,now)
             if not cache['ok']: log('graduate failed recheck',p['symbol'],[t for t,good in cache['checks'] if not good]); continue
         try: share=recent_sells(fetch(GT+'pools/%s/trades'%p['pool']),now,p['liq'])
         except Exception: share=None
@@ -735,6 +763,8 @@ def save(s, now, path=STATE_PATH):
     s['holders']={k:v for k,v in s['holders'].items() if v[-1][0]>=cut}
     s['checked']={k:v for k,v in s['checked'].items() if isinstance(v,dict) and v['at']>=cut}
     s['grads']={k:v for k,v in (s.get('grads') or {}).items() if v['born']>=cut}
+    obs=(now-dt.timedelta(hours=WALLET_OBS_HOURS)).isoformat()      # 🛡️ Rug Intel copies these into its own record every hour
+    s['wallet_obs']={k:v for k,v in (s.get('wallet_obs') or {}).items() if v['at']>=obs}
     old=int((now-dt.timedelta(hours=6)).timestamp()); s['pumpborn']={k:v for k,v in (s.get('pumpborn') or {}).items() if v>=old}
     keep=(now-dt.timedelta(days=30)).isoformat()                 # trades are the paper ledger: never pruned
     s['alerted']={k:v for k,v in s['alerted'].items() if v>=keep}
