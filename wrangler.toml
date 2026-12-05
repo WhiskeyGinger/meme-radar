@@ -1,0 +1,5 @@
+# Cloudflare Workers Builds for the /rugcheck bot (rugbot/worker.js). Same settings as rugbot/wrangler.toml, so a build
+# works whether the Worker's build path is the repo root or rugbot/.
+name = "rug-intel"
+main = "rugbot/worker.js"
+compatibility_date = "2026-11-01"
