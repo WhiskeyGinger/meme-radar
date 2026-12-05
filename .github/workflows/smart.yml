@@ -1,0 +1,65 @@
+name: Smart Money
+on:
+  workflow_run:                    # GitHub skips this repo's own schedules, so start whenever the hourly Meme radar run starts
+    workflows: ["Meme radar"]
+    types: [requested]
+  schedule:
+    - cron: "51 * * * *"           # backup only
+  workflow_dispatch:
+concurrency:
+  group: smartmoney
+  cancel-in-progress: false
+permissions:
+  contents: write   # only to publish the smart-wallet record to the smart-data branch
+jobs:
+  tally:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest test_smart
+      - name: Give the previous radar run time to publish radar-data
+        if: github.event_name == 'workflow_run'
+        run: sleep 300
+      - uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: smart-state-${{ github.run_id }}
+          restore-keys: smart-state-
+      - name: Restore the smart-wallet record from smart-data if the cache is gone
+        run: |
+          test -f .state/smart-record.json && exit 0
+          mkdir -p .state
+          git fetch -q --depth=1 origin smart-data && git show FETCH_HEAD:record.json > .state/smart-record.json && echo "record restored" || rm -f .state/smart-record.json
+      - name: Read the radar's latest wallet snapshots
+        run: |
+          mkdir -p .state
+          git fetch -q --depth=1 origin radar-data && git show FETCH_HEAD:radar.json > .state/radar-in.json || echo "radar-data not readable"
+      - name: Load Rug Intel's flagged wallets (they never count as smart)
+        continue-on-error: true
+        run: |
+          git fetch -q --depth=1 origin wallets-data && git show FETCH_HEAD:flagged.json > .state/flagged_wallets.json || rm -f .state/flagged_wallets.json
+      - name: Tally and post
+        env:
+          DISCORD_SMART_WEBHOOK: ${{ secrets.DISCORD_SMART_WEBHOOK }}   # own channel; without it nothing is posted
+        run: python smart.py
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .state
+          key: smart-state-${{ github.run_id }}
+      - name: Publish the smart-wallet record to the smart-data branch
+        if: always()
+        continue-on-error: true
+        run: |
+          test -f .state/smart-record.json || exit 0
+          mkdir -p out && cp .state/smart-record.json out/record.json
+          cd out
+          git init -q -b smart-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Smart Money smart-wallet record (run ${{ github.run_id }})"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" smart-data
