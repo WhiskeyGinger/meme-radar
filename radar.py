@@ -181,6 +181,79 @@ def grad_safety(info, report, pool):
     if danger: ok=False; checks.append(('Danger: '+', '.join(danger[:2]),False))
     return ok, checks, int(num(report.get('totalHolders'))), dev
 
+# --- 🎓 rug filters on test (log only) ----------------------------------------------------------------------------------------
+# 14 of the first 75 posted graduates were drained to the pool's floor within minutes although every check above passed. Their
+# RugCheck reports later showed 70-120 linked wallets in groups of 4-12 holding near-equal amounts (one creator spreading the
+# supply over fresh wallets). These filters are only recorded on each graduate trade (t['safety']['would_block']) and summed
+# in summary.json's graduate_filters, so we can see which would have blocked rugs and which would have blocked winners before
+# any of them is switched on. They never stop an alert.
+FILTER_NETWORK=8; FILTER_INSIDERS=20; FILTER_CLONES=6; FILTER_CREATOR_COINS=3; FILTER_SELL_MIN=2; FILTER_SELL_SHARE=0.10
+FILTERS={'wallet_groups':'Linked wallet group of %d+ or %d+ linked wallets'%(FILTER_NETWORK,FILTER_INSIDERS),
+         'clone_balances':'%d+ top wallets holding near-identical amounts'%FILTER_CLONES,
+         'serial_creator':'Creator launched %d+ other coins'%FILTER_CREATOR_COINS,
+         'heavy_selling':'Sells in the last %d min ≥ %d%% of liquidity'%(FILTER_SELL_MIN,FILTER_SELL_SHARE*100)}
+RUG=-0.9                                                                # a trade that lost 90%+ counts as a rug
+
+def clone_group(pcts, tol=0.03, floor=0.1):
+    """Size of the biggest set of wallets whose balances sit within tol (3%) of each other (wallets under floor% are ignored)."""
+    xs=sorted(x for x in pcts if x>=floor); best=0; j=0
+    for i in range(len(xs)):
+        while xs[i]>xs[j]*(1+tol): j+=1
+        best=max(best,i-j+1)
+    return best
+
+def grad_facts(report, pool, dev=None):
+    """The numbers behind the graduate safety check, saved on every graduate trade."""
+    hs=[h for h in (report.get('topHolders') or []) if h.get('owner')!=pool and h.get('address')!=pool]
+    nets=[int(num(n.get('size'))) for n in (report.get('insiderNetworks') or []) if isinstance(n,dict)]
+    ct=report.get('creatorTokens')
+    if isinstance(ct,dict): ct=ct.get('tokens') or ct.get('items')
+    return {'insiders':int(num(report.get('graphInsidersDetected'))),'networks':sorted(nets,reverse=True)[:10],
+            'biggest_network':max(nets,default=0),'network_wallets':sum(nets),
+            'top10':round(sum(num(h.get('pct')) for h in hs[:10]),2),'insider_pct':round(sum(num(h.get('pct')) for h in hs if h.get('insider')),2),
+            'clone_group':clone_group([num(h.get('pct')) for h in hs]),'creator_pct':dev,
+            'creator_tokens':len(ct) if isinstance(ct,list) else None,'holders':int(num(report.get('totalHolders')))}
+
+def recent_sells(payload, now, liq, minutes=FILTER_SELL_MIN):
+    """Share of the pool's liquidity sold in the last few minutes (GeckoTerminal pool trades). None if unreadable."""
+    try: rows=payload['data']
+    except (KeyError,TypeError): return None
+    since=now-dt.timedelta(minutes=minutes); sold=0.0
+    for r in rows or []:
+        a=r.get('attributes') or {}
+        try: at=dt.datetime.fromisoformat(str(a.get('block_timestamp')).replace('Z','+00:00'))
+        except ValueError: continue
+        if (a.get('kind') or '').lower()=='sell' and at>=since: sold+=num(a.get('volume_in_usd'))
+    return round(sold/liq,4) if liq else None
+
+def would_block(facts, sell_share=None):
+    """Which test filters would have stopped this graduate (log only)."""
+    out=[]
+    if facts['biggest_network']>=FILTER_NETWORK or max(facts['insiders'],facts['network_wallets'])>=FILTER_INSIDERS: out.append('wallet_groups')
+    if facts['clone_group']>=FILTER_CLONES: out.append('clone_balances')
+    if (facts.get('creator_tokens') or 0)>=FILTER_CREATOR_COINS: out.append('serial_creator')
+    if sell_share is not None and sell_share>=FILTER_SELL_SHARE: out.append('heavy_selling')
+    return out
+
+def filter_report(s):
+    """For each test filter: how many finished graduate trades (posted and practice) it would have blocked, how many of those
+    were rugs and how many hit take profit, and the average return of blocked vs kept trades."""
+    ts=[t for t in s['trades'] if strategy_of(t)=='graduate' and t['status']=='closed' and t.get('safety')]
+    ret=lambda t: t['pnl']/STAKE; rug=lambda t: ret(t)<=RUG
+    out={'trades':len(ts),'rugs':sum(1 for t in ts if rug(t)),'filters':{}}
+    for name in list(FILTERS)+['any']:
+        hit=[t for t in ts if (t['safety'].get('would_block') if name=='any' else name in t['safety'].get('would_block',[]))]
+        kept=[t for t in ts if t not in hit]
+        out['filters'][name]={'text':FILTERS.get(name,'Any test filter'),'blocked':len(hit),'rugs_blocked':sum(1 for t in hit if rug(t)),
+                              'winners_blocked':sum(1 for t in hit if t.get('reason')=='take_profit'),
+                              'avg_return_blocked':_avg(ret(t) for t in hit),'avg_return_kept':_avg(ret(t) for t in kept)}
+    return out
+
+def grad_deep(info, report, pool, now):
+    """The cached result of a graduate's deep lookup: safety verdict, the numbers behind it, socials."""
+    ok,checks,holders,dev=grad_safety(info,report,pool); pts,names=socials_of(info)
+    return {'at':now.isoformat(),'ok':ok,'checks':checks,'holders':holders,'socials':pts,'names':names,'facts':grad_facts(report,pool,dev)}
+
 def grad_score(p, gp, holders, speed_min, socials):
     """0-100 after the BOOST window. gp = graduation price (0 = unknown), speed_min = minutes from launch to graduation (None = unknown)."""
     parts={}
@@ -255,22 +328,32 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
                 rep=fetch(RC_FULL%m)
             except Exception as e: log('graduate lookup',p['symbol'],getattr(e,'code',type(e).__name__)); continue
             finally: sleep_between(1.5)
-            info=v['info']; ok,checks,holders,dev=grad_safety(info,rep,p['pool']); pts,names=socials_of(info)
-            cache=v['deep']={'at':now.isoformat(),'ok':ok,'checks':checks,'holders':holders,'socials':pts,'names':names}
+            cache=v['deep']=grad_deep(v['info'],rep,p['pool'],now)
         launched=s.get('pumpborn',{}).get(m); speed=(b.timestamp()-launched)/60 if launched else None
         sc,parts,held=grad_score(p,v.get('gp') or 0,cache['holders'],speed,cache['socials'])
         v['last']={'at':now.isoformat(),'score':sc}
         if dry: log('GRADUATE',p['symbol'],sc,parts,'PASS' if cache['ok'] else 'FAIL',[t for t,good in cache['checks'] if not good] or '')
         if not cache['ok'] or sc<GRAD_AT: continue
+        if cache['at']!=now.isoformat():                            # passed on an older RugCheck report: check again right before buying,
+            try: rep=fetch(RC_FULL%m)                                # because rugs drain in minutes and linked wallets show up late
+            except Exception as e: log('graduate recheck',p['symbol'],getattr(e,'code',type(e).__name__)); continue   # no fresh check, no buy
+            finally: sleep_between(1.5)
+            cache=v['deep']=grad_deep(v['info'],rep,p['pool'],now)
+            if not cache['ok']: log('graduate failed recheck',p['symbol'],[t for t,good in cache['checks'] if not good]); continue
+        try: share=recent_sells(fetch(GT+'pools/%s/trades'%p['pool']),now,p['liq'])
+        except Exception: share=None
+        safety=dict(cache['facts'],checked_at=cache['at'],sell_share=share,would_block=would_block(cache['facts'],share))
+        if safety['would_block']: log('graduate test filters would block',p['symbol'],safety['would_block'])
         v['done']='traded'
         if quiet:                                                   # overnight: practice trade, not posted
-            open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); continue
+            t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety); continue
         if dry: log('WOULD ALERT GRADUATE',p['symbol'],sc); s['alerted'][m]=now.isoformat(); continue
         age=int((now-b).total_seconds()//60)
         msg=payload([grad_alert(p,sc,held,age,speed,cache['checks'],cache['holders'],cache['names']),buy_embed(p,now,'graduate')],buy=p['mint'])
         if send(HOOK,msg):
             if GRAD_HOOK: send(GRAD_HOOK,for_members(msg))             # members channel: same card, its own ping; never blocks the trade
-            s['alerted'][m]=now.isoformat(); open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate'); posts+=1
+            s['alerted'][m]=now.isoformat(); t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate'); posts+=1
+            t.update(checks=cache['checks'],safety=safety)
         else: v['done']=None
     return posts
 
@@ -480,20 +563,24 @@ def summary(s):
             'earlier_rules':scoreboard(s,current=False),
             'practice_scoreboard':scoreboard(s,practice=True),'graduate_scoreboard':scoreboard(s,strategy='graduate'),
             'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),
-            'practice_v2_scoreboard':scoreboard(s,practice=True,version='v2'),'graduate_practice_v2_scoreboard':scoreboard(s,practice=True,strategy='graduate',version='v2'),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
+            'practice_v2_scoreboard':scoreboard(s,practice=True,version='v2'),'graduate_practice_v2_scoreboard':scoreboard(s,practice=True,strategy='graduate',version='v2'),
+            'graduate_filters':filter_report(s),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
             'stake':STAKE,'cost_per_side':COST,'cost_per_side_mid':COST_MID,'cost_per_side_thin':COST_THIN,'text':rules_text()},'paper_only':True}
 
 LEDGER_COLS=('opened','closed','symbol','mint','strategy','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours',
-             'version','spotted_at','spotted_price','posted_at','entry_at','buy_move_pct','signal_at','signal_price','sell_posted_at','sell_move_pct')
+             'version','spotted_at','spotted_price','posted_at','entry_at','buy_move_pct','signal_at','signal_price','sell_posted_at','sell_move_pct',
+             'would_block','insiders','biggest_network','top10','clone_group','creator_tokens','sell_share')
 def ledger_csv(s):
     """Every paper trade, one row each (published as ledger.csv on the radar-data branch)."""
     import csv, io
     f=io.StringIO(); w=csv.writer(f); w.writerow(LEDGER_COLS)
     for t in sorted(s['trades'],key=lambda t:t['opened']):
-        sig=t.get('signal') or {}; pct=lambda x: round(100*x,2) if x is not None else ''
+        sig=t.get('signal') or {}; sf=t.get('safety'); pct=lambda x: round(100*x,2) if x is not None else ''
         row=dict(t,strategy=strategy_of(t),practice=bool(t.get('practice')),return_pct=round(100*t['pnl']/STAKE,2) if t.get('pnl') is not None else '',
                  version=version_of(t),buy_move_pct=pct(t.get('buy_move')),sell_move_pct=pct(t.get('sell_move')),
-                 signal_at=sig.get('at'),signal_price=sig.get('price'),sell_posted_at=sig.get('posted_at'))
+                 signal_at=sig.get('at'),signal_price=sig.get('price'),sell_posted_at=sig.get('posted_at'),
+                 **({k:sf.get(k) for k in ('insiders','biggest_network','top10','clone_group','creator_tokens','sell_share')} if sf else {}),
+                 would_block=('+'.join(sf.get('would_block') or []) or 'none') if sf else None)
         w.writerow([row.get(c,'') if row.get(c) is not None else '' for c in LEDGER_COLS])
     return f.getvalue()
 
