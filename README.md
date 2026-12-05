@@ -103,6 +103,9 @@ answers in the channel with a 🚩 flagged / 🔎 on-watch card for a listed wal
 public `wallets-data` branch; it holds no keys besides the bot token used once by `/register`. Test: `node rugbot/test_worker.mjs`.
 Setup: paste `worker.js` into a Cloudflare Worker, set `DISCORD_PUBLIC_KEY`, `DISCORD_APPLICATION_ID` and the secret
 `DISCORD_TOKEN`, open `<worker>/register` once, then set the Developer Portal's Interactions Endpoint URL to the Worker's URL.
+Deployed as Worker `rug-intel` (https://rug-intel.sphelps693.workers.dev), built by Cloudflare straight from this repo:
+Settings → Builds → Git repository `WhiskeyGinger/meme-radar`, branch `main`, path `rugbot`, deploy command `npx wrangler deploy`
+(`rugbot/wrangler.toml`). Every merge to `main` redeploys it.
 
 **High risk. Most meme coins go to zero. Research and paper trading only, not advice.**
 
