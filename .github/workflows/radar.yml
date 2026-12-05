@@ -35,6 +35,10 @@ jobs:
           test -f .state/radar.json && exit 0
           mkdir -p .state
           git fetch -q --depth=1 origin radar-data && git show FETCH_HEAD:radar.json > .state/radar.json && echo "ledger restored" || rm -f .state/radar.json
+      - name: Load the Rug Intel flagged wallets (log-only test filter)
+        continue-on-error: true
+        run: |
+          git fetch -q --depth=1 origin wallets-data && git show FETCH_HEAD:flagged.json > .state/flagged_wallets.json && echo "flagged list loaded" || rm -f .state/flagged_wallets.json
       - name: Watch
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}

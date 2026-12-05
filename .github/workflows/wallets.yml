@@ -1,0 +1,61 @@
+name: Rug Intel
+on:
+  workflow_run:                    # GitHub skips this repo's own schedules, so start whenever the hourly Meme radar run starts
+    workflows: ["Meme radar"]
+    types: [requested]
+  schedule:
+    - cron: "47 * * * *"           # backup only
+  workflow_dispatch:
+concurrency:
+  group: rugintel
+  cancel-in-progress: false
+permissions:
+  contents: write   # only to publish the wallet record to the wallets-data branch
+jobs:
+  tally:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest test_wallets
+      - name: Give the previous radar run time to publish radar-data
+        if: github.event_name == 'workflow_run'
+        run: sleep 300
+      - uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: rugintel-state-${{ github.run_id }}
+          restore-keys: rugintel-state-
+      - name: Restore the wallet record from wallets-data if the cache is gone
+        run: |
+          test -f .state/wallets.json && exit 0
+          mkdir -p .state
+          git fetch -q --depth=1 origin wallets-data && git show FETCH_HEAD:wallets.json > .state/wallets.json && echo "record restored" || rm -f .state/wallets.json
+      - name: Read the radar's latest wallet snapshots
+        run: |
+          mkdir -p .state
+          git fetch -q --depth=1 origin radar-data && git show FETCH_HEAD:radar.json > .state/radar-in.json || echo "radar-data not readable"
+      - name: Tally and post
+        env:
+          DISCORD_RUGINTEL_WEBHOOK: ${{ secrets.DISCORD_RUGINTEL_WEBHOOK }}   # own channel; without it nothing is posted
+        run: python wallets.py
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .state
+          key: rugintel-state-${{ github.run_id }}
+      - name: Publish the wallet record to the wallets-data branch
+        if: always()
+        continue-on-error: true
+        run: |
+          test -f .state/wallets.json || exit 0
+          mkdir -p out && cp .state/wallets.json out/wallets.json
+          cd out
+          git init -q -b wallets-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Rug Intel wallet record (run ${{ github.run_id }})"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" wallets-data

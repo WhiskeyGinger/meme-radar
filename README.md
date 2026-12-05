@@ -82,6 +82,21 @@ Prices are checked every 15 minutes. Its own 📊 scoreboard message is edited e
 otherwise the radar's private channel. Record: `mitch-data` branch. Thresholds are `MITCH_*` variables at the top of `mitch.py`.
 If it leaves testing, rename it (`NAME` in `mitch.py`) and its channel.
 
+**🛡️ Rug Intel (`wallets.py`, workflow `wallets.yml`, from 2026-12-05).** Rug crews launch each coin from a fresh creator
+wallet, so creator lists catch nothing; what repeats are the helper wallets holding the supply before the dump. The 🎓 Graduates
+scanner now saves the top 20 real wallets (pool, exchanges, programs and other RugCheck-labelled accounts left out) of every
+graduate it deep-checks, bought or not (`wallet_obs` in radar.json, kept 48 h). Rug Intel runs with each hourly radar start, copies
+the snapshots into its own record and, 2+ hours after each check, marks the coin **collapsed** (a radar paper trade on it lost 90%+,
+or at most 10% of its price at the check is left) or **survived**. Each wallet's record counts the collapsed vs survived coins it
+held (at least 0.3% of supply) at check time. 🚩 **Flagged** = 3+ collapses at a 75%+ collapse rate (bots and market makers that sit
+in everything fail the rate test); 🔎 **watch** = 2. A 🚩 card (Solscan and RugCheck buttons) is posted once per newly flagged
+wallet, and one 🛡️ watchlist board is edited in place every run. Posts only to `DISCORD_RUGINTEL_WEBHOOK` (no fallback channel).
+The record and `flagged.json` go to the `wallets-data` branch; the radar loads `flagged.json` as a fifth log-only Graduates test
+filter, `flagged_wallet`. Thresholds: `RUGINTEL_*` variables at the top of `wallets.py`. These are on-chain track records, not
+accusations: a flagged wallet can also be a bot, and nothing here tries to identify who is behind a wallet. The list starts empty
+and fills as graduates are checked (wallet snapshots only began with this change; nothing is back-filled from after a collapse,
+when the dumpers have already left the top holders).
+
 **High risk. Most meme coins go to zero. Research and paper trading only, not advice.**
 
 Paper trades include costs (`TRADE_COST`, default 1.5% per side for fees and slippage). Strict safety: coins still on
