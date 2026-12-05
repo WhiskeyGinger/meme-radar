@@ -8,6 +8,7 @@ and no swap or order code, and must never get any. High risk, research only. Not
 """
 import datetime as dt, json, os, re, sys, time, urllib.error, urllib.request
 from pathlib import Path
+import botsim as B                                               # bot dry run: read-only quotes, see botsim.py
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
 RC='https://api.rugcheck.xyz/v1/tokens/%s/report/summary'
@@ -507,7 +508,7 @@ def open_after_post(s, p, spotted, fetch, clock, score_=None, strategy='radar'):
     t=open_trade(s,p,posted,score_=score_,strategy=strategy)
     t.update(version=VERSION,spotted_at=spotted.isoformat(),spotted_price=p['price'],posted_at=posted.isoformat(),entry=None,fill=None,units=0)
     px=price_now(fetch,p['pool'])
-    if px: _fill(t,px,clock())
+    if px: _fill(t,px,clock()); B.buy(t,clock(),_bot(fetch))
     else: t['status']='buying'
     return t
 
@@ -592,12 +593,13 @@ def summary(s):
             'practice_scoreboard':scoreboard(s,practice=True),'graduate_scoreboard':scoreboard(s,strategy='graduate'),
             'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),
             'practice_v2_scoreboard':scoreboard(s,practice=True,version='v2'),'graduate_practice_v2_scoreboard':scoreboard(s,practice=True,strategy='graduate',version='v2'),
-            'graduate_filters':filter_report(s),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
+            'graduate_filters':filter_report(s),'bot_dry_run':B.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
             'stake':STAKE,'cost_per_side':COST,'cost_per_side_mid':COST_MID,'cost_per_side_thin':COST_THIN,'text':rules_text()},'paper_only':True}
 
 LEDGER_COLS=('opened','closed','symbol','mint','strategy','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours',
              'version','spotted_at','spotted_price','posted_at','entry_at','buy_move_pct','signal_at','signal_price','sell_posted_at','sell_move_pct',
-             'would_block','insiders','biggest_network','top10','clone_group','creator_tokens','sell_share')
+             'would_block','insiders','biggest_network','top10','clone_group','creator_tokens','sell_share',
+             'bot_roundtrip_cost_pct','bot_pnl','bot_note')
 def ledger_csv(s):
     """Every paper trade, one row each (published as ledger.csv on the radar-data branch)."""
     import csv, io
@@ -608,7 +610,9 @@ def ledger_csv(s):
                  version=version_of(t),buy_move_pct=pct(t.get('buy_move')),sell_move_pct=pct(t.get('sell_move')),
                  signal_at=sig.get('at'),signal_price=sig.get('price'),sell_posted_at=sig.get('posted_at'),
                  **({k:sf.get(k) for k in ('insiders','biggest_network','top10','clone_group','creator_tokens','sell_share')} if sf else {}),
-                 would_block=('+'.join(sf.get('would_block') or []) or 'none') if sf else None)
+                 would_block=('+'.join(sf.get('would_block') or []) or 'none') if sf else None,
+                 bot_roundtrip_cost_pct=pct((t.get('dry') or {}).get('roundtrip_cost')),bot_pnl=(t.get('dry') or {}).get('pnl'),
+                 bot_note=next((v for k,v in (t.get('dry') or {}).items() if k.endswith('error')),None))
         w.writerow([row.get(c,'') if row.get(c) is not None else '' for c in LEDGER_COLS])
     return f.getvalue()
 
@@ -672,6 +676,8 @@ def board_payload(s, now):
     b=scoreboard(s); g=scoreboard(s,strategy='graduate'); old=scoreboard(s,current=False)
     fields=[{'name':'🐸 Radar alerts · %s'%VERSION,'value':_board_rows(b),'inline':False}]
     if GRAD_ON or g['trades']: fields.append({'name':'🎓 Graduates (just left Pump.fun) · %s'%VERSION,'value':_board_rows(g),'inline':False})
+    bot=B.board_rows(s['trades'])
+    if bot: fields.append({'name':'🤖 Bot dry run (what a real buy bot would have got)','value':bot,'inline':False})
     notes=[]
     v1=[scoreboard(s,version='v1'),scoreboard(s,strategy='graduate',version='v1')]
     if sum(x['trades'] for x in v1):
@@ -787,10 +793,15 @@ def sell_after_post(s, t, px, now, fetch, clock, post, edit):
     else: t['signal']['post_failed']=True
     t['status']='selling'; s['board_dirty']=True
     after=price_now(fetch,t['pool'])
-    if after: complete_sell(s,t,after,clock(),edit)
+    if after: complete_sell(s,t,after,clock(),edit,fetch)
 
-def complete_sell(s, t, px, at, edit):
+def _bot(fetch):
+    """The bot dry run uses its own fetcher for quotes (it may need a header); tests pass a fake."""
+    return None if fetch is get else fetch
+
+def complete_sell(s, t, px, at, edit, fetch=None):
     finish_sell(t,px,at); s['board_dirty']=True
+    if fetch: B.sell(t,at,_bot(fetch))
     mid=t['signal'].get('msg')
     if mid: edit(mid,payload([sell_embed(t,at,s)],ping=False,sell=t['mint']))   # no content key: the ping isn't sent again
     gmid=t['signal'].get('gmsg')
@@ -873,10 +884,10 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False, clock=None, post
         for t in chunk:
             q=px.get(t['pool'])
             if t['status']=='buying':                                   # v2 buy whose after-post price couldn't be read
-                if q: _fill(t,q,now); s['board_dirty']=True
+                if q: _fill(t,q,now); B.buy(t,now,_bot(fetch)); s['board_dirty']=True
                 continue
             if t['status']=='selling':                                  # v2 sell whose after-post price couldn't be read
-                if q: complete_sell(s,t,q,now,edit)
+                if q: complete_sell(s,t,q,now,edit,fetch)
                 continue
             if version_of(t)=='v2' and not t.get('practice') and not dry:
                 if sell_rule(t,q,now): sell_after_post(s,t,q,now,fetch,clock,post,edit)

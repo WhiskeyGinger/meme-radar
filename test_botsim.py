@@ -1,0 +1,69 @@
+import unittest, datetime as dt, urllib.parse
+from pathlib import Path
+import os
+os.environ['NO_SLEEP']='1'
+import botsim as B, radar as R
+from test_radar import NOW, pool, tok, zero_costs
+
+def jup(rates, fail=()):
+    """Fake quote endpoint. rates[(in,out)] = raw units out per raw unit in; pairs in `fail` have no route."""
+    calls=[]
+    def fetch(url):
+        q=dict(urllib.parse.parse_qsl(urllib.parse.urlparse(url).query)); pair=(q['inputMint'],q['outputMint']); calls.append(pair)
+        if pair in fail: raise ValueError('no route')
+        return {'outAmount':str(int(int(q['amount'])*rates[pair])),'priceImpactPct':'-0.012'}
+    fetch.calls=calls
+    return fetch
+
+class BotDryRun(unittest.TestCase):
+    T={'mint':'M','symbol':'FROG','pnl':None}
+    def test_buy_then_sell(self):
+        t=dict(self.T); f=jup({(B.USDC,'M'):1000,('M',B.USDC):0.00095})            # 5% lost on an instant round trip
+        d=B.buy(t,NOW,f)
+        self.assertEqual((d['tokens'],d['instant_back'],d['buy_impact']),(10_000_000_000,9.5,0.012))
+        self.assertAlmostEqual(d['roundtrip_cost'],1-(9.5-2*B.NETWORK_FEE)/10)
+        B.sell(t,NOW,jup({('M',B.USDC):0.0013}))                                    # price up 30%
+        self.assertEqual((d['usd_out'],d['pnl']),(13.0,round(3-2*B.NETWORK_FEE,2)))
+        self.assertIs(B.buy(t,NOW,f),d); self.assertEqual(len(f.calls),2)           # never quoted twice
+    def test_failures_are_recorded_not_raised(self):
+        t=dict(self.T); B.buy(t,NOW,jup({},fail={(B.USDC,'M')})); self.assertIn('error',t['dry']); B.sell(t,NOW,jup({})); self.assertNotIn('sold_at',t['dry'])
+        t=dict(self.T); B.buy(t,NOW,jup({(B.USDC,'M'):1000})); self.assertIn('back_error',t['dry'])
+        B.sell(t,NOW,jup({},fail={('M',B.USDC)})); self.assertIn('sell_error',t['dry']); self.assertNotIn('pnl',t['dry'])
+        self.assertEqual(B.report([dict(t,pnl=-7.0)])['unsellable'],1)
+    def test_practice_trades_are_not_quoted(self):
+        t=dict(self.T,practice=True); self.assertIsNone(B.buy(t,NOW,jup({}))); self.assertNotIn('dry',t)
+    def test_report_and_board(self):
+        a=dict(self.T,pnl=-3.0,dry={'tokens':1,'roundtrip_cost':0.04,'pnl':-3.6,'buy_impact':0.01,'sell_impact':0.02})
+        b=dict(self.T,pnl=4.0,dry={'tokens':1,'roundtrip_cost':0.06,'pnl':3.2})
+        r=B.report([a,b,dict(self.T,pnl=1.0)])
+        self.assertEqual((r['quoted'],r['finished'],r['wins'],r['bot_pnl'],r['paper_pnl_same_trades'],r['bot_minus_paper'],r['avg_roundtrip_cost']),
+                         (2,2,1,-0.4,1.0,-1.4,0.05))
+        self.assertIn('−$0.40',B.board_rows([a,b])); self.assertIsNone(B.board_rows([dict(self.T)]))
+    def test_dry_run_only(self):
+        src=Path(B.__file__).read_text().lower()
+        for word in ('private_key','privatekey','secret_key','keypair','sendtransaction','signtransaction','/swap/v1/swap','swap-instructions','wallet_key'):
+            self.assertNotIn(word,src)
+        self.assertTrue(B.QUOTE_URL.endswith('/quote'))
+
+class RadarHooks(unittest.TestCase):
+    """The radar quotes a dry-run buy right after its paper buy and a dry-run sell right after its paper sell."""
+    P={'mint':'M','pool':'P','symbol':'FROG','price':1.0}
+    def setUp(self): zero_costs(self)
+    def fetch(self, px, rate):
+        q=jup({(B.USDC,'M'):1/px,('M',B.USDC):rate})          # 6-decimal token: raw units per raw unit
+        def f(url):
+            if 'pools/multi' in url: return {'data':[pool('P','M','FROG',px=px)],'included':[tok('M','FROG')]}
+            return q(url)
+        return f
+    def test_buy_and_sell_hooks(self):
+        s={'trades':[]}; t=R.open_after_post(s,self.P,NOW,self.fetch(1.0,0.99),lambda: NOW)
+        self.assertEqual(t['dry']['tokens'],10_000_000)
+        R.sell_after_post(s,t,1.6,NOW+dt.timedelta(hours=1),self.fetch(1.5,1.45),lambda: NOW+dt.timedelta(hours=1),lambda p:'m',lambda m,p:None)
+        self.assertEqual((t['pnl'],t['dry']['pnl']),(5.0,round(4.5-2*B.NETWORK_FEE,2)))
+        self.assertEqual(R.summary(s)['bot_dry_run']['finished'],1)
+        self.assertIn('bot_pnl',R.ledger_csv(s).splitlines()[0])
+        names=[f['name'] for f in R.board_payload(s,NOW)['embeds'][0]['fields']]; self.assertTrue(any(n.startswith('🤖') for n in names))
+    def test_practice_buys_are_not_quoted(self):
+        s={'trades':[]}; t=R.open_practice(s,self.P,NOW,self.fetch(1.0,0.99),lambda: NOW); self.assertNotIn('dry',t)
+
+if __name__=='__main__': unittest.main()
