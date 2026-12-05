@@ -90,3 +90,41 @@ def board_rows(trades):
     return '\n'.join(rows)
 
 def _money(x): return ('+' if x>=0 else '−')+'$%.2f'%abs(x)
+
+# --- 🤖 channel posts (radar.py sends them when DISCORD_BOT_WEBHOOK is set) ----------------------------------------------------
+def _pct(x): return '—' if x is None else '%+.1f%%'%(100*x)
+
+def buy_embed(t):
+    d=t['dry']; sym='$'+t['symbol'][:20]
+    if 'error' in d:
+        return {'title':'🤖 Would BUY %s · no quote'%sym,'color':9807270,'description':'The bot couldn\'t get a price for this coin (%s), so it would have skipped it.'%d['error'],
+                'footer':{'text':'Dry run · nothing was bought'},'timestamp':d['at']}
+    lines=['$10.00 → **%s** tokens (price impact %s)'%(f"{d['tokens']:,}",_pct(d.get('buy_impact')))]
+    if 'instant_back' in d: lines.append('Selling straight back would return **$%.2f**: a **%.1f%%** round-trip cost before the price moves at all'%(d['instant_back'],100*d['roundtrip_cost']))
+    else: lines.append('⚠️ No way to sell it back right now (%s)'%d.get('back_error',''))
+    lines.append('Paper trade bought at the same moment for comparison.')
+    return {'title':'🤖 Would BUY %s'%sym,'color':5763719,'description':'\n'.join(lines),'footer':{'text':'Dry run · real quotes · nothing was bought'},'timestamp':d['at']}
+
+def sell_embed(t):
+    d=t['dry']; sym='$'+t['symbol'][:20]
+    if 'sell_error' in d:
+        return {'title':'🤖 Would SELL %s · couldn\'t sell'%sym,'color':15548997,
+                'description':'No buyer at any price (%s): a real bot would be stuck holding it, likely worth $0.\nPaper result: %s'%(d['sell_error'],_money(t['pnl'] or 0)),
+                'footer':{'text':'Dry run · nothing was sold'},'timestamp':d['sold_at']}
+    win=d['pnl']>0
+    lines=['Tokens would sell for **$%.2f** → %s **%s** after network fees'%(d['usd_out'],'✅' if win else '❌',_money(d['pnl'])),
+           'Paper result on the same trade: %s · bot vs paper: %s'%(_money(t['pnl'] or 0),_money(d['pnl']-(t['pnl'] or 0)))]
+    return {'title':'🤖 Would SELL %s'%sym,'color':5763719 if win else 15548997,'description':'\n'.join(lines),
+            'footer':{'text':'Dry run · real quotes · nothing was sold'},'timestamp':d['sold_at']}
+
+def board_embed(trades, now):
+    r=report(trades)
+    rows=['**Signals quoted:** %d · finished %d (%d wins)'%(r['quoted'],r['finished'],r['wins']),
+          '**Bot total:** %s · **paper total, same trades:** %s'%(_money(r['bot_pnl']),_money(r['paper_pnl_same_trades'])),
+          '**Average return per trade:** %s'%_pct(r['avg_bot_return']),
+          '**Real cost to buy and sell instantly:** %s'%('—' if r['avg_roundtrip_cost'] is None else '%.1f%%'%(100*r['avg_roundtrip_cost'])),
+          '**Couldn\'t be sold at all:** %d · **no buy quote:** %d'%(r['unsellable'],r['buy_quote_failed'])]
+    if r['finished']<30: rows.append('_Small sample: wait for 30+ finished trades before trusting this._')
+    return {'title':'📊 Bot dry run scoreboard','color':15844367,'description':'What a real buy bot would have got on every Meme Radar BUY/SELL signal, '
+            'using live quotes. No wallet: nothing is ever bought.','fields':[{'name':'Results','value':'\n'.join(rows),'inline':False}],
+            'footer':{'text':'Dry run · updates itself · not advice'},'timestamp':now.isoformat()}

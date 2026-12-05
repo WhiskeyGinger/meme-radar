@@ -62,6 +62,10 @@ worse. `BOT_DRYRUN=off` (repo variable) turns it off. If the free endpoint start
 portal.jup.ag as the secret `JUP_API_KEY`. A real-money bot would be a separate repo, switched on only after this dry run
 shows a profit, with a burner wallet, a per-trade cap, a daily cap and a Discord off switch.
 
+**🤖 Bot dry run channel (optional).** Set the secret `DISCORD_BOT_WEBHOOK` to a webhook in a private channel and the dry run
+posts there too: a 🤖 Would BUY card per signal (tokens, price impact, instant round-trip cost), a 🤖 Would SELL card when the
+paper trade sells (bot result vs paper result, or "couldn't sell" for a drained pool), and one 📊 scoreboard edited in place.
+
 Score (0–100): unique buyers, holder growth, volume vs liquidity, buy pressure, freshness, trending, and a
 viral signal (several new coins launched with the same name). Safety gate (RugCheck): mint and freeze revoked,
 liquidity locked/burned, top 10 holders ≤ 30%, no "danger" risks, liquidity ≥ $40K.

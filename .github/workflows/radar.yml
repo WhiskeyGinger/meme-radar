@@ -49,6 +49,7 @@ jobs:
           MODE: ${{ inputs.mode || 'run' }}
           TEST_MINT: ${{ inputs.mint || '' }}
           BOT_DRYRUN: ${{ vars.BOT_DRYRUN || 'on' }}             # 🤖 bot dry run: read-only quotes on every BUY/SELL (botsim.py)
+          DISCORD_BOT_WEBHOOK: ${{ secrets.DISCORD_BOT_WEBHOOK }}   # optional: private 🤖 bot dry run channel
           JUP_API_KEY: ${{ secrets.JUP_API_KEY }}                # optional: free quote-API key from portal.jup.ag (not a wallet key)
         run: python radar.py
       - uses: actions/cache/save@v4
