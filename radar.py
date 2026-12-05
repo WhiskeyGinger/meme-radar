@@ -236,6 +236,26 @@ def load_flagged(path=FLAGGED_PATH):
     except (OSError,ValueError,AttributeError): return set()
 FLAGGED=load_flagged()
 
+# 🧠 Smart Money (smart.py) publishes wallets that keep holding graduates early before they run; the workflow copies them
+# here before the run. Log only: each graduate trade records how many smart wallets were top holders (safety['smart_holders'])
+# and summary.json's smart_signal compares trades with and without them. It never changes an alert.
+SMART_PATH=Path(os.environ.get('SMART_PATH','.state/smart_wallets.json'))
+def load_smart(path=SMART_PATH):
+    try: return set(json.loads(Path(path).read_text()).get('smart') or [])
+    except (OSError,ValueError,AttributeError): return set()
+SMART=load_smart()
+def smart_holders(facts, smart=None):
+    smart=SMART if smart is None else smart
+    return sum(1 for w in facts.get('wallets') or [] if w[0] in smart)
+
+def smart_report(s):
+    """Finished graduate trades (posted and practice) with 1+ smart holders vs none: count, take profits, rugs, average return."""
+    ts=[t for t in s['trades'] if strategy_of(t)=='graduate' and t['status']=='closed' and t.get('safety') and 'smart_holders' in t['safety']]
+    ret=lambda t: t['pnl']/STAKE
+    def grp(g): return {'trades':len(g),'take_profits':sum(1 for t in g if t.get('reason')=='take_profit'),'rugs':sum(1 for t in g if ret(t)<=RUG),
+                        'avg_return':_avg(ret(t) for t in g)}
+    return {'with_smart':grp([t for t in ts if t['safety']['smart_holders']]),'without':grp([t for t in ts if not t['safety']['smart_holders']])}
+
 WALLET_OBS_HOURS=48
 WALLETS_KEPT=20                                                         # top real wallets saved per graduate check
 def top_wallets(report, pool):
@@ -372,7 +392,8 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
             if not cache['ok']: log('graduate failed recheck',p['symbol'],[t for t,good in cache['checks'] if not good]); continue
         try: share=recent_sells(fetch(GT+'pools/%s/trades'%p['pool']),now,p['liq'])
         except Exception: share=None
-        safety=dict(cache['facts'],checked_at=cache['at'],sell_share=share,would_block=would_block(cache['facts'],share))
+        safety=dict(cache['facts'],checked_at=cache['at'],sell_share=share,would_block=would_block(cache['facts'],share),
+                    smart_holders=smart_holders(cache['facts']))
         if safety['would_block']: log('graduate test filters would block',p['symbol'],safety['would_block'])
         v['done']='traded'
         if quiet:                                                   # overnight: practice trade, not posted
@@ -594,12 +615,12 @@ def summary(s):
             'practice_scoreboard':scoreboard(s,practice=True),'graduate_scoreboard':scoreboard(s,strategy='graduate'),
             'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),
             'practice_v2_scoreboard':scoreboard(s,practice=True,version='v2'),'graduate_practice_v2_scoreboard':scoreboard(s,practice=True,strategy='graduate',version='v2'),
-            'graduate_filters':filter_report(s),'bot_dry_run':B.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
+            'graduate_filters':filter_report(s),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
             'stake':STAKE,'cost_per_side':COST,'cost_per_side_mid':COST_MID,'cost_per_side_thin':COST_THIN,'text':rules_text()},'paper_only':True}
 
 LEDGER_COLS=('opened','closed','symbol','mint','strategy','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours',
              'version','spotted_at','spotted_price','posted_at','entry_at','buy_move_pct','signal_at','signal_price','sell_posted_at','sell_move_pct',
-             'would_block','insiders','biggest_network','top10','clone_group','creator_tokens','sell_share',
+             'would_block','insiders','biggest_network','top10','clone_group','creator_tokens','sell_share','smart_holders',
              'bot_roundtrip_cost_pct','bot_pnl','bot_note')
 def ledger_csv(s):
     """Every paper trade, one row each (published as ledger.csv on the radar-data branch)."""
@@ -610,7 +631,7 @@ def ledger_csv(s):
         row=dict(t,strategy=strategy_of(t),practice=bool(t.get('practice')),return_pct=round(100*t['pnl']/STAKE,2) if t.get('pnl') is not None else '',
                  version=version_of(t),buy_move_pct=pct(t.get('buy_move')),sell_move_pct=pct(t.get('sell_move')),
                  signal_at=sig.get('at'),signal_price=sig.get('price'),sell_posted_at=sig.get('posted_at'),
-                 **({k:sf.get(k) for k in ('insiders','biggest_network','top10','clone_group','creator_tokens','sell_share')} if sf else {}),
+                 **({k:sf.get(k) for k in ('insiders','biggest_network','top10','clone_group','creator_tokens','sell_share','smart_holders')} if sf else {}),
                  would_block=('+'.join(sf.get('would_block') or []) or 'none') if sf else None,
                  bot_roundtrip_cost_pct=pct((t.get('dry') or {}).get('roundtrip_cost')),bot_pnl=(t.get('dry') or {}).get('pnl'),
                  bot_note=next((v for k,v in (t.get('dry') or {}).items() if k.endswith('error')),None))

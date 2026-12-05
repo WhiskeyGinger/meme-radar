@@ -113,6 +113,16 @@ accusations: a flagged wallet can also be a bot, and nothing here tries to ident
 and fills as graduates are checked (wallet snapshots only began with this change; nothing is back-filled from after a collapse,
 when the dumpers have already left the top holders).
 
+**🧠 Smart Money (`smart.py`, workflow `smart.yml`, from 2026-12-05).** The mirror image of Rug Intel, built on the same
+graduate wallet snapshots (`wallet_obs`). Each graduate's price is followed hourly for 24 h: **2x or more** (highest hourly
+price) = ran; after 24 h, ≤10% left = collapsed, else flat. A wallet is 🧠 **smart** at 3+ runners with a 40%+ runner rate and at
+most 25% collapsed (👀 watch at 2); wallets on Rug Intel's flagged list never count. Posts only to `DISCORD_SMART_WEBHOOK`: a 🧠
+card for each new smart wallet, a 💰 card when a freshly checked graduate (≤2 h old) has smart wallets among its top holders, and
+one leaderboard edited in place. The record (`record.json`) and the list (`smart.json`) go to the `smart-data` branch. The radar
+loads `smart.json` and records `smart_holders` on every graduate trade (ledger column too); `summary.json`'s `smart_signal`
+compares finished graduate trades with and without smart holders. **Log only**: it never changes an alert. Thresholds:
+`SMART_*` variables at the top of `smart.py`. Starts empty; hourly sampling can miss a spike shorter than an hour.
+
 **🛡️ /rugcheck (`rugbot/worker.js`, from 2026-12-05).** A Discord slash command on a free Cloudflare Worker: `/rugcheck <address>`
 answers in the channel with a 🚩 flagged / 🔎 on-watch card for a listed wallet, a top-holder check for a coin's contract address
 (RugCheck's top holders against the list), or ✅ not on the list. It reads `flagged.json` (flagged and watch lists) from the
