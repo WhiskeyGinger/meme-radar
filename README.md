@@ -37,6 +37,17 @@ price held at or above the graduation price (25), buyers in the last 15 min (20)
 holders (10), how fast it filled the curve (10), socials (10). Alerts at `GRAD_SCORE` (60), liquidity at least
 `GRAD_MIN_LIQUIDITY` ($10K), with a 🟢 BUY / 🔴 SELL on the same rules and its own scoreboard section. `GRADUATES=off` turns it off.
 
+**🎓 Rug checks (from 2026-12-05).** 14 of the first 75 posted graduates were drained to the pool's floor within minutes
+although every check passed. Their RugCheck reports later showed 70–120 linked wallets in groups of 4–12 holding near-equal
+amounts. So: (1) a graduate that passed on an older RugCheck report (results were reused for up to 10 minutes) is checked
+again right before the BUY, and no fresh report means no BUY that minute; (2) every graduate trade saves the numbers behind its
+check (`safety`: linked wallets and group sizes, top 10 share, creator share, holders, recent sells). (3) Four **test filters
+are only logged, never applied**: wallet groups (a group of 8+ or 20+ linked wallets), clone balances (6+ top wallets within 3%
+of each other), serial creator (3+ other coins, when RugCheck lists them) and heavy selling (sells in the last 2 minutes ≥ 10%
+of liquidity, from GeckoTerminal's trades). `summary.json` → `graduate_filters` shows, per filter, how many finished trades it
+would have blocked, how many of those were rugs (lost 90%+) and how many hit take profit; `ledger.csv` has a `would_block`
+column. Turn a filter on only once it blocks clearly more rugs than winners.
+
 **Paper only.** There is no wallet, key, swap or order code here, and a test fails if any is added.
 
 Score (0–100): unique buyers, holder growth, volume vs liquidity, buy pressure, freshness, trending, and a

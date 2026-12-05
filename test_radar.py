@@ -336,6 +336,67 @@ class Graduates(unittest.TestCase):
         names=[f['name'] for f in R.board_payload(s,NOW)['embeds'][0]['fields']]; self.assertIn('🎓 Graduates (just left Pump.fun) · v2',names)
         self.assertIn('graduate',R.ledger_csv(s))
 
+class GraduateRugChecks(unittest.TestCase):
+    """Fresh RugCheck right before a graduate BUY, safety numbers saved on the trade, and log-only rug filters."""
+    def setUp(self): zero_costs(self)
+    def state(self, deep_age_m=3):
+        born=NOW-dt.timedelta(minutes=12); old=NOW-dt.timedelta(minutes=deep_age_m)
+        deep=R.grad_deep(GRAD_INFO,grad_report('GP'),'GP',old)
+        return {'grads':{'Gpump':{'pool':'GP','born':born.isoformat(),'symbol':'GRAD','info':GRAD_INFO,'gp':0.00015,'deep':deep}},
+                'alerted':{},'trades':[],'pumpborn':{'Gpump':int(born.timestamp())-1800}}
+    def run_check(self, s, report=None, trades=None):
+        urls=[]; sent=[]
+        def fetch(url):
+            urls.append(url)
+            if 'pools/multi' in url: return {'data':[gpool('GP','Gpump','GRAD',age_m=12)],'included':[tok('Gpump','GRAD')]}
+            if url.endswith('/report'):
+                if isinstance(report,Exception): raise report
+                return report or grad_report('GP')
+            if url.endswith('/trades'): return trades or {'data':[]}
+            raise AssertionError(url)
+        old=R.sleep_between; R.sleep_between=lambda sec: None; self.addCleanup(setattr,R,'sleep_between',old)
+        n=R.check_graduates(s,NOW,fetch,lambda h,p: sent.append(p) or True,lambda *a: None,False,False,clock=lambda: NOW)
+        return n,urls,sent
+    def test_rechecks_rugcheck_before_buying(self):
+        s=self.state(); n,urls,_=self.run_check(s)
+        self.assertEqual(n,1); self.assertEqual(sum(u.endswith('/report') for u in urls),1)     # the 3-minute-old report was not reused
+        t=s['trades'][0]; self.assertEqual(t['safety']['checked_at'],NOW.isoformat()); self.assertTrue(t['checks'])
+        self.assertEqual((t['safety']['insiders'],t['safety']['top10'],t['safety']['would_block']),(0,9.0,[]))
+    def test_linked_wallets_found_on_recheck_stop_the_buy(self):
+        s=self.state(); n,_,sent=self.run_check(s,report=dict(grad_report('GP'),graphInsidersDetected=119))
+        self.assertEqual((n,sent,s['trades']),(0,[],[])); self.assertFalse(s['grads']['Gpump']['deep']['ok'])
+    def test_no_fresh_report_no_buy(self):
+        s=self.state(); n,_,sent=self.run_check(s,report=RuntimeError('rugcheck down'))
+        self.assertEqual((n,sent,s['trades']),(0,[],[])); self.assertNotEqual(s['grads']['Gpump'].get('done'),'traded')   # retried next minute
+    def test_clone_group(self):
+        self.assertEqual(R.clone_group([1.0,1.01,1.02,1.025,5,0.05,0.05,0.05]),4)   # dust wallets under 0.1% are ignored
+        self.assertEqual(R.clone_group([]),0)
+    def test_facts_and_filters(self):
+        rep=dict(grad_report('GP',top=(2.0,)*7+(1.0,)),insiderNetworks=[{'size':12,'type':'transfer'},{'size':4,'type':'transfer'}],
+                 creatorTokens=[{'mint':'a'},{'mint':'b'},{'mint':'c'}])
+        f=R.grad_facts(rep,'GP',0.0)
+        self.assertEqual((f['biggest_network'],f['network_wallets'],f['clone_group'],f['creator_tokens'],f['top10']),(12,16,7,3,15.0))
+        self.assertEqual(R.would_block(f,0.2),['wallet_groups','clone_balances','serial_creator','heavy_selling'])
+        self.assertEqual(R.would_block(R.grad_facts(grad_report('GP'),'GP',0.0),None),[])
+    def test_recent_sells_share(self):
+        tr=lambda kind,m,usd:{'attributes':{'kind':kind,'volume_in_usd':str(usd),'block_timestamp':(NOW-dt.timedelta(minutes=m)).isoformat().replace('+00:00','Z')}}
+        self.assertEqual(R.recent_sells({'data':[tr('sell',1,2000),tr('sell',5,9000),tr('buy',1,7000)]},NOW,25000),0.08)
+        self.assertIsNone(R.recent_sells({},NOW,25000))
+    def test_heavy_selling_is_logged_not_blocking(self):
+        tr={'data':[{'attributes':{'kind':'sell','volume_in_usd':'5000','block_timestamp':NOW.isoformat()}}]}
+        s=self.state(); n,_,_=self.run_check(s,trades=tr)
+        self.assertEqual(n,1); self.assertEqual(s['trades'][0]['safety']['would_block'],['heavy_selling'])
+        self.assertEqual(s['trades'][0]['safety']['sell_share'],0.2)
+    def test_filter_report_and_ledger(self):
+        s={'trades':[]}
+        for i,(ret,blk) in enumerate(((-0.98,['wallet_groups']),(0.5,['wallet_groups']),(0.5,[]),(-0.3,[]))):
+            t=R.open_trade(s,{'mint':'M%d'%i,'pool':'P','symbol':'G%d'%i,'price':1.0},NOW,strategy='graduate')
+            t['safety']={'would_block':blk,'insiders':0}; R._close(t,1+ret,NOW,'take_profit' if ret>0 else 'stop_loss')
+        r=R.summary(s)['graduate_filters']; w=r['filters']['wallet_groups']
+        self.assertEqual((r['trades'],r['rugs'],w['blocked'],w['rugs_blocked'],w['winners_blocked']),(4,1,2,1,1))
+        self.assertEqual((w['avg_return_blocked'],w['avg_return_kept']),(-0.24,0.1)); self.assertEqual(r['filters']['any']['blocked'],2)
+        csv=R.ledger_csv(s); self.assertIn('would_block',csv.splitlines()[0]); self.assertIn(',wallet_groups,',csv); self.assertIn(',none,',csv)
+
 class GraduatesMembersChannel(unittest.TestCase):
     """Optional DISCORD_GRADUATES_WEBHOOK: 🎓 Graduates alerts, sells and scoreboard are copied to a members channel."""
     def setUp(self):
