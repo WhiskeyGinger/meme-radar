@@ -1,3 +1,4 @@
 name = "rug-intel"
 main = "worker.js"
 compatibility_date = "2026-11-01"
+keep_vars = true   # keep DISCORD_PUBLIC_KEY / DISCORD_APPLICATION_ID set in the dashboard when GitHub redeploys
