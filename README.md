@@ -50,6 +50,18 @@ column. Turn a filter on only once it blocks clearly more rugs than winners.
 
 **Paper only.** There is no wallet, key, swap or order code here, and a test fails if any is added.
 
+**🤖 Bot dry run (`botsim.py`, from 2026-12-05).** Measures what a real buy bot would have got on every posted 🟢 BUY /
+🔴 SELL (🐸 radar and 🎓 graduates; practice trades are skipped), without a wallet. Right after each paper buy it asks
+Jupiter's read-only quote API how many tokens $10 of USDC buys right now and what selling them straight back would return
+(the real round-trip cost); right after each paper sell it asks what those same tokens sell for. A $0.01 network/priority fee
+per transaction is subtracted (`BOT_NETWORK_FEE`) and quotes use a 3% slippage limit (`BOT_SLIPPAGE_BPS`). A coin with no
+sell route at all counts as unsellable. Results: the 🤖 field on the 📊 scoreboard, `bot_dry_run` in `summary.json` (bot P&L
+vs paper P&L on the same trades, average round-trip cost, price impact) and the `bot_*` columns in `ledger.csv`. Not
+measured: bots trading ahead of a real swap and quotes moving before a transaction lands, so real results would be a bit
+worse. `BOT_DRYRUN=off` (repo variable) turns it off. If the free endpoint starts refusing, add a free key from
+portal.jup.ag as the secret `JUP_API_KEY`. A real-money bot would be a separate repo, switched on only after this dry run
+shows a profit, with a burner wallet, a per-trade cap, a daily cap and a Discord off switch.
+
 Score (0–100): unique buyers, holder growth, volume vs liquidity, buy pressure, freshness, trending, and a
 viral signal (several new coins launched with the same name). Safety gate (RugCheck): mint and freeze revoked,
 liquidity locked/burned, top 10 holders ≤ 30%, no "danger" risks, liquidity ≥ $40K.
