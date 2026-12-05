@@ -1,0 +1,5311 @@
+{
+ "made": "2026-12-05T19:30+00:00",
+ "trades": 128,
+ "replayed": 126,
+ "no_candles": [
+  "Coin",
+  "clanka"
+ ],
+ "replay_check": {
+  "same_outcome": 115,
+  "of": 126,
+  "actual_pnl": 76.19,
+  "replay_pnl": 129.73
+ },
+ "rules": [
+  {
+   "rule": "Baseline (replay of every trade)",
+   "trades": 126,
+   "skipped": 0,
+   "wins": 73,
+   "win_rate": 0.579,
+   "pnl": 129.73,
+   "avg_return": 0.103,
+   "fast_dumps": 46,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0
+  },
+  {
+   "rule": "Skip score 85+",
+   "trades": 95,
+   "skipped": 31,
+   "wins": 59,
+   "win_rate": 0.621,
+   "pnl": 132.83,
+   "avg_return": 0.1398,
+   "fast_dumps": 30,
+   "winners_skipped": 14,
+   "fast_dumps_skipped": 16
+  },
+  {
+   "rule": "Skip score 90+",
+   "trades": 110,
+   "skipped": 16,
+   "wins": 66,
+   "win_rate": 0.6,
+   "pnl": 135.99,
+   "avg_return": 0.1236,
+   "fast_dumps": 38,
+   "winners_skipped": 7,
+   "fast_dumps_skipped": 8
+  },
+  {
+   "rule": "Skip score 95+",
+   "trades": 116,
+   "skipped": 10,
+   "wins": 69,
+   "win_rate": 0.595,
+   "pnl": 132.49,
+   "avg_return": 0.1142,
+   "fast_dumps": 41,
+   "winners_skipped": 4,
+   "fast_dumps_skipped": 5
+  },
+  {
+   "rule": "Recheck after 1 min, skip if down at all",
+   "trades": 64,
+   "skipped": 62,
+   "wins": 38,
+   "win_rate": 0.594,
+   "pnl": 74.23,
+   "avg_return": 0.116,
+   "fast_dumps": 24,
+   "winners_skipped": 28,
+   "fast_dumps_skipped": 28
+  },
+  {
+   "rule": "Recheck after 1 min, skip if down more than 5%",
+   "trades": 94,
+   "skipped": 32,
+   "wins": 56,
+   "win_rate": 0.596,
+   "pnl": 108.92,
+   "avg_return": 0.1159,
+   "fast_dumps": 33,
+   "winners_skipped": 10,
+   "fast_dumps_skipped": 19
+  },
+  {
+   "rule": "Recheck after 1 min, skip if down more than 10%",
+   "trades": 105,
+   "skipped": 21,
+   "wins": 62,
+   "win_rate": 0.59,
+   "pnl": 117.94,
+   "avg_return": 0.1123,
+   "fast_dumps": 38,
+   "winners_skipped": 5,
+   "fast_dumps_skipped": 13
+  },
+  {
+   "rule": "Recheck after 2 min, skip if down at all",
+   "trades": 76,
+   "skipped": 50,
+   "wins": 41,
+   "win_rate": 0.539,
+   "pnl": 44.0,
+   "avg_return": 0.0579,
+   "fast_dumps": 30,
+   "winners_skipped": 19,
+   "fast_dumps_skipped": 26
+  },
+  {
+   "rule": "Recheck after 2 min, skip if down more than 5%",
+   "trades": 103,
+   "skipped": 23,
+   "wins": 58,
+   "win_rate": 0.563,
+   "pnl": 78.55,
+   "avg_return": 0.0763,
+   "fast_dumps": 37,
+   "winners_skipped": 3,
+   "fast_dumps_skipped": 18
+  },
+  {
+   "rule": "Recheck after 2 min, skip if down more than 10%",
+   "trades": 107,
+   "skipped": 19,
+   "wins": 60,
+   "win_rate": 0.561,
+   "pnl": 74.05,
+   "avg_return": 0.0692,
+   "fast_dumps": 39,
+   "winners_skipped": 2,
+   "fast_dumps_skipped": 15
+  },
+  {
+   "rule": "Recheck after 3 min, skip if down at all",
+   "trades": 83,
+   "skipped": 43,
+   "wins": 47,
+   "win_rate": 0.566,
+   "pnl": 76.35,
+   "avg_return": 0.092,
+   "fast_dumps": 27,
+   "winners_skipped": 13,
+   "fast_dumps_skipped": 28
+  },
+  {
+   "rule": "Recheck after 3 min, skip if down more than 5%",
+   "trades": 96,
+   "skipped": 30,
+   "wins": 55,
+   "win_rate": 0.573,
+   "pnl": 87.36,
+   "avg_return": 0.091,
+   "fast_dumps": 31,
+   "winners_skipped": 5,
+   "fast_dumps_skipped": 24
+  },
+  {
+   "rule": "Recheck after 3 min, skip if down more than 10%",
+   "trades": 103,
+   "skipped": 23,
+   "wins": 57,
+   "win_rate": 0.553,
+   "pnl": 72.34,
+   "avg_return": 0.0702,
+   "fast_dumps": 35,
+   "winners_skipped": 2,
+   "fast_dumps_skipped": 21
+  },
+  {
+   "rule": "Skip if 1.5x+ graduation price",
+   "trades": 54,
+   "skipped": 72,
+   "wins": 31,
+   "win_rate": 0.574,
+   "pnl": 54.44,
+   "avg_return": 0.1008,
+   "fast_dumps": 20,
+   "winners_skipped": 42,
+   "fast_dumps_skipped": 26
+  },
+  {
+   "rule": "Skip if 2.0x+ graduation price",
+   "trades": 91,
+   "skipped": 35,
+   "wins": 56,
+   "win_rate": 0.615,
+   "pnl": 120.23,
+   "avg_return": 0.1321,
+   "fast_dumps": 30,
+   "winners_skipped": 17,
+   "fast_dumps_skipped": 16
+  },
+  {
+   "rule": "Skip if 3.0x+ graduation price",
+   "trades": 110,
+   "skipped": 16,
+   "wins": 64,
+   "win_rate": 0.582,
+   "pnl": 108.77,
+   "avg_return": 0.0989,
+   "fast_dumps": 41,
+   "winners_skipped": 9,
+   "fast_dumps_skipped": 5
+  },
+  {
+   "rule": "Skip if up 30%+ in last 10 min",
+   "trades": 104,
+   "skipped": 22,
+   "wins": 59,
+   "win_rate": 0.567,
+   "pnl": 98.0,
+   "avg_return": 0.0942,
+   "fast_dumps": 39,
+   "winners_skipped": 14,
+   "fast_dumps_skipped": 7
+  },
+  {
+   "rule": "Skip if up 50%+ in last 10 min",
+   "trades": 114,
+   "skipped": 12,
+   "wins": 65,
+   "win_rate": 0.57,
+   "pnl": 109.57,
+   "avg_return": 0.0961,
+   "fast_dumps": 43,
+   "winners_skipped": 8,
+   "fast_dumps_skipped": 3
+  },
+  {
+   "rule": "Skip if up 100%+ in last 10 min",
+   "trades": 119,
+   "skipped": 7,
+   "wins": 69,
+   "win_rate": 0.58,
+   "pnl": 122.68,
+   "avg_return": 0.1031,
+   "fast_dumps": 43,
+   "winners_skipped": 4,
+   "fast_dumps_skipped": 3
+  },
+  {
+   "rule": "Skip serial creators (3+ other coins, today's count)",
+   "trades": 120,
+   "skipped": 6,
+   "wins": 72,
+   "win_rate": 0.6,
+   "pnl": 141.95,
+   "avg_return": 0.1183,
+   "fast_dumps": 42,
+   "winners_skipped": 1,
+   "fast_dumps_skipped": 4
+  }
+ ],
+ "by_score": [
+  {
+   "rule": "Score 0-69",
+   "trades": 36,
+   "skipped": 0,
+   "wins": 24,
+   "win_rate": 0.667,
+   "pnl": 65.46,
+   "avg_return": 0.1818,
+   "fast_dumps": 8,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    0,
+    70
+   ]
+  },
+  {
+   "rule": "Score 70-79",
+   "trades": 42,
+   "skipped": 0,
+   "wins": 26,
+   "win_rate": 0.619,
+   "pnl": 56.14,
+   "avg_return": 0.1337,
+   "fast_dumps": 14,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    70,
+    80
+   ]
+  },
+  {
+   "rule": "Score 80-89",
+   "trades": 32,
+   "skipped": 0,
+   "wins": 16,
+   "win_rate": 0.5,
+   "pnl": 14.39,
+   "avg_return": 0.045,
+   "fast_dumps": 16,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    80,
+    90
+   ]
+  },
+  {
+   "rule": "Score 90-100",
+   "trades": 16,
+   "skipped": 0,
+   "wins": 7,
+   "win_rate": 0.438,
+   "pnl": -6.26,
+   "avg_return": -0.0391,
+   "fast_dumps": 8,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    90,
+    101
+   ]
+  }
+ ],
+ "by_gap": [
+  {
+   "rule": "0.0x-1.0x graduation price",
+   "trades": 2,
+   "skipped": 0,
+   "wins": 0,
+   "win_rate": 0.0,
+   "pnl": -6.62,
+   "avg_return": -0.331,
+   "fast_dumps": 1,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    0,
+    1
+   ]
+  },
+  {
+   "rule": "1.0x-1.5x graduation price",
+   "trades": 52,
+   "skipped": 0,
+   "wins": 31,
+   "win_rate": 0.596,
+   "pnl": 61.06,
+   "avg_return": 0.1174,
+   "fast_dumps": 19,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    1,
+    1.5
+   ]
+  },
+  {
+   "rule": "1.5x-2.0x graduation price",
+   "trades": 37,
+   "skipped": 0,
+   "wins": 25,
+   "win_rate": 0.676,
+   "pnl": 65.79,
+   "avg_return": 0.1778,
+   "fast_dumps": 10,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    1.5,
+    2
+   ]
+  },
+  {
+   "rule": "2.0x-3.0x graduation price",
+   "trades": 19,
+   "skipped": 0,
+   "wins": 8,
+   "win_rate": 0.421,
+   "pnl": -11.46,
+   "avg_return": -0.0603,
+   "fast_dumps": 11,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    2,
+    3
+   ]
+  },
+  {
+   "rule": "3.0x-up graduation price",
+   "trades": 16,
+   "skipped": 0,
+   "wins": 9,
+   "win_rate": 0.562,
+   "pnl": 20.96,
+   "avg_return": 0.131,
+   "fast_dumps": 5,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    3,
+    1000000000.0
+   ]
+  }
+ ],
+ "by_runup": [
+  {
+   "rule": "-100% to +0% in last 10 min",
+   "trades": 9,
+   "skipped": 0,
+   "wins": 3,
+   "win_rate": 0.333,
+   "pnl": -4.05,
+   "avg_return": -0.045,
+   "fast_dumps": 5,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    0,
+    1
+   ]
+  },
+  {
+   "rule": "+0% to +15% in last 10 min",
+   "trades": 10,
+   "skipped": 0,
+   "wins": 7,
+   "win_rate": 0.7,
+   "pnl": 20.22,
+   "avg_return": 0.2022,
+   "fast_dumps": 3,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    1,
+    1.15
+   ]
+  },
+  {
+   "rule": "+15% to +30% in last 10 min",
+   "trades": 7,
+   "skipped": 0,
+   "wins": 5,
+   "win_rate": 0.714,
+   "pnl": 14.26,
+   "avg_return": 0.2037,
+   "fast_dumps": 2,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    1.15,
+    1.3
+   ]
+  },
+  {
+   "rule": "+30% to +50% in last 10 min",
+   "trades": 10,
+   "skipped": 0,
+   "wins": 6,
+   "win_rate": 0.6,
+   "pnl": 11.57,
+   "avg_return": 0.1157,
+   "fast_dumps": 4,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    1.3,
+    1.5
+   ]
+  },
+  {
+   "rule": "+50% to up in last 10 min",
+   "trades": 12,
+   "skipped": 0,
+   "wins": 8,
+   "win_rate": 0.667,
+   "pnl": 20.16,
+   "avg_return": 0.168,
+   "fast_dumps": 3,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    1.5,
+    1000000000.0
+   ]
+  }
+ ],
+ "by_creator": [
+  {
+   "rule": "Creator: 1-2 other coins",
+   "trades": 4,
+   "skipped": 0,
+   "wins": 3,
+   "win_rate": 0.75,
+   "pnl": 9.26,
+   "avg_return": 0.2315,
+   "fast_dumps": 1,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    1,
+    3
+   ]
+  },
+  {
+   "rule": "Creator: 3+ other coins",
+   "trades": 6,
+   "skipped": 0,
+   "wins": 1,
+   "win_rate": 0.167,
+   "pnl": -12.22,
+   "avg_return": -0.2037,
+   "fast_dumps": 4,
+   "winners_skipped": 0,
+   "fast_dumps_skipped": 0,
+   "range": [
+    3,
+    1000000000.0
+   ]
+  }
+ ],
+ "trades_detail": [
+  {
+   "symbol": "Fortnite2",
+   "mint": "QuFhcJECUB3pZZyKgwyKWcRoTbWTFQ8UcdNNavqpump",
+   "pool": "HqKw5PrwDLzzoskn6EUhChAFboeDujRtfPAw1948pmun",
+   "practice": true,
+   "score": 89,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.94,
+   "cost": 0.015,
+   "entry": 0.0026473190020254262,
+   "entry_t": 1796029362.2532,
+   "gap": 7.057342297405309,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.015572765526748134,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 42.3
+    },
+    "2": {
+     "move": -0.005446913505466999,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 43.3
+    },
+    "3": {
+     "move": 0.00021251831198232374,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 43.3
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 43.3,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "RIKU",
+   "mint": "xBqCjK9mDLSJ7cTrsnawBeRWoMHiumDzF1hbtkcpump",
+   "pool": "9djEzDFvn1XZsScF36YTYopEUiYgt2NnBkAfRWdFx3iT",
+   "practice": true,
+   "score": 61,
+   "actual_reason": "take_profit",
+   "actual_pnl": 24.05,
+   "cost": 0.015,
+   "entry": 0.0004565137057134673,
+   "entry_t": 1796033630.450113,
+   "gap": 15.387268347575581,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.011640162127577458,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 19.2
+    },
+    "2": {
+     "move": -1.1102230246251565e-16,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 19.2
+    },
+    "3": {
+     "move": -0.0007220873360371804,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 19.2
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 19.2,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "RIKU",
+   "mint": "CGdQYCmWbU1jzsJUvBdStFvDVUu8qGK82eUm7YpUpump",
+   "pool": "3cFX3A1DKeHiFxCS6iqc2CJ5jPKEvjtF1TDFS3d5EDRp",
+   "practice": true,
+   "score": 70,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -6.94,
+   "cost": 0.015,
+   "entry": 3.1661209824924926e-05,
+   "entry_t": 1796035693.063593,
+   "gap": 1.0725251585951974,
+   "runup": 1.0125288291407362,
+   "recheck": {
+    "1": {
+     "move": -0.19983068781292246,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 2.8
+    },
+    "2": {
+     "move": 0.1422923211692444,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 3.8
+    },
+    "3": {
+     "move": 0.021276892296815175,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 5.8
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.21,
+   "minutes": 7.8,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "GROKTIMUS",
+   "mint": "4kV7qRhN1A1MfnKkZmKAkSAFWBqUhkbhpaQVPqAdpump",
+   "pool": "5DhroJxpEjWSfMXzoFpLqX3no2Ui7mKLYeiNcDGpzXKd",
+   "practice": false,
+   "score": 63,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.52,
+   "cost": 0.015,
+   "entry": 5.2581532077464814e-05,
+   "entry_t": 1796053452.486198,
+   "gap": 1.667353674984177,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.15294512974122831,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 5.8
+    },
+    "2": {
+     "move": -0.002857228857254035,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 7.8
+    },
+    "3": {
+     "move": 0.04952980610703661,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 8.8
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 7.8,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "CASHBULL",
+   "mint": "DpbR6Z5anp3rTGsjYBkUCbZjHb1T3W2SMjrsZrKppump",
+   "pool": "AxH3dVjwXLTs8186J3Y5CYqSrBfMruqB6e8y8FpZGYvP",
+   "practice": false,
+   "score": 66,
+   "actual_reason": "take_profit",
+   "actual_pnl": 6.67,
+   "cost": 0.015,
+   "entry": 0.00011088074810914518,
+   "entry_t": 1796054395.701558,
+   "gap": 2.2354337154019834,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.26991044533951425,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 2.1
+    },
+    "2": {
+     "move": -0.004124278937082448,
+     "reason": "take_profit",
+     "pnl": 4.9,
+     "minutes": 3.1
+    },
+    "3": {
+     "move": 0.5289554079631584,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 36.1
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.21,
+   "minutes": 1.1,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Yumi",
+   "mint": "3aLEnF6X2NdVmbRmoMNotnuWB1FHi6XVpfFbNGPLpump",
+   "pool": "9gkttcfwmv28ZPKfQmkhPPgM2iL9JwvUHTf7Rrkbdi6G",
+   "practice": false,
+   "score": 86,
+   "actual_reason": "take_profit",
+   "actual_pnl": 6.9,
+   "cost": 0.015,
+   "entry": 0.00012583159859578144,
+   "entry_t": 1796058840.930404,
+   "gap": 3.6763641031686323,
+   "runup": 1.4712298791245073,
+   "recheck": {
+    "1": {
+     "move": 0.10415542306770131,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 16.0
+    },
+    "2": {
+     "move": -0.0031796923424063372,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 14.0
+    },
+    "3": {
+     "move": 0.13827490671315212,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 16.0
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 14.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "BENI",
+   "mint": "7u2CTFVEYHWa5EVtsYGcUtJzbJcNjacVXYvNc7wupump",
+   "pool": "6EqA9RUoeWXvZcYaNBdkqTLMUZdGZMYFJsFBtyeT6Lvt",
+   "practice": false,
+   "score": 89,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.79,
+   "cost": 0.015,
+   "entry": 6.80469899353543e-05,
+   "entry_t": 1796061577.180642,
+   "gap": 1.7134629460417807,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.6090927661695877,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 2.4
+    },
+    "2": {
+     "move": 0.6283931012507888,
+     "reason": "stop_loss",
+     "pnl": -4.35,
+     "minutes": 3.4
+    },
+    "3": {
+     "move": -0.05236482433797729,
+     "reason": "stop_loss",
+     "pnl": -9.78,
+     "minutes": 4.4
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 5.62,
+   "minutes": 1.4,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "JDood",
+   "mint": "EJqVcb5oNfpE7LRjGVXuR9TGb58KEXBoN6gGN6WFpump",
+   "pool": "5hex2CaV6hVs7SHrZJE8o5JneeKp9CSBgZPYji2eULEk",
+   "practice": false,
+   "score": 75,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.41,
+   "cost": 0.015,
+   "entry": 3.9335725451529085e-05,
+   "entry_t": 1796063364.185798,
+   "gap": 1.1099768404806376,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.0003003170652047249,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 4.6
+    },
+    "2": {
+     "move": 0.2419081998807815,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 8.6
+    },
+    "3": {
+     "move": 0.10564381161887693,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 4.6
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 4.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "PUMPDOG",
+   "mint": "FDcA9qLMzAj6p4rQRnoqEMAwnowySNBvAtAoHR7Kpump",
+   "pool": "34fXT7VgG3NQA3cePuHMQUgyYzi59Je33MTeng1TEVq8",
+   "practice": false,
+   "score": 93,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.65,
+   "cost": 0.015,
+   "entry": 4.2714599850135835e-05,
+   "entry_t": 1796064256.087131,
+   "gap": 1.4925250714546947,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.03831936365274835,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 4.7
+    },
+    "2": {
+     "move": 0.020115396055159218,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 4.7
+    },
+    "3": {
+     "move": 0.2197056632913854,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 5.7
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 4.7,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Alon",
+   "mint": "AisoMAxA9ej4idBsBXW2NcREaCp72Y8T4DTxQSZnpump",
+   "pool": "bg8tnRp1QPY7GMqNbJH8Ucw6xGbFbwojmQiMwy62nUr",
+   "practice": false,
+   "score": 80,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -3.82,
+   "cost": 0.015,
+   "entry": 4.348561754373439e-05,
+   "entry_t": 1796064448.473392,
+   "gap": 1.491904816343962,
+   "runup": 2.768662304879664,
+   "recheck": {
+    "1": {
+     "move": -0.11581134527951953,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 4.5
+    },
+    "2": {
+     "move": -0.04123333287457265,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 4.5
+    },
+    "3": {
+     "move": -0.12591042711194755,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 4.5
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.21,
+   "minutes": 3.5,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "FUTURE",
+   "mint": "Hkvapw3dPe1Bc2GBQSv7ExqvVEnann2gWdV2dvG1pump",
+   "pool": "9t2jo19rw58dyQmFC5uMZxs2BFAsf2guW11X854S9e4v",
+   "practice": false,
+   "score": 78,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.52,
+   "cost": 0.015,
+   "entry": 4.9334798430470176e-05,
+   "entry_t": 1796065197.913331,
+   "gap": 1.6924006828450981,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.1955680407723418,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 2.0
+    },
+    "2": {
+     "move": 0.014255016295280365,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 3.0
+    },
+    "3": {
+     "move": 0.12247597842898306,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 6.0
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 3.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Kiros",
+   "mint": "EJTJpRfCuSTxyfnYrxueZuWD7YaukDZga2rrCpwSpump",
+   "pool": "6wY7666DdD96TEi2He1eZPU5e6WTnzeUNAiYg7ARS1jL",
+   "practice": false,
+   "score": 77,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.72,
+   "cost": 0.015,
+   "entry": 4.625586981813838e-05,
+   "entry_t": 1796068871.14736,
+   "gap": 1.3130457131658213,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.022312883757204305,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 3.8
+    },
+    "2": {
+     "move": -0.16058266163051538,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 3.8
+    },
+    "3": {
+     "move": -0.16869209976347221,
+     "reason": "stop_loss",
+     "pnl": -9.66,
+     "minutes": 4.8
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.21,
+   "minutes": 3.8,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Utilititty",
+   "mint": "26UThp7Th7hzxbzg7uhrPDWme3Y9w61Gqv8CFTFCpump",
+   "pool": "AYSise88Q9XAH7DHMezcvAK7UrCusm5YVFyLsurnTXZY",
+   "practice": false,
+   "score": 95,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -3.34,
+   "cost": 0.015,
+   "entry": 6.58677604743251e-05,
+   "entry_t": 1796071673.202139,
+   "gap": 1.9367855512535563,
+   "runup": 0.4581116168036625,
+   "recheck": {
+    "1": {
+     "move": -0.2317856269311137,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 10.1
+    },
+    "2": {
+     "move": -0.04517179539120941,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 5.1
+    },
+    "3": {
+     "move": -0.03990990397485861,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 5.1
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.21,
+   "minutes": 4.1,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "xoxa",
+   "mint": "7zrK5g6gpstyhRaUiSxx9tekyXqYN1k2gYCNptX1pump",
+   "pool": "ENygsnVptoiWtJvzcm8GpBwQqNgDtQjEVVr16VzsXdKV",
+   "practice": true,
+   "score": 69,
+   "actual_reason": "take_profit",
+   "actual_pnl": 8.25,
+   "cost": 0.015,
+   "entry": 4.237714460880755e-05,
+   "entry_t": 1796106205.379232,
+   "gap": 1.3960235858630954,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.037700335350297376,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 20.6
+    },
+    "2": {
+     "move": 0.13410567862836142,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 33.6
+    },
+    "3": {
+     "move": 0.015587655201905193,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 13.6
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 13.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "INFQUEUE",
+   "mint": "AKYxCgsaYduvr4vYtSeSFaTYu9Qg49BgHPnJ1G9Gpump",
+   "pool": "2Z9Mbp1i1z76sWctnxiqaM3FRhzwcyjhoPaqwtaxbVb4",
+   "practice": true,
+   "score": 68,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.98,
+   "cost": 0.015,
+   "entry": 3.7903323801689345e-05,
+   "entry_t": 1796106628.195411,
+   "gap": 1.1844513783485366,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.051489011015515174,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 42.5
+    },
+    "2": {
+     "move": -0.02963700690101212,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 43.5
+    },
+    "3": {
+     "move": 0.00014437458270366577,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 47.5
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 47.5,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Orange",
+   "mint": "3nzDZjx3oF1A9kDhij2St7VX6GwyqgMUFNB56z58pump",
+   "pool": "5aYpFXsbZd3BLkx5TFZzQLk8jcpoZ57JUA7XsWb9MhGw",
+   "practice": true,
+   "score": 64,
+   "actual_reason": "take_profit",
+   "actual_pnl": 7.21,
+   "cost": 0.015,
+   "entry": 2.6119463984110344e-05,
+   "entry_t": 1796107572.678026,
+   "gap": 0.8735211194972607,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.1505454975134186,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 2.8
+    },
+    "2": {
+     "move": 0.03995243941292537,
+     "reason": "stop_loss",
+     "pnl": -4.81,
+     "minutes": 3.8
+    },
+    "3": {
+     "move": -0.44333169241095594,
+     "reason": "take_profit",
+     "pnl": 5.35,
+     "minutes": 4.8
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.21,
+   "minutes": 2.8,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "PIGOGO",
+   "mint": "H4JxFw816cH3XhRHBZPBhceaCKmphq3doDuEkahHpump",
+   "pool": "G1euYUBNWGz9gUn5jmrtMxLA7pNQMgyQA9tzsrqEsuXV",
+   "practice": true,
+   "score": 79,
+   "actual_reason": "take_profit",
+   "actual_pnl": 6.05,
+   "cost": 0.015,
+   "entry": 7.125422891454415e-05,
+   "entry_t": 1796107572.678026,
+   "gap": 2.399104072628563,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.08189710451514032,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 7.8
+    },
+    "2": {
+     "move": -0.05725953981242837,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 7.8
+    },
+    "3": {
+     "move": -0.24473669604079473,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 5.8
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.21,
+   "minutes": 3.8,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "LAGTIMUS",
+   "mint": "CB77jJzxnghnWsXwfzJ5Z5sxUQNoS2RQ19A75WUGpump",
+   "pool": "FfArbWGfKwz5kE3vcrZvxPDsMrS482s9TWsVVUxuKdV5",
+   "practice": true,
+   "score": 78,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.59,
+   "cost": 0.015,
+   "entry": 3.458696519925633e-05,
+   "entry_t": 1796111185.531922,
+   "gap": 1.1459033253433477,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.02871788881428805,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 46.6
+    },
+    "2": {
+     "move": 0.031087125623148193,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 46.6
+    },
+    "3": {
+     "move": 0.03649872132487153,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 46.6
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 33.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Grinch",
+   "mint": "FRrCACz7pp4xrV1pUwWon5HyNGzY5K5HZ3oaJxxpump",
+   "pool": "D2tasnt4fStJYorSG9dYo7uqkEFs8F5VQT2W6vWQM437",
+   "practice": true,
+   "score": 82,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.78,
+   "cost": 0.015,
+   "entry": 7.322534144450835e-05,
+   "entry_t": 1796112462.035755,
+   "gap": 1.586654167356588,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.23308728228721787,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 2.3
+    },
+    "2": {
+     "move": 0.04743515937806464,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 3.3
+    },
+    "3": {
+     "move": 0.22996960156157575,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 4.3
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 3.3,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Coin",
+   "mint": "DYA6YyiT9SYAGDfwZkDYxkudANADgMwDK716gfLJpump",
+   "pool": "5Tgnr5bRsdLuADNJ9sY9qMYEFftRTfmpiEh4pU6fLUeB",
+   "practice": true,
+   "score": 64,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -3.61,
+   "cost": 0.015,
+   "entry": 3.292373063617472e-05,
+   "entry_t": 1796115484.406854,
+   "gap": 1.1232202756690846,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.23652468935848414,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 4.9
+    },
+    "2": {
+     "move": -0.044866930273009475,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 4.9
+    },
+    "3": {
+     "move": -0.045622955693990996,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 4.9
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.21,
+   "minutes": 1.9,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "GoGoGo",
+   "mint": "EMji7tq1468hVcoqUXSuGfMKWN7QQaZ8QhBCeESpump",
+   "pool": "EuALFTvNP3yr8k8rqzvMM8w9S1ZKoh6N4adJiGLo9r67",
+   "practice": true,
+   "score": 61,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.94,
+   "cost": 0.015,
+   "entry": 0.00036974264916736347,
+   "entry_t": 1796116046.360467,
+   "gap": 12.132994268700871,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -1.1102230246251565e-16,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 388.6
+    },
+    "2": {
+     "move": -0.0008009021849523235,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 386.6
+    },
+    "3": {
+     "move": -0.001001094300779215,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 386.6
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 388.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "snowfall",
+   "mint": "CNKLwx7pgAvigMfFrpFySHqrERnTLwxtejCuZDoXpump",
+   "pool": "JARMoDPUDzLQ22eXcv5TZ9kvfugjPKR2tfM25aTMeFYR",
+   "practice": true,
+   "score": 87,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -3.31,
+   "cost": 0.015,
+   "entry": 4.9976027306530684e-05,
+   "entry_t": 1796116923.806309,
+   "gap": 1.5949995463635505,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.026789975330123394,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 5.9
+    },
+    "2": {
+     "move": 0.15184156184323383,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 3.9
+    },
+    "3": {
+     "move": 0.19780765887694818,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 4.9
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.21,
+   "minutes": 3.9,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "GROKTIMUS",
+   "mint": "CvZMCeBzVYnp4Q2SYzy9reUi7zirGrZyfvj3ZADHpump",
+   "pool": "4eCyGNBokUTcdJscqLAX7iZPSq3aLVEiKGSqhD8a5LW1",
+   "practice": true,
+   "score": 60,
+   "actual_reason": "take_profit",
+   "actual_pnl": 7.38,
+   "cost": 0.015,
+   "entry": 3.803279211816996e-05,
+   "entry_t": 1796117152.46297,
+   "gap": 1.15327025908204,
+   "runup": 1.063666496025357,
+   "recheck": {
+    "1": {
+     "move": 0.012225167266624704,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 16.1
+    },
+    "2": {
+     "move": -0.013787348434132207,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 15.1
+    },
+    "3": {
+     "move": 0.009056733322015953,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 16.1
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 15.1,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "FIGHT",
+   "mint": "8WZU5kiu9NXfkiD8oA8RTYgzrNc2vyBKeg7o9W52pump",
+   "pool": "HZUTAjXkfZjkztUvCYYWuVfyri6ZKz25QEe2UKA1TMMB",
+   "practice": true,
+   "score": 63,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.64,
+   "cost": 0.015,
+   "entry": 3.822539310682782e-05,
+   "entry_t": 1796127624.436099,
+   "gap": 1.2109682584290766,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.019048038296131997,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 31.6
+    },
+    "2": {
+     "move": -0.006067237514317592,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 31.6
+    },
+    "3": {
+     "move": -0.003517141756632869,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 31.6
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.21,
+   "minutes": 31.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "RIP.BUFFETT",
+   "mint": "ASieCKyfyH9c3fCBj4RxvvnVeZJx27uNPPzuYwtXpump",
+   "pool": "DcarLxaJPXVaqqzvG2b44wbQL3u5TswDdknYytXMFUDN",
+   "practice": false,
+   "score": 75,
+   "actual_reason": "take_profit",
+   "actual_pnl": 6.58,
+   "cost": 0.03,
+   "entry": 4.3852636570994464e-05,
+   "entry_t": 1796184534.008133,
+   "gap": 1.45368662394574,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.015043443862927885,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 14.1
+    },
+    "2": {
+     "move": 0.013758728139513288,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 14.1
+    },
+    "3": {
+     "move": -0.015618305164733837,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 14.1
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 14.1,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Appix0",
+   "mint": "7wvvpZ25wmaYv24RmwydCW6zw8Zeju8KgEvjh3WVpump",
+   "pool": "gG3cZef3i9pykXveJYGVoHeEtL2tzshVyQ163TbzFPJ",
+   "practice": true,
+   "score": 65,
+   "actual_reason": "take_profit",
+   "actual_pnl": 10.36,
+   "cost": 0.03,
+   "entry": 4.336586243341553e-05,
+   "entry_t": 1796190093.856067,
+   "gap": 1.4006057281093978,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.11946562161721253,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 3.4
+    },
+    "2": {
+     "move": 0.40302354503594207,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 6.4
+    },
+    "3": {
+     "move": 0.545507764217015,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 9.4
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 2.4,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "RIP.BUFFETT",
+   "mint": "CKMnqSHcKPya18jhPJ1HxUGCfZ2aTgZqun4SHgXRpump",
+   "pool": "69XXFohRrQ7tPn5HGKTMEJ6RdXXSvZSGsPUrT2RbaE8s",
+   "practice": true,
+   "score": 91,
+   "actual_reason": "take_profit",
+   "actual_pnl": 6.22,
+   "cost": 0.03,
+   "entry": 8.25349050360573e-05,
+   "entry_t": 1796192365.123532,
+   "gap": 2.7395635942732355,
+   "runup": 1.5391146673591891,
+   "recheck": {
+    "1": {
+     "move": 0.10190288770044575,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 7.6
+    },
+    "2": {
+     "move": 0.14796653285040118,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 8.6
+    },
+    "3": {
+     "move": 0.2024156889076738,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 8.6
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 6.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "BUFFETT",
+   "mint": "8ugjHvBrTLvKsaaQiNWC7U92BkoJiEKKFwNcCNYEpump",
+   "pool": "9H1aWKec1BAPx1F3GqxYt2vi8ujNb7bF19t12mf48eAY",
+   "practice": true,
+   "score": 66,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.65,
+   "cost": 0.03,
+   "entry": 3.976851244331975e-05,
+   "entry_t": 1796193720.614029,
+   "gap": 1.3339103771438254,
+   "runup": 1.204276655133918,
+   "recheck": {
+    "1": {
+     "move": 0.04863884972613142,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 12.0
+    },
+    "2": {
+     "move": 0.06344693055388717,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 12.0
+    },
+    "3": {
+     "move": 0.0862762426970769,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 12.0
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 12.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Warren",
+   "mint": "w6FCHtofEuKEj8hebwRcb4iyrj4JHCbFpCoeSAzpump",
+   "pool": "9qzVhwYa4arjukpnQQGeENeUtYjk2o2sbdEiZey7wcWw",
+   "practice": true,
+   "score": 73,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.69,
+   "cost": 0.015,
+   "entry": 0.0031830491193523968,
+   "entry_t": 1796197811.101981,
+   "gap": 1.2273099476629257,
+   "runup": 1.0263155316223829,
+   "recheck": {
+    "1": {
+     "move": 0.059777136997536395,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 50.8
+    },
+    "2": {
+     "move": 0.09102554271984697,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 60.8
+    },
+    "3": {
+     "move": 0.09648563579035829,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 61.8
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 38.8,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Jellykit",
+   "mint": "As3rxG4S3zAfWiKfxdJmZNP2YERkif94yio9MZ7Jpump",
+   "pool": "uGJxymSRLaYrFMk2PKM4x9Q2oCFmYt3cKaQDvtcjwBU",
+   "practice": true,
+   "score": 73,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -3.67,
+   "cost": 0.03,
+   "entry": 3.201983169741643e-05,
+   "entry_t": 1796198238.646111,
+   "gap": 1.1001944925533191,
+   "runup": 0.9716339606956766,
+   "recheck": {
+    "1": {
+     "move": -0.04664184846962793,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 3.7
+    },
+    "2": {
+     "move": -0.005320539498418819,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 3.7
+    },
+    "3": {
+     "move": -0.14970257848638735,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 12.7
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 3.7,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Moohan",
+   "mint": "Chxj52UDqQfZBq54bdXs8pKTFMfpbnK2noHa43vBpump",
+   "pool": "9u2vc8sfZ83RvMg1NoNpapTYSRYbx8QP3Bc1upJQQg7V",
+   "practice": true,
+   "score": 76,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.49,
+   "cost": 0.03,
+   "entry": 3.6931178722897446e-05,
+   "entry_t": 1796203968.29257,
+   "gap": 1.177309010592021,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.07271990417012542,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 2.2
+    },
+    "2": {
+     "move": -0.14026506382289705,
+     "reason": "stop_loss",
+     "pnl": -9.37,
+     "minutes": 3.2
+    },
+    "3": {
+     "move": -0.942620485907566,
+     "reason": "time_limit",
+     "pnl": -2.97,
+     "minutes": 1443.0
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 2.2,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "MrBeast",
+   "mint": "CN5iy9ygZoPeQ7JDKZ2a8Pr3QNw25EfByEmq6Ydhpump",
+   "pool": "5nymX7i3kEqsi6MmChe25qemUNTpfxyLsYWQ2dTCKTak",
+   "practice": true,
+   "score": 65,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.66,
+   "cost": 0.03,
+   "entry": 3.847712038122955e-05,
+   "entry_t": 1796207725.967706,
+   "gap": 1.2913677355132762,
+   "runup": 1.2632120038924988,
+   "recheck": {
+    "1": {
+     "move": 0.008552776568233833,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 11.6
+    },
+    "2": {
+     "move": 0.07481819787752375,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 11.6
+    },
+    "3": {
+     "move": 0.08833514315452673,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 11.6
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 11.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "BUFFETT",
+   "mint": "B41cHYixLD1NJfK8uTFiPXaUKDCkaWoQKEefF5Jrpump",
+   "pool": "DTKH9mgCvxFuG1RVFPCRNHZYHXNrxgKza6JJhU5d1dXU",
+   "practice": true,
+   "score": 66,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.3,
+   "cost": 0.03,
+   "entry": 4.8062087696458726e-05,
+   "entry_t": 1796210451.424195,
+   "gap": 1.5804000240119112,
+   "runup": 1.5203449562053,
+   "recheck": {
+    "1": {
+     "move": -0.013865856723673353,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 10.1
+    },
+    "2": {
+     "move": 0.04816083111462088,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 11.1
+    },
+    "3": {
+     "move": 0.09144711146304974,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 12.1
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 10.1,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "ConConAI",
+   "mint": "pDbo8mf7VC8s7TUd5mrZ8HqaNST36WQVxTe9ewKpump",
+   "pool": "BB2rmMbM2Gu2WjQWHWx2xCWzXi8dEnVCuiqHf5XqB5E1",
+   "practice": true,
+   "score": 67,
+   "actual_reason": "time_limit",
+   "actual_pnl": 0.37,
+   "cost": 0.015,
+   "entry": 0.002163980520847113,
+   "entry_t": 1796214487.146813,
+   "gap": 71.71510269400139,
+   "runup": 0.9980334747040087,
+   "recheck": {
+    "1": {
+     "move": -9.835224093412975e-05,
+     "reason": "time_limit",
+     "pnl": 0.3,
+     "minutes": 1441.0
+    },
+    "2": {
+     "move": 0.001387460496593329,
+     "reason": "time_limit",
+     "pnl": 0.27,
+     "minutes": 1442.0
+    },
+    "3": {
+     "move": 0.0022448932677843203,
+     "reason": "time_limit",
+     "pnl": 0.26,
+     "minutes": 1443.0
+    }
+   },
+   "reason": "time_limit",
+   "pnl": 0.27,
+   "minutes": 1440.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "OpenFile",
+   "mint": "mz8Z8mcL9CbpiVNMW5q2uuMb4woZpq7jEiRX3qepump",
+   "pool": "4oDtJjk4GuATutgZaFD65jBo8Dy5P4WWKsNS8dzKQ7nL",
+   "practice": true,
+   "score": 72,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -5.08,
+   "cost": 0.03,
+   "entry": 3.521754257463548e-05,
+   "entry_t": 1796214721.784649,
+   "gap": 1.1887573857142069,
+   "runup": 2.660946228643376,
+   "recheck": {
+    "1": {
+     "move": 0.1348984659828878,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 9.0
+    },
+    "2": {
+     "move": 0.10203784540987049,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 9.0
+    },
+    "3": {
+     "move": 0.3916246744982903,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 5.0
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 9.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "\u0e14\u0e38\u0e1a\u0e48",
+   "mint": "9cR9ZDLUjFsgWUSV2sPniq86xcddXqxpWsm94qoxpump",
+   "pool": "BCXrDd8zRJv1qvghrFjBenLStU6yy6H7tNjEwFqoUgKw",
+   "practice": true,
+   "score": 87,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.35,
+   "cost": 0.03,
+   "entry": 7.422563056545296e-05,
+   "entry_t": 1796215968.038811,
+   "gap": 2.477359409927563,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.21558596517662565,
+     "reason": "stop_loss",
+     "pnl": -4.12,
+     "minutes": 2.2
+    },
+    "2": {
+     "move": -0.24043245162352833,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 5.2
+    },
+    "3": {
+     "move": -0.3551024797187028,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 4.2
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 2.2,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Buffet",
+   "mint": "HYpYV8FrddgtBo566ehaBPEKjAfkG6j9Tp7pS7nWpump",
+   "pool": "CPUjwpSwKaHxjpNWLryUuGen99mGG8h6Kmx1kUExzevV",
+   "practice": false,
+   "score": 70,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.74,
+   "cost": 0.03,
+   "entry": 3.926088358796927e-05,
+   "entry_t": 1796218299.934683,
+   "gap": 1.3166736739150515,
+   "runup": 1.1272276733197848,
+   "recheck": {
+    "1": {
+     "move": 0.04607435000226179,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 3.3
+    },
+    "2": {
+     "move": 0.25498778931791954,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 5.3
+    },
+    "3": {
+     "move": 0.4092528664137587,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 8.3
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 3.3,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "THRIFTY",
+   "mint": "viGWrhLNY8oMoJ4X2AGvNnCwL9MDi62XjFxZUNppump",
+   "pool": "DgGjXVGpSfMFtdz91Qf64YEEyYiWUqjaT7aE7JV5Lw2n",
+   "practice": false,
+   "score": 73,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -1.25,
+   "cost": 0.03,
+   "entry": 5.3905407658730326e-05,
+   "entry_t": 1796225322.339598,
+   "gap": 1.7909910937888265,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.09500266275648772,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 2.3
+    },
+    "2": {
+     "move": 0.14964448995734725,
+     "reason": "stop_loss",
+     "pnl": -4.58,
+     "minutes": 3.3
+    },
+    "3": {
+     "move": -0.3379781453589704,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 5.3
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 1.3,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "BadBunny",
+   "mint": "EXo1LjSkKMGhB4i1cN7FcLeiJhMNCAU255QGtaQapump",
+   "pool": "6A7MQB3jENDhCTSgM8n3VxeyUArfkWuCRrhY3ZKxUWCk",
+   "practice": false,
+   "score": 78,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.78,
+   "cost": 0.03,
+   "entry": 6.233242151636722e-05,
+   "entry_t": 1796227527.970179,
+   "gap": 2.0425523731129775,
+   "runup": 1.4454804471324993,
+   "recheck": {
+    "1": {
+     "move": -0.11866788631290592,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 5.5
+    },
+    "2": {
+     "move": -0.28648422236221094,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 4.5
+    },
+    "3": {
+     "move": -0.06882976680939068,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 5.5
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 1.5,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "KAZUNON",
+   "mint": "958W85jQL8Rjm35MZUHQFwxbBMpXBz1Wd4ZoqHNpump",
+   "pool": "FuuHnnSdJKBwptPqLa7MaSFiqD9ScZXPuG9UmZQxcoQa",
+   "practice": false,
+   "score": 73,
+   "actual_reason": "take_profit",
+   "actual_pnl": 2.72,
+   "cost": 0.03,
+   "entry": 4.3563066417663195e-05,
+   "entry_t": 1796227979.814535,
+   "gap": 1.4668127931123636,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -1.1102230246251565e-16,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 7.0
+    },
+    "2": {
+     "move": 0.08701752541522967,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 18.0
+    },
+    "3": {
+     "move": 0.01612388592768199,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 7.0
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 7.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Warren",
+   "mint": "2kAjj49K2bWnzDfZ8LQ7XrmFRWdovJyi8nC6NVV1pump",
+   "pool": "2d7J5kxVp2dAtkQMtP5mYidGmNbgRUYsxiH4t8gpS1Dj",
+   "practice": false,
+   "score": 62,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.61,
+   "cost": 0.03,
+   "entry": 4.915616538180119e-05,
+   "entry_t": 1796231184.42662,
+   "gap": 1.5214793082954778,
+   "runup": 1.4884061128726098,
+   "recheck": {
+    "1": {
+     "move": 0.0705625545775086,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 14.6
+    },
+    "2": {
+     "move": 0.1121590889051911,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 15.6
+    },
+    "3": {
+     "move": 0.16342524032318062,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 15.6
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 11.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "pup",
+   "mint": "FyGDTJSS1U6F3kgiAxZZAppF1XyzoByg4gTPMcADpump",
+   "pool": "44KhGibwvGSpihoE843PLcLzB6sxCs48pZqb5wXpH1fW",
+   "practice": false,
+   "score": 92,
+   "actual_reason": "take_profit",
+   "actual_pnl": 8.2,
+   "cost": 0.02,
+   "entry": 0.00016912823770286206,
+   "entry_t": 1796231655.84342,
+   "gap": 5.708121819549431,
+   "runup": 3.9211626520716427,
+   "recheck": {
+    "1": {
+     "move": -0.044965497634012364,
+     "reason": "take_profit",
+     "pnl": 5.45,
+     "minutes": 2.7
+    },
+    "2": {
+     "move": 0.5356789337976793,
+     "reason": "take_profit",
+     "pnl": 4.41,
+     "minutes": 4.7
+    },
+    "3": {
+     "move": 0.5641085377747677,
+     "reason": "take_profit",
+     "pnl": 4.41,
+     "minutes": 4.7
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.41,
+   "minutes": 1.7,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "MUSKDI",
+   "mint": "7FTXtipUx2wjSSEwzAgHLRrKxEtJsEipX4qj4nfcpump",
+   "pool": "7AUVgfz82AVbDBnWCnXi5JYsSgFUcRVKautNkBVReidq",
+   "practice": false,
+   "score": 65,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.59,
+   "cost": 0.03,
+   "entry": 4.1256062789662e-05,
+   "entry_t": 1796235895.983678,
+   "gap": 1.3768392158709317,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.0005054696167308137,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 30.1
+    },
+    "2": {
+     "move": 0.0014281408543301843,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 30.1
+    },
+    "3": {
+     "move": -0.01072800011314412,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 30.1
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 30.1,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "SpaceX",
+   "mint": "7Jq9Jb6w3Wo9LYoEYZUUYd5GWg9pgBsCnMRKo67gpump",
+   "pool": "6iwyfNybDvWupuw4tCiyzhJomwCYoWosBrAWN1MCn6nb",
+   "practice": false,
+   "score": 72,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.64,
+   "cost": 0.03,
+   "entry": 3.688642751749248e-05,
+   "entry_t": 1796236082.911589,
+   "gap": 1.1771651228514388,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.08152467690948328,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 8.0
+    },
+    "2": {
+     "move": 0.10234098347785081,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 8.0
+    },
+    "3": {
+     "move": 0.12457060399041286,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 8.0
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 8.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "CASINU",
+   "mint": "56nT8aTrM5zSTfUUix66no3NdY6EoXZmQwjnKGT9pump",
+   "pool": "2JYKVrKnQeSR9tiMjDta5WfdkUeKyTBZw3nHte61m5Mc",
+   "practice": false,
+   "score": 96,
+   "actual_reason": "take_profit",
+   "actual_pnl": 8.7,
+   "cost": 0.03,
+   "entry": 7.677005565791222e-05,
+   "entry_t": 1796239562.814963,
+   "gap": 2.1332669019394537,
+   "runup": 1.0602266053873672,
+   "recheck": {
+    "1": {
+     "move": -0.1118505251135451,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 3.0
+    },
+    "2": {
+     "move": 0.23097197629976307,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 7.0
+    },
+    "3": {
+     "move": 0.3951582782081169,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 10.0
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 4.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "crossbow",
+   "mint": "DbAj6ByDgSxYMi6Dw8kgCQw1LvuFgTQtzjoURTNFpump",
+   "pool": "8qJtrUat3CTUqzmSmHWKdgtCMnL2EE8rRAvXBMJrtcie",
+   "practice": false,
+   "score": 82,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.81,
+   "cost": 0.03,
+   "entry": 5.582008993296652e-05,
+   "entry_t": 1796240558.025217,
+   "gap": 1.5295547573643145,
+   "runup": 1.7260866801008825,
+   "recheck": {
+    "1": {
+     "move": -0.03247055145789979,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 2.4
+    },
+    "2": {
+     "move": 0.32127080689802723,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 5.4
+    },
+    "3": {
+     "move": 0.4294216455131452,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 10.4
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 2.4,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "ALON",
+   "mint": "tMYB3sY7MqajAJJvaQ1p1Bv8zGUksbnCqidPqsJpump",
+   "pool": "8bU56rQ2VgnXLkfpANPKeaW6bH3Xa6YRE6Lacay1FS1g",
+   "practice": false,
+   "score": 88,
+   "actual_reason": "take_profit",
+   "actual_pnl": 23.53,
+   "cost": 0.03,
+   "entry": 8.660123445538659e-05,
+   "entry_t": 1796248430.032774,
+   "gap": 2.008629964805695,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.006131012570265826,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 3.2
+    },
+    "2": {
+     "move": 0.15320989372220195,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 3.2
+    },
+    "3": {
+     "move": 0.32556578189977126,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 4.2
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 3.2,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "GIGAPILL",
+   "mint": "7pUEvMgHXN9osYrNQSQWXLZKYShafmnfrzWEE9Xrpump",
+   "pool": "J5ERespGPrtNTib2vGFx8zmUjSAzkBkkEQ6JiHFXkg4X",
+   "practice": false,
+   "score": 85,
+   "actual_reason": "take_profit",
+   "actual_pnl": 12.57,
+   "cost": 0.03,
+   "entry": 4.208630587399782e-05,
+   "entry_t": 1796251550.62148,
+   "gap": 1.1938293017310984,
+   "runup": 0.8849067166677705,
+   "recheck": {
+    "1": {
+     "move": 0.24338801857853243,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 2.2
+    },
+    "2": {
+     "move": 0.2939388094951858,
+     "reason": "take_profit",
+     "pnl": 5.27,
+     "minutes": 3.2
+    },
+    "3": {
+     "move": 1.098131118074718,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 12.2
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 1.2,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "TRENCHPAL",
+   "mint": "4hEsU2vkR8hEaosNRDScqCunMfXyGNNpxJoMdEGEpump",
+   "pool": "22vYp54TSHXir6JCxmmX6airx3DjgtA9cfcqJUFq6RTU",
+   "practice": false,
+   "score": 68,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -6.64,
+   "cost": 0.03,
+   "entry": 4.973953573826392e-05,
+   "entry_t": 1796254446.790496,
+   "gap": 1.816139090103512,
+   "runup": 1.8978979240445015,
+   "recheck": {
+    "1": {
+     "move": -0.11132420006539956,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 27.9
+    },
+    "2": {
+     "move": -0.04607859226008448,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 27.9
+    },
+    "3": {
+     "move": 0.011451071099300991,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 27.9
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 27.9,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "TWIN",
+   "mint": "G5qsRcW6wXui5gj1SRYZ7JsTTzfb4pjCEVuFbsnDpump",
+   "pool": "2NFek876PGUDr2MzeWCKqJ3FFP5sxrvowvXnbFjvGKpu",
+   "practice": false,
+   "score": 83,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.62,
+   "cost": 0.03,
+   "entry": 4.430782998239189e-05,
+   "entry_t": 1796260238.278873,
+   "gap": 1.544348751974203,
+   "runup": 1.428323660804071,
+   "recheck": {
+    "1": {
+     "move": 0.03758688847515468,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 10.4
+    },
+    "2": {
+     "move": 0.06415231036552194,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 10.4
+    },
+    "3": {
+     "move": 0.13441968264676585,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 8.4
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 23.4,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "LIANG",
+   "mint": "h649hRTwuLGWh68BzEq8EZqburVdLoiX8ckRcV3pump",
+   "pool": "J7SLUMCEDcFBZiXsJs2LzxNMhsW7Na4ywKEVLqyVhqvi",
+   "practice": false,
+   "score": 70,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -3.89,
+   "cost": 0.03,
+   "entry": 4.8751958518629514e-05,
+   "entry_t": 1796260596.189616,
+   "gap": 1.6969458564760351,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.1989188705898426,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 7.4
+    },
+    "2": {
+     "move": -0.1247491349300267,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 8.4
+    },
+    "3": {
+     "move": 0.03810645641499155,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 24.4
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 25.4,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "BUFFVAULT",
+   "mint": "4pYdJxnff6zUyhf68hafopAGqeVwBVMySZMzwaxhpump",
+   "pool": "A4nVoKjYmQVbN1g5FBpsXCUopuHuBg5Ex2tSKqqksWFW",
+   "practice": false,
+   "score": 79,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.13,
+   "cost": 0.03,
+   "entry": 5.4115674724289426e-05,
+   "entry_t": 1796261045.665185,
+   "gap": 1.835749814779955,
+   "runup": 1.479934045554225,
+   "recheck": {
+    "1": {
+     "move": 0.040563233209287786,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 69.9
+    },
+    "2": {
+     "move": 0.09176414832203506,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 72.9
+    },
+    "3": {
+     "move": 0.09814775774892315,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 72.9
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 55.9,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Epstein Files",
+   "mint": "8TafzKmaAxehAMmfFo1YxM4LooevqYWK7Xh95bVYpump",
+   "pool": "67ppuon4zPvCjhP3V23RAY6asG2C6k7XECG3N3iVu9EM",
+   "practice": false,
+   "score": 76,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.15,
+   "cost": 0.03,
+   "entry": 4.6570727917201426e-05,
+   "entry_t": 1796261091.733536,
+   "gap": 1.5543939229667902,
+   "runup": 1.4450285620448708,
+   "recheck": {
+    "1": {
+     "move": -0.06635453913488776,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 28.1
+    },
+    "2": {
+     "move": 8.825439236370691e-05,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 29.1
+    },
+    "3": {
+     "move": 0.18966102037751376,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 32.1
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 29.1,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "S-CLAUDIA",
+   "mint": "BWabxsjy6CuB27AQ5F877XXnZjb2q6fwttMhezWjpump",
+   "pool": "DTa2dU78o4giffvDbNBavcQcBto9a5roAwiY5d8USDuo",
+   "practice": false,
+   "score": 100,
+   "actual_reason": "take_profit",
+   "actual_pnl": 7.11,
+   "cost": 0.02,
+   "entry": 0.0003222551416030898,
+   "entry_t": 1796262017.101919,
+   "gap": 3.5445132502653194,
+   "runup": 1.136878595378863,
+   "recheck": {
+    "1": {
+     "move": 0.12131040847185282,
+     "reason": "take_profit",
+     "pnl": 4.41,
+     "minutes": 7.7
+    },
+    "2": {
+     "move": 0.3469561933757159,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 9.7
+    },
+    "3": {
+     "move": 0.3582146794879384,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 9.7
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.41,
+   "minutes": 3.7,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "BUFFETT",
+   "mint": "4gNFAoYRHHnUoUFscYBcCw15dtV6wfm31yJ1Nbqbpump",
+   "pool": "5wNF646hztdWjYk7kik766etDYn4FWG1xsxPfvSsN1w9",
+   "practice": false,
+   "score": 64,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.69,
+   "cost": 0.03,
+   "entry": 4.2037528513966584e-05,
+   "entry_t": 1796268703.068892,
+   "gap": 1.4161060397958336,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.02660845845721549,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 5.3
+    },
+    "2": {
+     "move": 0.12758736011367944,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 5.3
+    },
+    "3": {
+     "move": 0.20226606958432258,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 5.3
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 4.3,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Epstein Files",
+   "mint": "GiebZgFyrS29h5nhPbjaW9vh9oNkjh4nLVzef2Jupump",
+   "pool": "BPWKN3UFhjHoTQsXRexFP5cbN72eQeSzqp49eqoK5TSe",
+   "practice": false,
+   "score": 69,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.17,
+   "cost": 0.03,
+   "entry": 4.5767735301123785e-05,
+   "entry_t": 1796269798.596981,
+   "gap": 1.5233745803156866,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.04444608656915161,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 24.0
+    },
+    "2": {
+     "move": 0.037377801680369416,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 23.0
+    },
+    "3": {
+     "move": 0.01979485571002071,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 22.0
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 19.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "John",
+   "mint": "6xPgth5SLHh9sAkrxMNZn3CdkgDCfV1ukdT5KVPkpump",
+   "pool": "66PWwRRtvsA7bGva7zQrw2MisLQ9RMKhfDLJzapAEghr",
+   "practice": false,
+   "score": 75,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -3.75,
+   "cost": 0.03,
+   "entry": 3.6309368565184266e-05,
+   "entry_t": 1796270176.017713,
+   "gap": 1.1870168705013435,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.16134736530250215,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 26.7
+    },
+    "2": {
+     "move": 0.13639227126235443,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 26.7
+    },
+    "3": {
+     "move": -0.03891744449793744,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 4.7
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 5.7,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "FLOXEN",
+   "mint": "5feGcGvfE8PdeboigSwGTMCZuPcwf2HGtEKEMKdxpump",
+   "pool": "GaXSPP2qQApyZjxRHTcAGv1S9k6WtqmcT2S9yTmaFRcN",
+   "practice": true,
+   "score": 60,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.94,
+   "cost": 0.03,
+   "entry": 6.205037544165073e-05,
+   "entry_t": 1796275556.054759,
+   "gap": 2.1414436529390883,
+   "runup": 1.474383859479734,
+   "recheck": {
+    "1": {
+     "move": 0.0015111190789423024,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 18.1
+    },
+    "2": {
+     "move": -0.12240782197463507,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 14.1
+    },
+    "3": {
+     "move": -0.056248219094096386,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 14.1
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 18.1,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "SLOP",
+   "mint": "SKa94xktNx5V9gd6mURuutmSf9rK41vr6MXXqLKpump",
+   "pool": "7dsopFJhmWtCrUyUzirZbUeDL6NwhkEJMY4tzRtKLVTB",
+   "practice": true,
+   "score": 63,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.53,
+   "cost": 0.03,
+   "entry": 6.770711297062143e-05,
+   "entry_t": 1796280503.977733,
+   "gap": 2.3508492745814538,
+   "runup": 2.021273284382705,
+   "recheck": {
+    "1": {
+     "move": -0.047102138762193047,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 40.6
+    },
+    "2": {
+     "move": -0.03593385877556732,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 40.6
+    },
+    "3": {
+     "move": -0.05371041554433409,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 40.6
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 41.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "BUFFETT",
+   "mint": "EtguVQVrUC4enNcJQ3x7BWwNiJ6pB7HMoHZHFdXzpump",
+   "pool": "D6bSRLpEbeUNq2ad4mdiePVxuYNFETsfRtG1TzHfugKD",
+   "practice": true,
+   "score": 72,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.53,
+   "cost": 0.03,
+   "entry": 3.537926499990894e-05,
+   "entry_t": 1796282933.60867,
+   "gap": 1.218488037213241,
+   "runup": 0.6462595805548846,
+   "recheck": {
+    "1": {
+     "move": -0.007613426866035167,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 7.1
+    },
+    "2": {
+     "move": 0.06199625494173233,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 10.1
+    },
+    "3": {
+     "move": 0.1406820029119702,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 12.1
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 7.1,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Warren",
+   "mint": "8uZ1W1pMjWs9nBK8dqkHCSHpwj8xBNpg2HHSf2tipump",
+   "pool": "8VRdkANMBT64bRfraHzoQ9Ef8iYCSVYRBApwnB9sVjVK",
+   "practice": true,
+   "score": 63,
+   "actual_reason": "take_profit",
+   "actual_pnl": 6.66,
+   "cost": 0.03,
+   "entry": 4.548069551723881e-05,
+   "entry_t": 1796283263.914089,
+   "gap": 1.5761014995865505,
+   "runup": 1.5487468538917541,
+   "recheck": {
+    "1": {
+     "move": 0.07424639959769941,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 8.6
+    },
+    "2": {
+     "move": 0.14123009572123468,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 8.6
+    },
+    "3": {
+     "move": 0.18206801963900188,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 8.6
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 7.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Grok AI",
+   "mint": "4oGvX43UPuzs1HQgKAJSfQUn2KmonHApvkoC3vnRpump",
+   "pool": "H1sggeCw9a5f5pKFXEv15ZZ1sEi6AuLXRExoPXfdgCzv",
+   "practice": true,
+   "score": 61,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.67,
+   "cost": 0.03,
+   "entry": 3.780378208669477e-05,
+   "entry_t": 1796291509.294126,
+   "gap": 1.3786021128419583,
+   "runup": 1.2179244840555092,
+   "recheck": {
+    "1": {
+     "move": -0.023960498886758663,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 15.2
+    },
+    "2": {
+     "move": -0.02684174153083696,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 15.2
+    },
+    "3": {
+     "move": -0.013872543743771892,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 16.2
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 16.2,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "QAL",
+   "mint": "EyREnezwDqwvszHh6vot6pNCQEytA1svhsykTbjhpump",
+   "pool": "GJxzEjEEJKTKogbz8B3xeL4PgnoanAVWfNE4Dcwmtp5K",
+   "practice": true,
+   "score": 78,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -3.42,
+   "cost": 0.03,
+   "entry": 4.043847005062375e-05,
+   "entry_t": 1796297704.453237,
+   "gap": 1.5453938226953134,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.14713202622027066,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 2.9
+    },
+    "2": {
+     "move": -0.1803530457574274,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 4.9
+    },
+    "3": {
+     "move": -0.157537637729254,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 4.9
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 1.9,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "MUSKCLAW",
+   "mint": "EHvkGqRkuxhF4TQVeCF1rZEkNXhbXbsYWJVgXLJqpump",
+   "pool": "7NStRHp7WFvECDjjpHhpzJc7uPzU1BJVjeiSYZC3mb61",
+   "practice": true,
+   "score": 74,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.12,
+   "cost": 0.03,
+   "entry": 6.626121417317686e-05,
+   "entry_t": 1796298185.128772,
+   "gap": 2.479721690515809,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.032041281859586324,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 6.9
+    },
+    "2": {
+     "move": -0.0934510699080161,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 6.9
+    },
+    "3": {
+     "move": 0.009171947893451993,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 6.9
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 6.9,
+   "creator_tokens": 1
+  },
+  {
+   "symbol": "BUFFETT",
+   "mint": "CrZsrTxeCbeVwywVoDAF7wWJfGYkj9dvk3pjCgRcpump",
+   "pool": "hxZAnbTYAJwHeh5q5h9UdzMJn7uiWPdYywtNCEkfFjZ",
+   "practice": true,
+   "score": 63,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.7,
+   "cost": 0.03,
+   "entry": 3.862930370410768e-05,
+   "entry_t": 1796298803.603028,
+   "gap": 1.437549151243674,
+   "runup": 1.29461132748165,
+   "recheck": {
+    "1": {
+     "move": 0.00020991157596639276,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 25.6
+    },
+    "2": {
+     "move": 0.05168246901461537,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 27.6
+    },
+    "3": {
+     "move": 0.04786791110915667,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 27.6
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 25.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Vague",
+   "mint": "HYnpWKb4rWz6X6zNX6yDKthP7fDFjDYpVDkDVzzApump",
+   "pool": "AFBLPVgJG12Q6w5PAjMPJrp3kTRWHk1RojcoFKFC3dRV",
+   "practice": false,
+   "score": 77,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -4.48,
+   "cost": 0.03,
+   "entry": 3.62065147663399e-05,
+   "entry_t": 1796305765.106132,
+   "gap": 1.3400136544649701,
+   "runup": 1.4587515402523175,
+   "recheck": {
+    "1": {
+     "move": -0.17907567129055924,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.6
+    },
+    "2": {
+     "move": -0.2753345968845552,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 7.6
+    },
+    "3": {
+     "move": -0.10590714032351256,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.6
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 2.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "LMEOW",
+   "mint": "7y1ug8Sroy5pjCw1mLcAKDZ1CY38FKFf4Cfp8rjDpump",
+   "pool": "FCh8LAYdAdLUJjwAJu8vPLAoCyYNkc5aemzrmjxXUEv7",
+   "practice": false,
+   "score": 95,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -3.9,
+   "cost": 0.02,
+   "entry": 0.0001820761254570159,
+   "entry_t": 1796312478.16249,
+   "gap": 5.589866582011167,
+   "runup": 0.8795618048663645,
+   "recheck": {
+    "1": {
+     "move": 0.13293934135675234,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 4.7
+    },
+    "2": {
+     "move": 0.03747620142571639,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 5.7
+    },
+    "3": {
+     "move": -0.06040443405213247,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 5.7
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.27,
+   "minutes": 5.7,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "FIGHT",
+   "mint": "3d9nJ89UgEUujXrb5c112bHeRSovBhHHJNKU5kHkpump",
+   "pool": "81ozV9spizVgQGMdCqRpw4VXrvTMKEubAHqaGYS8ziPG",
+   "practice": false,
+   "score": 62,
+   "actual_reason": "take_profit",
+   "actual_pnl": 6.48,
+   "cost": 0.03,
+   "entry": 3.558700740865355e-05,
+   "entry_t": 1796314119.891441,
+   "gap": 1.2115809124124415,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.04696370962201901,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 23.3
+    },
+    "2": {
+     "move": 0.050673743040439145,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 23.3
+    },
+    "3": {
+     "move": 0.10868280128468588,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 24.3
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 14.3,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "PQC Panic",
+   "mint": "225gTJWEszEgPQPLdaD6AQxfkbNitixWs35Ae3Umpump",
+   "pool": "7g8pkpU45GXLDuGR8a6R9dHDARdeiioSHNUoUXJhKUje",
+   "practice": false,
+   "score": 71,
+   "actual_reason": "take_profit",
+   "actual_pnl": 6.38,
+   "cost": 0.03,
+   "entry": 4.610460828536427e-05,
+   "entry_t": 1796315104.482564,
+   "gap": 1.52621082288425,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.04170686280694269,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 8.9
+    },
+    "2": {
+     "move": 0.0011285692461073804,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 9.9
+    },
+    "3": {
+     "move": -0.008189489665145655,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 9.9
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 9.9,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "SEED",
+   "mint": "7HREvUpgzEMc1GqCWUNy1Es4dzNieyWAdATwPhf7pump",
+   "pool": "13dx4otx9h8aUMtLquk8pWujf2tfQLmM8kBTmMkRpV8y",
+   "practice": false,
+   "score": 85,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -5.33,
+   "cost": 0.03,
+   "entry": 5.995219794622322e-05,
+   "entry_t": 1796315138.29172,
+   "gap": 2.103322800905946,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.007920571205886517,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 10.4
+    },
+    "2": {
+     "move": 0.12690676682489843,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 10.4
+    },
+    "3": {
+     "move": 0.015452851351475339,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 10.4
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 11.4,
+   "creator_tokens": 1
+  },
+  {
+   "symbol": "QMEOW",
+   "mint": "qaEZm6riCwmftdrmgDcrGRMfExAc4W6FoEySUoPpump",
+   "pool": "GjvWM2qfHjgkUUkgQUnYxMz7NzJ4oTpEXfqvvvmiuscb",
+   "practice": false,
+   "score": 97,
+   "actual_reason": "take_profit",
+   "actual_pnl": 6.49,
+   "cost": 0.02,
+   "entry": 0.0002185164463504582,
+   "entry_t": 1796315244.676508,
+   "gap": 1.7817564272188477,
+   "runup": 2.172250327355135,
+   "recheck": {
+    "1": {
+     "move": 0.013519641731469578,
+     "reason": "take_profit",
+     "pnl": 5.91,
+     "minutes": 2.6
+    },
+    "2": {
+     "move": 0.6782418264563073,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 3.6
+    },
+    "3": {
+     "move": 0.5870767947516242,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 4.6
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.41,
+   "minutes": 1.6,
+   "creator_tokens": 1
+  },
+  {
+   "symbol": "BTC",
+   "mint": "Boe5PrGuWEQ9kn4dmwFD22M6yoxLNN1eAac4g5MHpump",
+   "pool": "3PwJf7Sv7sMAs7e7fc49jA23Note4WNQBngonZvD2pmq",
+   "practice": false,
+   "score": 79,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.45,
+   "cost": 0.03,
+   "entry": 4.104668889301586e-05,
+   "entry_t": 1796315798.884707,
+   "gap": 1.449521623462059,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.03341932420064153,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 5.4
+    },
+    "2": {
+     "move": 0.005561046764479549,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 5.4
+    },
+    "3": {
+     "move": 0.024098823638155853,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 5.4
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 5.4,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "PQC Panic",
+   "mint": "9scbCcwvm857hmwYWunfq35iiCdyo5F5s4PzcMJnpump",
+   "pool": "9WGyajewznh5RDFBv7LcfhFwbUeRuUkB9WcFDjFPzNWj",
+   "practice": false,
+   "score": 64,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.41,
+   "cost": 0.03,
+   "entry": 4.499909630825052e-05,
+   "entry_t": 1796319159.89478,
+   "gap": 1.5882029361858312,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.0006331636884600034,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 32.3
+    },
+    "2": {
+     "move": 0.013021092147065705,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 33.3
+    },
+    "3": {
+     "move": -0.02444083379717632,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 32.3
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 32.3,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "PQC",
+   "mint": "Dvbn21qVj6DcLfDjTVUX5SR2sXG87eecHWxen4sApump",
+   "pool": "BkmXjM5CPy4jWRi8jmdBZF1dXkiMPFGyEHNpTx49EfAP",
+   "practice": false,
+   "score": 79,
+   "actual_reason": "take_profit",
+   "actual_pnl": 11.74,
+   "cost": 0.03,
+   "entry": 3.884185502834698e-05,
+   "entry_t": 1796321072.124615,
+   "gap": 1.4107128301062968,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.04002489263424913,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 3.5
+    },
+    "2": {
+     "move": 0.04314061790336465,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 3.5
+    },
+    "3": {
+     "move": 0.24383969737657774,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 4.5
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 3.5,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Qlaudia",
+   "mint": "FFECWRPTKViNTePwc8Rvuz95ExrfZbptKXe9jXK3pump",
+   "pool": "9d3msSjedf889AHoeYy8AuTGhG3YTYNaPPNbNJ5t9a3q",
+   "practice": false,
+   "score": 61,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.5,
+   "cost": 0.03,
+   "entry": 8.03776894576926e-05,
+   "entry_t": 1796325484.359098,
+   "gap": 1.8257914312135537,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.07727982753978302,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 12.9
+    },
+    "2": {
+     "move": 0.12939957699765237,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 15.9
+    },
+    "3": {
+     "move": 0.11860675363682893,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 15.9
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 12.9,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "QEPE",
+   "mint": "2MgBrmnVooswWRRZwGPBibK1NPKVZPnSkfd4oVPapump",
+   "pool": "J1XYbE1SQvKeatNpPamvv98T6DvbpdZYDjSX2mSdXbfJ",
+   "practice": false,
+   "score": 100,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -4.26,
+   "cost": 0.02,
+   "entry": 0.00035034719237670987,
+   "entry_t": 1796326037.401031,
+   "gap": 4.0797407837890685,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.033446060970595104,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 6.7
+    },
+    "2": {
+     "move": 0.010413113013434616,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 6.7
+    },
+    "3": {
+     "move": 0.10794043065771786,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 6.7
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.27,
+   "minutes": 6.7,
+   "creator_tokens": 50
+  },
+  {
+   "symbol": "Coupe",
+   "mint": "AjKnq2z8Sv8YPYLLCwPw91amQa3fbtZBQwFgpE6Mpump",
+   "pool": "67EhYQVZSWuaiTbmf6PzVwzaq9DVu9eZsEF3rWQXDcQE",
+   "practice": false,
+   "score": 82,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.19,
+   "cost": 0.03,
+   "entry": 5.100908008526465e-05,
+   "entry_t": 1796326909.259223,
+   "gap": 1.793987553496443,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.040361858306934506,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 10.2
+    },
+    "2": {
+     "move": 0.17070388358786004,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.2
+    },
+    "3": {
+     "move": 0.2672618817191359,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.2
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 9.2,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "PqSC",
+   "mint": "jHxdHRZBgJeG3pi4V21fyZ8utrUNXkPu1qtfGPXpump",
+   "pool": "CAevBhgZqpujacp5TRPbJ9QjSDRmSttDoY3eBxWK58Y4",
+   "practice": false,
+   "score": 92,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.81,
+   "cost": 0.03,
+   "entry": 6.521153085086516e-05,
+   "entry_t": 1796331531.424701,
+   "gap": 1.8439835086183793,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.1516480360499064,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 2.1
+    },
+    "2": {
+     "move": 0.27935158847686314,
+     "reason": "stop_loss",
+     "pnl": -9.85,
+     "minutes": 3.1
+    },
+    "3": {
+     "move": -0.9795874968921673,
+     "reason": "time_limit",
+     "pnl": -0.3,
+     "minutes": 1443.0
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 2.1,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "TIMMY",
+   "mint": "3jfkfmwdd7e9pqZWkgEFGoWX3NXbvEBFbxkBBVbgpump",
+   "pool": "HuQfkSzKYspYr6ArGAH3oDME2bvd9PhPDHN2kbCUkXeo",
+   "practice": false,
+   "score": 80,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.25,
+   "cost": 0.03,
+   "entry": 5.3852729659745865e-05,
+   "entry_t": 1796331887.105266,
+   "gap": 1.7226658705091773,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.05184077994260883,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 19.2
+    },
+    "2": {
+     "move": -0.0466340774757269,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 19.2
+    },
+    "3": {
+     "move": 0.18543140281688308,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.2
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 19.2,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "RSABOSS",
+   "mint": "998Tg16WQRimYXs5s7VevAUAJBJ2j8TJJkg2LyqJpump",
+   "pool": "3Cb3jPv5Hg3JK2Cg67uchixdEYxNju81uQMb2UGjNr2A",
+   "practice": false,
+   "score": 83,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.77,
+   "cost": 0.03,
+   "entry": 5.8525498418766986e-05,
+   "entry_t": 1796335584.420909,
+   "gap": 2.024398714455332,
+   "runup": 1.4306415931877405,
+   "recheck": {
+    "1": {
+     "move": 0.05130456492856972,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.6
+    },
+    "2": {
+     "move": 0.08286247489040455,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.6
+    },
+    "3": {
+     "move": 0.1206266051540883,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.6
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 4.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "CRYPTOGRAPHY",
+   "mint": "4q3ahbt1pyd6fAPfvjh1jNShEyMnoLg61xuPN1hjpump",
+   "pool": "9xnvCMHh49vDXYy3us8YC62QxhHE9jDuKs5XCs84W873",
+   "practice": false,
+   "score": 84,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.8,
+   "cost": 0.03,
+   "entry": 0.00010547469618661483,
+   "entry_t": 1796336593.973262,
+   "gap": 3.6376952479851488,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.04550342298117749,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 7.8
+    },
+    "2": {
+     "move": -0.03933536978763397,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 7.8
+    },
+    "3": {
+     "move": -0.06836870256304395,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 7.8
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 7.8,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "FALQ",
+   "mint": "Fp2Gh2eG6LzEdmVUhdi9abSSmW3tfMmtgJmJgcj2pump",
+   "pool": "CSMnxon8fnnMfE28ZLiUyeRPkwBb4xVurmktWwiNn5DD",
+   "practice": false,
+   "score": 72,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.89,
+   "cost": 0.03,
+   "entry": 3.1581197423962196e-05,
+   "entry_t": 1796337114.829546,
+   "gap": 1.1180978234215628,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.02385651057137117,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 8.1
+    },
+    "2": {
+     "move": 0.1171835742620102,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 45.1
+    },
+    "3": {
+     "move": 0.02206428055967402,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 8.1
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 8.1,
+   "creator_tokens": 1
+  },
+  {
+   "symbol": "FIGHT",
+   "mint": "7R1n31RYC5AHDgEgmwUrDz7S5FF1qxXL3wT1KM1upump",
+   "pool": "FiWJMceBNBwcwYzmAUNgYNnYGyoVKHdE1b46VCQQexdC",
+   "practice": false,
+   "score": 61,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.68,
+   "cost": 0.03,
+   "entry": 4.035233941092124e-05,
+   "entry_t": 1796337898.767816,
+   "gap": 1.2908831983122435,
+   "runup": 1.199206959128981,
+   "recheck": {
+    "1": {
+     "move": -0.01790334850287445,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 9.0
+    },
+    "2": {
+     "move": -0.012188050688461072,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 9.0
+    },
+    "3": {
+     "move": 0.0929736162925836,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 10.0
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 9.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "WORSE",
+   "mint": "GvLRoNNDpR5D8BnQtbJEQgYuqj46hPa9hD6RxFndpump",
+   "pool": "7qogGppvJCdFpjy8TuUStKW5thfCJDqprjTg6363orp9",
+   "practice": false,
+   "score": 92,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.78,
+   "cost": 0.03,
+   "entry": 5.9982811525899285e-05,
+   "entry_t": 1796338107.540291,
+   "gap": 2.0759666324279142,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.9765828442009202,
+     "reason": "time_limit",
+     "pnl": -1.93,
+     "minutes": 1441.0
+    },
+    "2": {
+     "move": -0.9767230477410602,
+     "reason": "time_limit",
+     "pnl": -1.88,
+     "minutes": 1442.0
+    },
+    "3": {
+     "move": -0.9769948396310013,
+     "reason": "time_limit",
+     "pnl": -1.79,
+     "minutes": 1443.0
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -9.78,
+   "minutes": 1.5,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "qOMPUTE",
+   "mint": "ADJXyxwPGhM2RcG8v8brVKAwiP4VrvXiJrHpYkwQpump",
+   "pool": "GoMts5pLoCVBg9JhgEvEEDUufpAxSyB7UJnShvrhzBmq",
+   "practice": false,
+   "score": 76,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -3.56,
+   "cost": 0.02,
+   "entry": 0.0006639434352381103,
+   "entry_t": 1796339784.296081,
+   "gap": 6.293358091925898,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.00487654803189419,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 11.6
+    },
+    "2": {
+     "move": 0.12053504529157544,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 11.6
+    },
+    "3": {
+     "move": 0.13844441413740594,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 11.6
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.27,
+   "minutes": 11.6,
+   "creator_tokens": 50
+  },
+  {
+   "symbol": "QLESS",
+   "mint": "7btVUeGQPnyLwFNkEpb7iiRffK9iXcmNGrmK5HKNpump",
+   "pool": "CSsFFGCZCEGyjpsgvrcMWrnLus1hd1iC31621s4jzJDb",
+   "practice": false,
+   "score": 97,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -4.43,
+   "cost": 0.02,
+   "entry": 0.00034388815505953345,
+   "entry_t": 1796340066.547303,
+   "gap": 3.8776377595011993,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.07620962991113256,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 39.9
+    },
+    "2": {
+     "move": 0.06090802091931691,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 39.9
+    },
+    "3": {
+     "move": 0.0059046133064897255,
+     "reason": "stop_loss",
+     "pnl": -3.27,
+     "minutes": 39.9
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.27,
+   "minutes": 50.9,
+   "creator_tokens": 40
+  },
+  {
+   "symbol": "Mmmmmmm",
+   "mint": "7RdJgXzmjKRBJZkmxWCx6r7py65xApAHpuF5CGZrpump",
+   "pool": "7ZwWDuVLAuh2S6URpFvGWHRXcVZspnaxg7avzv7GRgPL",
+   "practice": false,
+   "score": 79,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.97,
+   "cost": 0.03,
+   "entry": 4.697106127514825e-05,
+   "entry_t": 1796343208.123214,
+   "gap": 1.6576452698533104,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.010823800220745916,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 6.5
+    },
+    "2": {
+     "move": 0.19949583840757734,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 11.5
+    },
+    "3": {
+     "move": 0.26897622492023676,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 12.5
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 3.5,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "FIGHT",
+   "mint": "DdToXY2gmNHYnFNFFbLM29mzDDPqamEtdrWS9Bp1pump",
+   "pool": "49vQZfPpnVZoXYjXTC5k48rXJiGyVdqzuxiK1uS5n8Sz",
+   "practice": false,
+   "score": 67,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.52,
+   "cost": 0.03,
+   "entry": 3.8662940008786715e-05,
+   "entry_t": 1796343942.518063,
+   "gap": 1.3475264391101238,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.006679749019524506,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 18.3
+    },
+    "2": {
+     "move": 0.03921388511890633,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 20.3
+    },
+    "3": {
+     "move": 0.13174473434475376,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 26.3
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 17.3,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "KROG",
+   "mint": "7rTsETLqfAAwpqrBovtmJVmwNo8SCPKeovvT1LREpump",
+   "pool": "4CKskFmwr4BGDB3eNjXhFcZvpBozRETYqCrsbo1ZqFdD",
+   "practice": false,
+   "score": 83,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -5.33,
+   "cost": 0.03,
+   "entry": 3.754212297751616e-05,
+   "entry_t": 1796345162.439234,
+   "gap": 1.2495022835370753,
+   "runup": 2.366129732687602,
+   "recheck": {
+    "1": {
+     "move": -0.16151495728950294,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 12.0
+    },
+    "2": {
+     "move": -0.2860628117179703,
+     "reason": "take_profit",
+     "pnl": 4.28,
+     "minutes": 4.0
+    },
+    "3": {
+     "move": 0.08254871043664269,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 32.0
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 2.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Ibex",
+   "mint": "6H6VJ8GfWiFS7PbBbLmAUe4wVBHwwb1Tmq5qvSiopump",
+   "pool": "DpSt7GWSm8thvb6bRUYMvegZNSHr3n2tPsvGhtpMGyaq",
+   "practice": false,
+   "score": 85,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.72,
+   "cost": 0.03,
+   "entry": 5.919218035974074e-05,
+   "entry_t": 1796345381.545222,
+   "gap": 2.131448517006735,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.04682919901679794,
+     "reason": "stop_loss",
+     "pnl": -9.69,
+     "minutes": 2.3
+    },
+    "2": {
+     "move": -0.9689681266858483,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 1319.3
+    },
+    "3": {
+     "move": -0.96962697995467,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 1319.3
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 1.3,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Jordglob",
+   "mint": "xTUY9DW1ApAEEbEA4b3tL2W4Da3UnFphSsXEjmtpump",
+   "pool": "5rBbVuEK8WoTnodC6AkBatkQwLu1MSQwdUn5RPXPuxkC",
+   "practice": false,
+   "score": 70,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.73,
+   "cost": 0.015,
+   "entry": 0.003059425342064112,
+   "entry_t": 1796351785.65758,
+   "gap": 18.901700552464547,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.12398519630023763,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 35.6
+    },
+    "2": {
+     "move": 0.12176416991938166,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 35.6
+    },
+    "3": {
+     "move": 0.12836897840644101,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 36.6
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 20.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "QI",
+   "mint": "9xtn8md2dUVnbweTHaVGAD2TyNUayHDKHugv6H9npump",
+   "pool": "BW6QDjTJVoAZ54niFH7Wr7fcKBWcx6VHpmESXJ8FguUp",
+   "practice": false,
+   "score": 84,
+   "actual_reason": "take_profit",
+   "actual_pnl": 2.95,
+   "cost": 0.02,
+   "entry": 0.0016432654673795908,
+   "entry_t": 1796352181.110904,
+   "gap": 14.856857897786647,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.10937206099643004,
+     "reason": "take_profit",
+     "pnl": 4.41,
+     "minutes": 5.0
+    },
+    "2": {
+     "move": -0.012689792268072653,
+     "reason": "take_profit",
+     "pnl": 4.41,
+     "minutes": 13.0
+    },
+    "3": {
+     "move": 0.15294304643397294,
+     "reason": "take_profit",
+     "pnl": 4.41,
+     "minutes": 30.0
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.41,
+   "minutes": 13.0,
+   "creator_tokens": 50
+  },
+  {
+   "symbol": "FIGHT",
+   "mint": "DcMefSTbw7GATodreCQfXnL9XUvXud9dQQ66KhMNpump",
+   "pool": "8TpsgKGivzJSKQhfi8EWqLBacmPTbQBxWadF7cmZyWNo",
+   "practice": false,
+   "score": 65,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.0,
+   "cost": 0.03,
+   "entry": 3.560661892240787e-05,
+   "entry_t": 1796352829.541499,
+   "gap": 1.2130686445121337,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.013526229918972899,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 21.2
+    },
+    "2": {
+     "move": 0.050515793487937444,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 23.2
+    },
+    "3": {
+     "move": 0.076458045451401,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 25.2
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 21.2,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Bob",
+   "mint": "93tuDyJDQEtd8Hxr7BkxeHHA8JBoht7M6mgGVj5dpump",
+   "pool": "92ymgod6tawknn4ejxHfYZcwuLpfbSsiFQbF1TjyWuyA",
+   "practice": false,
+   "score": 87,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.97,
+   "cost": 0.03,
+   "entry": 7.170698656353732e-05,
+   "entry_t": 1796354494.360505,
+   "gap": 2.4941705382201382,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.0888937510381198,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 11.4
+    },
+    "2": {
+     "move": 0.1750903739496643,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 13.4
+    },
+    "3": {
+     "move": 0.1788222839465501,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 14.4
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 11.4,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "PYGME",
+   "mint": "43nNqPpwqbgoiHpsCwg71KneX83Xq4o1Yh4gYFpBpump",
+   "pool": "H52R2PcqgXwFH3FaS2gihhTcoepeAaTC4diBK6Pj71iv",
+   "practice": false,
+   "score": 90,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -3.41,
+   "cost": 0.03,
+   "entry": 4.867284954667213e-05,
+   "entry_t": 1796357135.718542,
+   "gap": 1.8889227573687617,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.09110028815172144,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 12.4
+    },
+    "2": {
+     "move": -0.27642071789498435,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 6.4
+    },
+    "3": {
+     "move": -0.03524301459159429,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 12.4
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 1.4,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Jesus",
+   "mint": "4nudep46jxo3zfFX17dtVGDSrw2PGGHuVioxXLbypump",
+   "pool": "6QBZTrQjWFe5o57yVivdHbjizXoWRV4pw5nZ9iCSgBby",
+   "practice": true,
+   "score": 73,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.29,
+   "cost": 0.03,
+   "entry": 5.4130296995132404e-05,
+   "entry_t": 1796363612.232919,
+   "gap": 1.7099236325605163,
+   "runup": 3.262457877613426,
+   "recheck": {
+    "1": {
+     "move": -0.07801725781193858,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 3.5
+    },
+    "2": {
+     "move": -0.028962230847197512,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 3.5
+    },
+    "3": {
+     "move": 0.21971263567507782,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 19.5
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 3.5,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "KROOBERT",
+   "mint": "5mY22SG46PY6nnawsqM6E4HL2fh1ECKNRqiEFd2Ppump",
+   "pool": "BPM8cmX8S2GeAtEgpbUfevps9X51pWyG9VAKFap4pB4D",
+   "practice": true,
+   "score": 75,
+   "actual_reason": "take_profit",
+   "actual_pnl": 5.91,
+   "cost": 0.03,
+   "entry": 4.5249967592036516e-05,
+   "entry_t": 1796367874.458962,
+   "gap": 1.629223108400199,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.06141167792355562,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 41.4
+    },
+    "2": {
+     "move": 0.12673405925720282,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 33.4
+    },
+    "3": {
+     "move": 0.2667299105552787,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 31.4
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 40.4,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Pois",
+   "mint": "CraShGkiqiR58Dp6gmth7kbsxXV8D9E1myfZFenipump",
+   "pool": "4X7KfuTG4faeURCbKT8cwSzELHR971gfyBFckQvZpHFc",
+   "practice": true,
+   "score": 85,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.28,
+   "cost": 0.03,
+   "entry": 3.525884560962409e-05,
+   "entry_t": 1796373482.653861,
+   "gap": 1.36467975455798,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.18427904694955555,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 4.0
+    },
+    "2": {
+     "move": -0.001553035371849476,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 6.0
+    },
+    "3": {
+     "move": 0.06546071481806304,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 7.0
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 6.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Pillgeon",
+   "mint": "4aUVEyvDMnvoFz7V6imCXQVaCWtdgaTKPLPt3jwypump",
+   "pool": "8HX5X3Sa9fVPyoW2fwNHvurRtzdAZX5QTfymsi8NjyKw",
+   "practice": true,
+   "score": 74,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.61,
+   "cost": 0.03,
+   "entry": 3.376365781896027e-05,
+   "entry_t": 1796383276.44934,
+   "gap": 1.2233053536673717,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.02456907714395118,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 2.7
+    },
+    "2": {
+     "move": 0.023700970037726865,
+     "reason": "stop_loss",
+     "pnl": -9.62,
+     "minutes": 3.7
+    },
+    "3": {
+     "move": -0.9590900526959008,
+     "reason": "time_limit",
+     "pnl": -2.2,
+     "minutes": 1443.0
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 2.7,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "NIGGACHU",
+   "mint": "3E1sR2fbZoqA4fuECTuFY7G6Ciip3mhuT6qDDvjhpump",
+   "pool": "3YGUfGWZLfTYyPSiAyQfcDygrJBpq6YNgv8P4hvQicQq",
+   "practice": false,
+   "score": 77,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.81,
+   "cost": 0.03,
+   "entry": 5.99236471517633e-05,
+   "entry_t": 1796397379.153403,
+   "gap": 1.4793042898096578,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.03413565829567666,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 2.7
+    },
+    "2": {
+     "move": -0.09550716742020426,
+     "reason": "stop_loss",
+     "pnl": -9.78,
+     "minutes": 3.7
+    },
+    "3": {
+     "move": -0.9785581371962487,
+     "reason": "time_limit",
+     "pnl": -1.14,
+     "minutes": 1443.0
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 2.7,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "ELUN",
+   "mint": "2rnQKm47eByqnmoZqzvyow6s9P68jqG3qg3ycnPGpump",
+   "pool": "HKG7iATsRaVNLvQ1UUFfBGb7niTbcbkXtCDt3NtoynZ5",
+   "practice": false,
+   "score": 72,
+   "actual_reason": "take_profit",
+   "actual_pnl": 7.05,
+   "cost": 0.03,
+   "entry": 5.411293415466091e-05,
+   "entry_t": 1796399331.312578,
+   "gap": 1.397184317903918,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.09884827157687082,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 6.1
+    },
+    "2": {
+     "move": 0.05995742093155587,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 4.1
+    },
+    "3": {
+     "move": 0.012022664130945993,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 4.1
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 4.1,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "RSABOSS",
+   "mint": "D9z4JS4Ka5nDzEyZAhJzCytQeZPB7AgVGjqd6WAApump",
+   "pool": "89Su2tTQ9MgSHvpGEn2BweagKXCeXYNdohs5BT319iCT",
+   "practice": false,
+   "score": 78,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.36,
+   "cost": 0.03,
+   "entry": 3.151705002950183e-05,
+   "entry_t": 1796399674.552698,
+   "gap": 1.1779756828937986,
+   "runup": 1.1159352143283072,
+   "recheck": {
+    "1": {
+     "move": 0.0779760921112207,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 62.4
+    },
+    "2": {
+     "move": 0.08455993797981631,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 63.4
+    },
+    "3": {
+     "move": 0.14109639860706658,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 83.4
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 23.4,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "GOONER",
+   "mint": "CN8tC8gLJeDR7npEh9RUx5oKZBw49rRVn51Sq2qApump",
+   "pool": "AVpMdYaVzLYxtNgwZg46YgPhXmXa4CGMGHobdxXCMorY",
+   "practice": false,
+   "score": 84,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.13,
+   "cost": 0.03,
+   "entry": 4.3447792772086224e-05,
+   "entry_t": 1796401049.385557,
+   "gap": 1.58648762492615,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.03947801955400343,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 19.5
+    },
+    "2": {
+     "move": 0.27613572296558764,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 6.5
+    },
+    "3": {
+     "move": 0.2786307104548287,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 6.5
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 18.5,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "PQC",
+   "mint": "DxdY6uyPETSYejUMFwnKERPSPcsQii23tt6eEaJApump",
+   "pool": "5eKtYwbDt1BCXjcparu3rX7XP3RXdhfiExnP8XhzXDgi",
+   "practice": false,
+   "score": 69,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -3.42,
+   "cost": 0.03,
+   "entry": 3.210870612540417e-05,
+   "entry_t": 1796404103.235364,
+   "gap": 1.207644953880988,
+   "runup": 1.0901194308107434,
+   "recheck": {
+    "1": {
+     "move": -0.12491885403662129,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 5.6
+    },
+    "2": {
+     "move": -0.036966630759222685,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 9.6
+    },
+    "3": {
+     "move": -0.10978286607668364,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 5.6
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 9.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "BUFFVAULT",
+   "mint": "GzMPZKKvkaQ3pNR7iXP1h2t9EJiEZAgx7E37fqwdpump",
+   "pool": "GXjXwoEziUyJNUEnmaiM4Q1qY2vqZJrBujM4fSUpci2i",
+   "practice": false,
+   "score": 74,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.7,
+   "cost": 0.03,
+   "entry": 3.88472686340948e-05,
+   "entry_t": 1796406815.072267,
+   "gap": 1.4317404337967496,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.005456432104786968,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 52.4
+    },
+    "2": {
+     "move": -0.005057820088381626,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 52.4
+    },
+    "3": {
+     "move": 0.004558929737206618,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 52.4
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 52.4,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "NORESTOCK",
+   "mint": "9f8hKnnu4aJ3bfaX9ecaga1ozS23xRqbCxVmY18dpump",
+   "pool": "ABctRVKSAZTi5fKXuBVcMLePLLV1HKVVYJi1tNRFhbt3",
+   "practice": false,
+   "score": 71,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.29,
+   "cost": 0.03,
+   "entry": 3.520067145093466e-05,
+   "entry_t": 1796410818.016698,
+   "gap": 1.2980787000633214,
+   "runup": 1.062985950648091,
+   "recheck": {
+    "1": {
+     "move": -0.005047352050742027,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 28.7
+    },
+    "2": {
+     "move": -0.00022570336629657017,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 28.7
+    },
+    "3": {
+     "move": 0.04197899531053473,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 33.7
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 28.7,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Jesusinu",
+   "mint": "E4AKbPcbSNnMcf271QFrQJfthpKYpxa1MRQj15LQpump",
+   "pool": "4mPFGtoQ6TLt448ix9uZYB8DTzrAEEYDMCepdhT1TppX",
+   "practice": false,
+   "score": 97,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -3.83,
+   "cost": 0.03,
+   "entry": 4.653092973799092e-05,
+   "entry_t": 1796411856.849245,
+   "gap": 1.5100049183862296,
+   "runup": 0.37330044439980753,
+   "recheck": {
+    "1": {
+     "move": -0.011249388637064262,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.4
+    },
+    "2": {
+     "move": 0.010359070571093865,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.4
+    },
+    "3": {
+     "move": 0.07045068817482769,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.4
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 4.4,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "/GOAL",
+   "mint": "Bbtv4rerioJJkhSpUgEP1Jp5KGTC67QZhugioRhbpump",
+   "pool": "81DMAjFUHmwwxD2R2uSiUF71enbaRcT1C23secEdo8eP",
+   "practice": false,
+   "score": 89,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.87,
+   "cost": 0.03,
+   "entry": 0.00010235026144716736,
+   "entry_t": 1796413301.434676,
+   "gap": 3.8490085635195443,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.09900475364409211,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 3.3
+    },
+    "2": {
+     "move": 0.1766624492563309,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 3.3
+    },
+    "3": {
+     "move": -0.0214569187580681,
+     "reason": "stop_loss",
+     "pnl": -9.85,
+     "minutes": 4.3
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 3.3,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "CHAD",
+   "mint": "Ho83h5LBWtTHpRWyBEnr3jJGV5ofTJTKgWqn3YMRpump",
+   "pool": "Giz9xdFGkQcjBaFVP444aDWz6gf5eBiwrY2pfFRJpxra",
+   "practice": false,
+   "score": 80,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.54,
+   "cost": 0.03,
+   "entry": 4.447400716659674e-05,
+   "entry_t": 1796416790.039724,
+   "gap": 1.7627193153516432,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.13734884695678073,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 11.2
+    },
+    "2": {
+     "move": 0.1110003143071665,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 11.2
+    },
+    "3": {
+     "move": 0.3239016754684356,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 18.2
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 6.2,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Swan",
+   "mint": "8mG9RLPCf4xVwQrAe4RZ9Wu3uiCDcS6BGZiXRaKzpump",
+   "pool": "J1AxSjbJEjzgGRRoHAkZTZvjeKhX6jQfciH4Nv7eKGN5",
+   "practice": false,
+   "score": 85,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -0.58,
+   "cost": 0.03,
+   "entry": 4.1161103719558205e-05,
+   "entry_t": 1796426750.299413,
+   "gap": 2.147500919928056,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.40854434372567994,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.2
+    },
+    "2": {
+     "move": -0.4539280740061441,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.2
+    },
+    "3": {
+     "move": -0.5470128796787227,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.2
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -4.43,
+   "minutes": 1.2,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "P",
+   "mint": "DACG6aXqzSb5FisWPAKbaDwDonpBhCW7q41hsQ96pump",
+   "pool": "Hd119EBHUNAyXyu41ko12Roio4jBkTL6hfiVpQa8hvEM",
+   "practice": false,
+   "score": 82,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.7,
+   "cost": 0.03,
+   "entry": 4.629225056506442e-05,
+   "entry_t": 1796431912.600154,
+   "gap": 1.9907266156993078,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.05521811705667434,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 12.1
+    },
+    "2": {
+     "move": 0.06250551266211901,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 12.1
+    },
+    "3": {
+     "move": 0.05260650481710649,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 12.1
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 12.1,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Potatude",
+   "mint": "572jdVsax5m14p3Y3MpPPBTBFMsUPfbYGv4L3R5ppump",
+   "pool": "2cGdmFsJgrXiuwAGjjNuJvDWeQUKRtWtLaLeYi9aD5Be",
+   "practice": false,
+   "score": 70,
+   "actual_reason": "take_profit",
+   "actual_pnl": 7.22,
+   "cost": 0.03,
+   "entry": 3.623022142169585e-05,
+   "entry_t": 1796438471.113477,
+   "gap": 1.5532377350432456,
+   "runup": 1.2095521518736845,
+   "recheck": {
+    "1": {
+     "move": -0.08164317872060678,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 3.8
+    },
+    "2": {
+     "move": 0.07070727943225341,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 9.8
+    },
+    "3": {
+     "move": 0.27739110373594555,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 7.8
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 9.8,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "QPANIC",
+   "mint": "E7FEamNSVG77BJvpexiqSKF2nQjb5u9G8J6eRdRpump",
+   "pool": "GWrJu4eKyTuWaXnY5Rufr4ZHhzKZvtWib5WFCKiYDcpa",
+   "practice": false,
+   "score": 82,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.75,
+   "cost": 0.015,
+   "entry": 0.0026964563988597615,
+   "entry_t": 1796443467.662451,
+   "gap": 114.7082314703693,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.06668762837145448,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 12.5
+    },
+    "2": {
+     "move": -0.1497462562879892,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 8.5
+    },
+    "3": {
+     "move": -0.21065488139582222,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 6.5
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 21.5,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "QPANIC",
+   "mint": "14EraFuP5WzppYGQFGsUtsPLp87M8pG5XM6mjXLcpump",
+   "pool": "EkEZ4uAqk9ShVRSW49GU3EcsRhERqspn6VSuZc3qbARb",
+   "practice": true,
+   "score": 66,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -4.63,
+   "cost": 0.015,
+   "entry": 0.002895815970457641,
+   "entry_t": 1796451295.412342,
+   "gap": 1.0875689124933912,
+   "runup": 1.0822969656351118,
+   "recheck": {
+    "1": {
+     "move": -1.1102230246251565e-16,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 11.1
+    },
+    "2": {
+     "move": 0.008795949458963115,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 11.1
+    },
+    "3": {
+     "move": 0.004860844073868664,
+     "reason": "stop_loss",
+     "pnl": -3.21,
+     "minutes": 11.1
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.21,
+   "minutes": 11.1,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "QPANIC",
+   "mint": "co82PcwTKFs1e2x6urt4vS2zZSToC2GtqB5JMidpump",
+   "pool": "DShnACFJzACw1KjfRcGxNFvaowUbot3RJVfUy1PWSf5y",
+   "practice": true,
+   "score": 74,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.95,
+   "cost": 0.015,
+   "entry": 0.003245767935162968,
+   "entry_t": 1796455080.487638,
+   "gap": 1.2077804595933568,
+   "runup": 1.2014340900209874,
+   "recheck": {
+    "1": {
+     "move": 0.0524254171345544,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 53.0
+    },
+    "2": {
+     "move": 0.09142579540203277,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 60.0
+    },
+    "3": {
+     "move": 0.11468836400182036,
+     "reason": "take_profit",
+     "pnl": 4.56,
+     "minutes": 65.0
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.56,
+   "minutes": 45.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "TROLLF5",
+   "mint": "9xeeQ4bGsiT73YQ3RjVdgRMXTFDE7d9GtJ6RndNEpump",
+   "pool": "DVB7nZjcLZj1n7RCpezAvza1mPz5JpLPuKqhJykYHSm2",
+   "practice": true,
+   "score": 60,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.14,
+   "cost": 0.03,
+   "entry": 2.7164254825023156e-05,
+   "entry_t": 1796467798.188694,
+   "gap": 1.0304234772257745,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.005473325690794062,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 176.0
+    },
+    "2": {
+     "move": -0.0010397914786626217,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 176.0
+    },
+    "3": {
+     "move": 0.008668419234432179,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 177.0
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 177.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "Freeze",
+   "mint": "2xYB1aX1j4SygrTTn8rRVeGKaJJDFMXRgnFDPCTgpump",
+   "pool": "4rc1vjsJfXf9hfKf39TQSxqvU8AaGby5u3w41iaD7eS6",
+   "practice": true,
+   "score": 87,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -3.63,
+   "cost": 0.03,
+   "entry": 3.7816496384183335e-05,
+   "entry_t": 1796468284.875763,
+   "gap": 1.6515102566474194,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.07375598560943009,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 2.9
+    },
+    "2": {
+     "move": -0.31058418621654493,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 6.9
+    },
+    "3": {
+     "move": -0.24602136240162953,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 6.9
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 1.9,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "QUANTONK",
+   "mint": "U4WvGs5xUPA9Quvc6WYXPjcY3WvnazpqN6N8EqSpump",
+   "pool": "12QD1oYxDDeMCXjkSC3EG59VXi2VZh9aed3mNgaBsjTg",
+   "practice": true,
+   "score": 97,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.83,
+   "cost": 0.03,
+   "entry": 9.017327731197181e-05,
+   "entry_t": 1796470122.859172,
+   "gap": 2.9926423149232426,
+   "runup": 0.973187445467241,
+   "recheck": {
+    "1": {
+     "move": -0.02492859460031671,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 13.3
+    },
+    "2": {
+     "move": 0.04304014499464848,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 13.3
+    },
+    "3": {
+     "move": 0.1010617482557703,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 14.3
+    }
+   },
+   "reason": "take_profit",
+   "pnl": 4.13,
+   "minutes": 13.3,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "BTCTO",
+   "mint": "Zxk9ExCpFbvjJcjjBs7y7ZbvqGGj9rS5gTa4Jn6pump",
+   "pool": "EQKJQ3WXntWL6v7JfQNDNpoPzPm7dv6iabrS1KzzuoY3",
+   "practice": false,
+   "score": 81,
+   "actual_reason": "take_profit",
+   "actual_pnl": 4.56,
+   "cost": 0.03,
+   "entry": 4.692317251720084e-05,
+   "entry_t": 1796478061.320578,
+   "gap": 2.1394910251588133,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.06531047622900088,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 9.0
+    },
+    "2": {
+     "move": 0.08898866915859016,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 9.0
+    },
+    "3": {
+     "move": 0.019641103172695296,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 9.0
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 9.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "GRINCHCAT",
+   "mint": "fPmiiEQx7oJ7R74yMdhHWfZVkDGBxrxax97a858pump",
+   "pool": "xY4MJWsCfEF9c6a9rSQj9dPLYctLMGQ8bDJzHuem3oS",
+   "practice": false,
+   "score": 62,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.64,
+   "cost": 0.03,
+   "entry": 2.7990625614613186e-05,
+   "entry_t": 1796479792.505979,
+   "gap": 1.230627211574642,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.13303180003234716,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 2.1
+    },
+    "2": {
+     "move": -0.11496602982587478,
+     "reason": "stop_loss",
+     "pnl": -9.58,
+     "minutes": 3.1
+    },
+    "3": {
+     "move": -0.9607994453989829,
+     "reason": "time_limit",
+     "pnl": -1.1,
+     "minutes": 1443.0
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 2.1,
+   "creator_tokens": 7
+  },
+  {
+   "symbol": "BQPCoin",
+   "mint": "xqtFzq1h29WZzWUEs6MzGf8udFCdD9wQSk2HYkhpump",
+   "pool": "74EVPV5NUT7mHZTiFmMGajGqLFeBMrjGefnYmgKzY2sN",
+   "practice": false,
+   "score": 60,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.72,
+   "cost": 0.03,
+   "entry": 3.4275975904325985e-05,
+   "entry_t": 1796480432.72308,
+   "gap": 0.8604641706859655,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.11295307768354823,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 41.5
+    },
+    "2": {
+     "move": -0.110396669992058,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 41.5
+    },
+    "3": {
+     "move": -0.0822541509623852,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 41.5
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 41.5,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "QUANTONK",
+   "mint": "FYrL8r4SZhNKM2WrgCjftu9qmobMhYcxj4sLA7fDpump",
+   "pool": "4K8DveqoFz8rH3AAfQTq9iYeapQqoFpnrABmsLWqfT9P",
+   "practice": false,
+   "score": 95,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.83,
+   "cost": 0.03,
+   "entry": 5.7296343652262884e-05,
+   "entry_t": 1796480459.932555,
+   "gap": 1.9211048434766143,
+   "runup": 0.7278801363961012,
+   "recheck": {
+    "1": {
+     "move": -0.058307105070982135,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 2.0
+    },
+    "2": {
+     "move": -0.0026355919816054563,
+     "reason": "stop_loss",
+     "pnl": -9.83,
+     "minutes": 5.0
+    },
+    "3": {
+     "move": -0.9820658291036513,
+     "reason": "time_limit",
+     "pnl": -0.75,
+     "minutes": 1443.0
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 2.0,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "FEAR",
+   "mint": "CDVkvZLaqTjh78JWBDC8DT1uYdP7zVGFJL5sVJWQpump",
+   "pool": "GcEF2JKdBNk6BfU45gA2WxRTrR4HJi34ky7CVcYoCQ6T",
+   "practice": false,
+   "score": 85,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -3.45,
+   "cost": 0.03,
+   "entry": 3.291499056600294e-05,
+   "entry_t": 1796482898.108431,
+   "gap": 1.4657487866410643,
+   "runup": 1.407219306107168,
+   "recheck": {
+    "1": {
+     "move": -0.2619777651744486,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 9.4
+    },
+    "2": {
+     "move": -0.34976105748262565,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 8.4
+    },
+    "3": {
+     "move": -0.24418457102387936,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 9.4
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 1.4,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "P=U55Y",
+   "mint": "AhaqVP5PeHKNmTYMSfWE86q6oAG4SqugWo9vZ2BWpump",
+   "pool": "9KKCuxv44TdyoFK9wSkXdq8r6oAdyBRd66orugo1Ywqp",
+   "practice": false,
+   "score": 73,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.91,
+   "cost": 0.03,
+   "entry": 0.00010453532367112032,
+   "entry_t": 1796484443.143979,
+   "gap": 2.149334823601766,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": 0.022401046577013695,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.6
+    },
+    "2": {
+     "move": 0.11658796721577369,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.6
+    },
+    "3": {
+     "move": 0.16325814591992982,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 4.6
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 4.6,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "P=U55Y",
+   "mint": "GgrrjeYWeDvJLMKAD1GwBGGVy5sAZD5ukt2di2Vipump",
+   "pool": "Ew2nnLfXsZYxM4PnMQHR8TMMWi2Y9LKKBcnzUaMuzm8Q",
+   "practice": false,
+   "score": 80,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.93,
+   "cost": 0.03,
+   "entry": 0.0001609758433319382,
+   "entry_t": 1796486263.204021,
+   "gap": 1.5672399092235487,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.014354611766358105,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 3.3
+    },
+    "2": {
+     "move": -0.08665470184853163,
+     "reason": "stop_loss",
+     "pnl": -3.41,
+     "minutes": 3.3
+    },
+    "3": {
+     "move": 0.012180688225559066,
+     "reason": "stop_loss",
+     "pnl": -9.93,
+     "minutes": 4.3
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 3.3,
+   "creator_tokens": null
+  },
+  {
+   "symbol": "CRUMB",
+   "mint": "TmQGWL2wn6wTpYH4F8vHhLz6LbtQWaC8LFXAWjJpump",
+   "pool": "2ZuzPR9DG7zeM2NbdL4n3PTraukTd4Ee14aXDPhc1Thw",
+   "practice": false,
+   "score": 80,
+   "actual_reason": "stop_loss",
+   "actual_pnl": -9.68,
+   "cost": 0.03,
+   "entry": 3.411700802159419e-05,
+   "entry_t": 1796489229.012543,
+   "gap": 1.4581419761184211,
+   "runup": null,
+   "recheck": {
+    "1": {
+     "move": -0.11688322915310678,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 4.8
+    },
+    "2": {
+     "move": -0.3041636422539743,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 3.8
+    },
+    "3": {
+     "move": -0.16625404638759922,
+     "reason": "take_profit",
+     "pnl": 4.13,
+     "minutes": 4.8
+    }
+   },
+   "reason": "stop_loss",
+   "pnl": -3.41,
+   "minutes": 1.8,
+   "creator_tokens": 7
+  }
+ ]
+}
