@@ -1,0 +1,127 @@
+{
+ "updated": "2026-12-05T20:12:24.142901+00:00",
+ "rule": "3+ collapsed coins at a 75%+ collapse rate",
+ "flagged": [],
+ "watch": [
+  "2DQtmJdx7KVFEfcykQ3ZEbgykaeQ5R4x3kedZafNsjVh",
+  "6Xtt25jovCC6HCtWenmx2v7V7r2kxde8fN5upRfgsdzn",
+  "74E7gBFvLD4qY8ieS9cGLXjNXRUHVfrHxZ3fJJQVjbUJ",
+  "7rSSS3xRS3mgnAnmEaNvj5LKtapfNze7zQxUTdomQo5m",
+  "8HBd6wQee1eibQScHuxhrPtS7CVrQ4MGy5kPpRzSY28t",
+  "B7Zt3AbgS82LPdzmuvLbG1wMfKjHnnUcTujAMWRYy99P",
+  "EQRfMhenbg39w8oWKAkRK3xLNUT3oBURnRXCVZVAtcKz",
+  "H78hZyH9DTmjaUTvdewTUaKHQch4nJCzdnEjCHK4FtvW",
+  "Hv8aTUvasgt8cL5s1c9Bmm8Ppyd5oh4yyzgRJKNMsUr9"
+ ],
+ "detail": {
+  "2DQtmJdx7KVFEfcykQ3ZEbgykaeQ5R4x3kedZafNsjVh": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T17:56:49.556628+00:00",
+   "coins": [
+    "QTC",
+    "QTC"
+   ]
+  },
+  "6Xtt25jovCC6HCtWenmx2v7V7r2kxde8fN5upRfgsdzn": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T17:56:49.556628+00:00",
+   "coins": [
+    "QTC",
+    "QTC"
+   ]
+  },
+  "74E7gBFvLD4qY8ieS9cGLXjNXRUHVfrHxZ3fJJQVjbUJ": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T17:56:49.556628+00:00",
+   "coins": [
+    "QTC",
+    "QTC"
+   ]
+  },
+  "7rSSS3xRS3mgnAnmEaNvj5LKtapfNze7zQxUTdomQo5m": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T17:56:49.556628+00:00",
+   "coins": [
+    "QTC",
+    "QTC"
+   ]
+  },
+  "8HBd6wQee1eibQScHuxhrPtS7CVrQ4MGy5kPpRzSY28t": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T15:55:54.224975+00:00",
+   "coins": [
+    "P=U55Y",
+    "P=U55Y"
+   ]
+  },
+  "B7Zt3AbgS82LPdzmuvLbG1wMfKjHnnUcTujAMWRYy99P": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T17:56:49.556628+00:00",
+   "coins": [
+    "QTC",
+    "QTC"
+   ]
+  },
+  "EQRfMhenbg39w8oWKAkRK3xLNUT3oBURnRXCVZVAtcKz": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T17:56:49.556628+00:00",
+   "coins": [
+    "QTC",
+    "QTC"
+   ]
+  },
+  "H78hZyH9DTmjaUTvdewTUaKHQch4nJCzdnEjCHK4FtvW": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T17:56:49.556628+00:00",
+   "coins": [
+    "QTC",
+    "QTC"
+   ]
+  },
+  "Hv8aTUvasgt8cL5s1c9Bmm8Ppyd5oh4yyzgRJKNMsUr9": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T17:56:49.556628+00:00",
+   "coins": [
+    "QTC",
+    "QTC"
+   ]
+  }
+ },
+ "coverage": {
+  "coins": 30,
+  "decided": 30,
+  "rugs": 16,
+  "survived": 14,
+  "rug_rate": 0.5333,
+  "pending": 0,
+  "rugs_24h": 16,
+  "decided_24h": 30
+ }
+}
