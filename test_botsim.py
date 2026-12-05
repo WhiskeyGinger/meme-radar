@@ -66,4 +66,23 @@ class RadarHooks(unittest.TestCase):
     def test_practice_buys_are_not_quoted(self):
         s={'trades':[]}; t=R.open_practice(s,self.P,NOW,self.fetch(1.0,0.99),lambda: NOW); self.assertNotIn('dry',t)
 
+class BotChannel(unittest.TestCase):
+    T={'mint':'M','symbol':'FROG','pnl':4.0}
+    def test_posts_once_and_board(self):
+        t=dict(self.T); B.buy(t,NOW,jup({(B.USDC,'M'):1000,('M',B.USDC):0.00095})); sent=[]
+        post=lambda h,p: sent.append(p) or 'id%d'%len(sent)
+        self.assertEqual(R.bot_post(t,B.buy_embed,'hook',post),'id1'); self.assertIsNone(R.bot_post(t,B.buy_embed,'hook',post))
+        self.assertIn('round-trip cost',sent[0]['embeds'][0]['description']); self.assertEqual(sent[0]['username'],'Odds & Ends · Bot Dry Run')
+        B.sell(t,NOW,jup({('M',B.USDC):0.0013})); R.bot_post(t,B.sell_embed,'hook',post)
+        self.assertIn('bot vs paper',sent[1]['embeds'][0]['description']); self.assertEqual(len(sent),2)
+        self.assertIsNone(R.bot_post(dict(self.T),B.buy_embed,'hook',post))                      # no dry result, nothing posted
+        s={'trades':[t]}; ed=[]
+        self.assertEqual(R.update_bot_board(s,NOW,'hook',post,lambda h,m,p: ed.append(m) or True),'posted')
+        self.assertEqual(R.update_bot_board(s,NOW,'hook',post,lambda h,m,p: ed.append(m) or True),'unchanged')
+        self.assertEqual(R.update_bot_board({'trades':[]},NOW,''),'no_webhook')
+    def test_failure_embeds(self):
+        t=dict(self.T); B.buy(t,NOW,jup({},fail={(B.USDC,'M')})); self.assertIn('no quote',B.buy_embed(t)['title'])
+        t=dict(self.T); B.buy(t,NOW,jup({(B.USDC,'M'):1000},fail={('M',B.USDC)})); self.assertIn('No way to sell',B.buy_embed(t)['description'])
+        B.sell(t,NOW,jup({},fail={('M',B.USDC)})); self.assertIn("couldn't sell",B.sell_embed(t)['title'])
+
 if __name__=='__main__': unittest.main()

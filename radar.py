@@ -16,7 +16,8 @@ STATE_PATH=Path(os.environ.get('STATE_PATH','.state/radar.json'))
 HOOK=os.environ.get('DISCORD_WEBHOOK_URL','').strip()
 PING_ROLE_ID=os.environ.get('PING_ROLE_ID','').strip()
 GRAD_HOOK=os.environ.get('DISCORD_GRADUATES_WEBHOOK','').strip()   # optional members channel: 🎓 Graduates only (BUY, SELL, own scoreboard)
-GRAD_PING_ROLE_ID=os.environ.get('GRAD_PING_ROLE_ID','').strip()   # role pinged in that channel (none if unset)
+GRAD_PING_ROLE_ID=os.environ.get('GRAD_PING_ROLE_ID','').strip()
+BOT_HOOK=os.environ.get('DISCORD_BOT_WEBHOOK','').strip()            # optional private 🤖 bot dry run channel (botsim.py)   # role pinged in that channel (none if unset)
 ALERT_AT=int(os.environ.get('ALERT_SCORE','70') or 70)
 TOP_AT=int(os.environ.get('TOP_SCORE','85') or 85)          # 🔴 TOP SIGNAL: this score or more AND every safety check passed
 MIN_LIQ=float(os.environ.get('MIN_LIQUIDITY','40000') or 40000)
@@ -508,7 +509,7 @@ def open_after_post(s, p, spotted, fetch, clock, score_=None, strategy='radar'):
     t=open_trade(s,p,posted,score_=score_,strategy=strategy)
     t.update(version=VERSION,spotted_at=spotted.isoformat(),spotted_price=p['price'],posted_at=posted.isoformat(),entry=None,fill=None,units=0)
     px=price_now(fetch,p['pool'])
-    if px: _fill(t,px,clock()); B.buy(t,clock(),_bot(fetch))
+    if px: _fill(t,px,clock()); B.buy(t,clock(),_bot(fetch)); bot_post(t,B.buy_embed)
     else: t['status']='buying'
     return t
 
@@ -795,13 +796,41 @@ def sell_after_post(s, t, px, now, fetch, clock, post, edit):
     after=price_now(fetch,t['pool'])
     if after: complete_sell(s,t,after,clock(),edit,fetch)
 
+BOT_WHO={'username':'Odds & Ends · Bot Dry Run','avatar_url':WHO['avatar_url']}
+
+def bot_post(t, embed, hook=None, post=None):
+    """Post a trade's 🤖 dry-run result to the bot channel (once per buy / sell). Never raises."""
+    hook=BOT_HOOK if hook is None else hook; d=t.get('dry')
+    if not hook or not d: return None
+    key='posted_sell' if embed is B.sell_embed else 'posted_buy'
+    if d.get(key): return None
+    try: mid=(post or post_message)(hook,{**BOT_WHO,'allowed_mentions':{'parse':[]},'embeds':[embed(t)]})
+    except Exception: mid=None
+    if mid: d[key]=True
+    return mid
+
+def update_bot_board(s, now, hook=None, post=post_message, edit=edit_message):
+    """Keep the 🤖 channel's scoreboard up to date; edits only when its numbers change."""
+    hook=BOT_HOOK if hook is None else hook
+    if not hook: return 'no_webhook'
+    p={**BOT_WHO,'allowed_mentions':{'parse':[]},'embeds':[B.board_embed(s['trades'],now)]}
+    sig=json.dumps(p['embeds'][0]['fields'],sort_keys=True,ensure_ascii=False); b=s.setdefault('bot_board',{})
+    if b.get('id') and b.get('sig')==sig: return 'unchanged'
+    if b.get('id'):
+        r=edit(hook,b['id'],p)
+        if r is True: b['sig']=sig; return 'edited'
+        if r!='missing': return 'edit_failed'
+    mid=post(hook,p)
+    if mid: b['id']=mid; b['sig']=sig; return 'posted'
+    return 'post_failed'
+
 def _bot(fetch):
     """The bot dry run uses its own fetcher for quotes (it may need a header); tests pass a fake."""
     return None if fetch is get else fetch
 
 def complete_sell(s, t, px, at, edit, fetch=None):
     finish_sell(t,px,at); s['board_dirty']=True
-    if fetch: B.sell(t,at,_bot(fetch))
+    if fetch and B.sell(t,at,_bot(fetch)) and t['dry'].get('sold_at'): bot_post(t,B.sell_embed)
     mid=t['signal'].get('msg')
     if mid: edit(mid,payload([sell_embed(t,at,s)],ping=False,sell=t['mint']))   # no content key: the ping isn't sent again
     gmid=t['signal'].get('gmsg')
@@ -884,7 +913,7 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False, clock=None, post
         for t in chunk:
             q=px.get(t['pool'])
             if t['status']=='buying':                                   # v2 buy whose after-post price couldn't be read
-                if q: _fill(t,q,now); B.buy(t,now,_bot(fetch)); s['board_dirty']=True
+                if q: _fill(t,q,now); B.buy(t,now,_bot(fetch)); bot_post(t,B.buy_embed); s['board_dirty']=True
                 continue
             if t['status']=='selling':                                  # v2 sell whose after-post price couldn't be read
                 if q: complete_sell(s,t,q,now,edit,fetch)
@@ -946,6 +975,7 @@ def main():
             n,top=tick(s,now,dry=dry); total+=n
             if not dry: update_board(s,now,force=first)                # refresh once per run, then whenever a trade opens or closes
             if not dry and GRAD_HOOK: update_grad_board(s,now)
+            if not dry and BOT_HOOK: update_bot_board(s,now)
             first=False
             if dry: print(now.strftime('%H:%M'),'top:',[(sc,sym,parts) for sc,sym,parts in top[:5]])
             if (time.time()-start)/60>=minutes: break
