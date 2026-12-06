@@ -1,0 +1,1817 @@
+{
+ "updated": "2026-12-06T17:12:17.916177+00:00",
+ "rule": "3+ collapsed coins at a 75%+ collapse rate",
+ "flagged": [
+  "2DoKnzfDXJAkNfNknv5saZy4JvyQnRohd1s22ZYpznY4",
+  "39fRKHnJgXeoz9wfD3GeE77YxgNouucH61mwRksFSGqg",
+  "3GyGA3sQkUHWy7dFuwQAPXi9KxKbMvTiXdMWZq7teiqu",
+  "3uyCyo8UweDPTBomstbCJ8pb3sbZumKy6Bn148W1PeBa",
+  "5ZFuZr8Ui2aWuMUC89NNziq5tojtNYL2oqJpxfHcUYr5",
+  "6t21ivYzf4eUvCHcUUBkF8pjAFSDPdLtHjEbBsWyfZVS",
+  "8BmPoCUxDUJq7yvc9878RFSukkswSuvpvrrE1ZTgyaB7",
+  "AsmPF7y9UP8bHiVqXx6dXdGCTm2FT4uYQytRvWXTuD4c",
+  "Bf3tvBJJziDjA5BtDKiuKShJkYhK3dT1VsNsMpceWj4r",
+  "DAojgWj9EfbpjtPrfp8YQ9FUXiX1uKUApPyGLoWfQxS1",
+  "ENa7CSPKY3WTKhg8CqBkuDBtJb7tGpfktz6LdPYR12Xd",
+  "Gsgyaj5SuZAUNYmLyCP9hQCSuATHuEeX5uRQTWr8ZvFk",
+  "HE7f4AA4uJbNitu9Y53A437Xf2JcruNUkTTsuVHGVmc",
+  "FEY6gzA6G3QrHgoEXFbHWGmgxxWC8kKJJws4eyt7FVj9",
+  "2MZ5SmuGi1ASQzYQdhUbPp6CWnLkvTXsv8hoK89ti5gf",
+  "37jxPEAhfDTXUbbqoLhCjq2uD1sRir3HinvA3veeoY1d",
+  "6Xtt25jovCC6HCtWenmx2v7V7r2kxde8fN5upRfgsdzn",
+  "7rSSS3xRS3mgnAnmEaNvj5LKtapfNze7zQxUTdomQo5m",
+  "83krphn2peL4BFByaK1YwpKbPnoVzJYWY13oF33NKdb7",
+  "BLQ1vwiQ9sGckfXh73bVHFj9HmRgzGCXv6WRz4Srce2Y",
+  "EQRfMhenbg39w8oWKAkRK3xLNUT3oBURnRXCVZVAtcKz",
+  "H78hZyH9DTmjaUTvdewTUaKHQch4nJCzdnEjCHK4FtvW",
+  "2DQtmJdx7KVFEfcykQ3ZEbgykaeQ5R4x3kedZafNsjVh",
+  "2FfaCo4fwmEnUyWvekvwwVZw4Z5FxoaYgkgCwhLUJH8i",
+  "3AQ2HaNHJEd6dsihYRNBwwA1gmQwBaFmDThpVTh5AZWA",
+  "3bpGCAbUZyJvaxfjZYk4J56AV16tgqUJXhB9N3adibiS",
+  "3zYEmz9N6XQeDfZg1EE7dQcuQDVzgbRhsiL59LJ54Rvr",
+  "57PgX6eSvvRVeLc3jARNiSs28XJJG7UxKVN4aEPU12aU",
+  "6j8iFK4aaFTBgsxFfcmrajWoPe7P8ZmNBA7tN3mdEqEs",
+  "74E7gBFvLD4qY8ieS9cGLXjNXRUHVfrHxZ3fJJQVjbUJ",
+  "7MS1L6khhCBB1ibKmjVZG8UnQrm8g852uJAaaFFafDbK",
+  "7pf37efC9hQMRB86o5QXFoWeBgQFWqp67Hez6ST1NEnA",
+  "7qbdBA5SHVmihfSDk2dEcGwzKZNUJJ8QgCxkMEa3omcQ",
+  "81miJpcpoMX9gf3GHv64LsEFZGb3Knhit5aEuXoSsDg",
+  "8D92Hh7v7rej2Fy9jav9AyffnoN8kkngkbkq1McYNWTC",
+  "8GeiTTUP3BcBER1Zj7nQtnEdSUoKkEg2AAgr1PbxrHsX",
+  "8YG3vFToH32yvuc2fkDRrTb6iMp83p6oG58xgyfDCua",
+  "8p9M1oodTs5aVK3Ahvus1Xjy29z2Q3Ecscfie49M7uX2",
+  "9R3m89gXeC6BWc2aN9CFqWDZA5WUJP3umQUerC7gjoFs",
+  "9V48d8CRXFEbi8taJDQ7XiiD3jm9FFhL6cein2m1eSiQ",
+  "9ZrCRuattV2CPsFzZdM2w7de34a5AYDhewq81qMsiW8",
+  "BFeFJcSaZguxV6k5dyh4d13kmD48w5ik7qcRMiz9NWx8",
+  "BbaHN1mJWxY7bQjydaUbJzemHq4J1bEpE7rh597sEpVL",
+  "BwNtrpkCh3MhhbjznGKcFt5tPETe19FZx3BwjLT99pTp",
+  "CzDqKnh2D3i8mf6RTppV7RbG69dszoUyT8nBT5WSRCXm",
+  "DHLAr4dHHSt5ToQpHKnhgUXjQtLvHGW2uGKsivJXWmBz",
+  "DVSRjV8erHLdNUZxo8WnQRBCz6UHjkufJZDhSGASjWV1",
+  "E58S5whg1YxcuF8FrQB5Fm77tKU5TYWMdbgHA3eAvyu3",
+  "G58u4smVcWCT3YP5qJxtzG19Y1x46h1NLhP1LYY6NQTK",
+  "GXZgbLTzMoqETXKs26L8PJETWo5hCsEtGM7GwLMeKpHd",
+  "Gb2bkWYcWMmpBtmJf5VZCh6ZX5U9QHxNUSxnLbVukRtr",
+  "aUUQokVC8jfX8NBa5Y929nX4vHy7F45JxHyhbKErfY2",
+  "2XYryP22Lc2BsHhVvULYkNLc2CRTzv7XwoHDAnPbb3Sa",
+  "7xL1BYc22FyZ8BKmQjNduRUqZgReUib6HDHSpEHWYTfJ",
+  "BHbWGLJM81W7wHTVXvxyWvtEx6zGD2mgy6jqabfNBR1k",
+  "22K7R96CEGxxaJeKu6WqA5NynUfKpr1e4CJJXXPkGwTD",
+  "29zshVs3UWRXFhE8xXssuX5FPa3r8XBQ5LVKgHnzdDPv",
+  "2DTZ1LbcJh5JZLvK4qZAzZtf1UqCHYy1rBndD8bDjx4e",
+  "2idebqypU4Jnke9b7svh2XRCHVSrDYMBZ6bp9rL9uS6x",
+  "4FiktNuPjRZpNFsM3C5SiApgmQmpgAiXWzCKqBf3vWks",
+  "5m7Sr4s4J5cqNDBEaQtkHcXTLG9RFaAbkuDs4FANsMXN",
+  "BFDLnNbFwt87sXWaV97TBd8p4FStbZotN1GmgvBTbyhd",
+  "BsjCGTPKvjKhXA3nT9ZW3h6YQizBodndhRR3yWWQqAMt",
+  "Bvz1BuQnDu3mUSCLSzbsJSwoZWDjd9qrk2JjZjv6bn4F",
+  "CysLqEh85LD3ivsNYWyfGZRKqFoLg1PpXGeaoSiGueKp",
+  "EJWMhFYNtVumePoJCmumcmhP1wEnkMGvP7Q4vJjkLuTa",
+  "FRVo57jerkitJC5svHWeGRTUEf8oEFcrX8brJ3pSVsHD",
+  "Gf9gk8sZjubu6wFMVKA5cYCDEpeM6xQH5b9UWYNnBVxc",
+  "GhaGtBBpxeyxDz9yLShBjXpnNqb2eiqNWaMMLjvmHVJy",
+  "Hv8aTUvasgt8cL5s1c9Bmm8Ppyd5oh4yyzgRJKNMsUr9",
+  "23JDcjAq8fYLTQjAftG2LqWApqwF6pk4XEseukJy7HLv",
+  "351LRvxj919sqshw59hRkSzofWSvAJf2xPodU7ihSa2Q",
+  "3e6pMHdsxZfvE4NcPXwWsqwDjekFVbu9GE7KiPu5NEnY",
+  "9NXdkH82KPaj4k4o6x8LP3mX51fz5mwyLE6G1REu8EFU",
+  "CD4TazMRq5getK2EHGZAC29MEN3aUP3VFRnNuYB15eBW",
+  "Em6VufXbYWTbwwRjScGuhv5CUzSLkW6k4Nozw1CR7saW",
+  "F6Gk8t1CZArGR6bPiFwZKiqzwikgUka1fL8W6tNj2jKr",
+  "HFQqYDRSdi6861pW2P9j6k9aLSjsqB9B7w4JnaFP6RjW",
+  "pv463EDXioynSXkj4EymCcNPvzYDB85FTAVNfJdk8iv"
+ ],
+ "watch": [
+  "13JAXQ7pLwUXCpBy7HPuVaDvsMQkJ4euFddCSoooX8Lz",
+  "1SGKwVxN53dr1zmTKaBANqtq9oyooiXhhcZTMH8UXxd",
+  "2BU1ucBBGLAQg4SMjrqKzADu3ELzh6ZtGFHpNJPBiLkt",
+  "2SWLRe7caPcmmzB1261DjYywkj5Lx4hZD37Z2k7LsyzT",
+  "3CiATcki8fCcUzwGdcKwyMPqePHeDDHFUQoLrKZaDwTW",
+  "3XrtHMvVz4UMkwckbTmipHwnyCyaMSbQoyteDc3QGZfs",
+  "3b4nro4LvfK7ffiD1birWmivbagDPjHhSUKJkuVhWHHZ",
+  "4f6aPFtxB7DKyJi1gVMJeugq3gygbqiBtVZkEEh9ykpE",
+  "4yJihi6oTGanK43394Hdc8vdHCFwXu5JPMQqLsZG4ztG",
+  "4yR2DDP8YViZBwHFB6LiudtVCcDh8yfiB123wzSQ2KNz",
+  "52nK7jPYesYFBKFkYT11JdB2WdEop5pdedtKorMCk6wD",
+  "5wreiRzXD5NuDpuC3sg2Zu7QAzfbpyDJ9XArqz3ri6sB",
+  "612cKh2B7ieb46KJtQQAAJtBHPTit89EXJVZskqNEdDE",
+  "65Ve5bKa3TW5fm9nTtJdBd1MtgHpHxi1ymXxo7VkUWW",
+  "679YWbz6ziZa27S8ufRQP7hNvc82iD4nsZ7ojiZohaiv",
+  "6okGTH3yehHsvs2WAUGhgLAt6U4N8z2aJRHfQ74p8vpr",
+  "7bP3TKueAjTHd5dAFibFpJWLcnbRYMUEGQLbd827BGVF",
+  "8HBd6wQee1eibQScHuxhrPtS7CVrQ4MGy5kPpRzSY28t",
+  "8vYyk5BLNhZ5LETs9WiRfLAfQj72ji12GjXw8Fbw9kz9",
+  "9fvhgeESjUhYj5kXEXvCSoAE6c2ZpACbTboGyEbgTiuy",
+  "AQtHoJjLfc7ds9CxfgEPmKiCEf5e6m8UWpM15nfKecNp",
+  "AfNxQnvdTRFDjLGw7Tnhc1JvsiwCUqwPX2sqZgWt8b6A",
+  "B7Zt3AbgS82LPdzmuvLbG1wMfKjHnnUcTujAMWRYy99P",
+  "BGLzAy45zyBmqyDXQNAyfyMVhm4D5Evw1pdjw9uxeotq",
+  "BLbAr8VL6akdTtjPPdRAwnSvBRegYjjRuuXQB494FdNW",
+  "BSg7UCqhg8FTKXZD2ePvqkLkc6jU3BUMWScdT4zHGBP7",
+  "BWwq2mh4mJgNuJmZWmfZUKS4W74mpZUf6UAH3qjwGST9",
+  "BXcmn9Jo6JLRAtKG4M2fYCFAVzaM2cBRfMakxtQRY4SK",
+  "BavuE4KkGf5sNeNie5UymX1MAPBgRAbVkKiB7jWkg2va",
+  "BhNqK6itcotHtaEhzgSs4t711s3WjsFxxSdHsSAV5Fkn",
+  "DCFU5HVR2kFfJTvBWAR2dhzko6FKYfmZCt2kvw3GXT2z",
+  "DG26djGJJtN6BtHUBZohvpDSLX2zhWxTe5V152Zr6ubQ",
+  "DNUAz1mh27ZDLtQepfDBWkctgga3m4s7ewXxDufCo6M2",
+  "DWt9UeZovVPYZdxALEbTojmuvMgQZ7u7SE7Z295XU8fw",
+  "E3QemvDK78c7PC6CDj3iiN7Mh3p3wS1ifDkVpqTM2kHU",
+  "EtKyw9asR2tNifq77SeaRRv3UrHsnjrgAC8UjagYYLpt",
+  "ExDXqw5AewJx7Sq9pJZYWxcHMBbmSEDHNPqLgqXHBt2i",
+  "ExJvpSkoin5zstkZkppWe7MfQ6eYnfrbU8SQEJ876w7M",
+  "FXaGLT8Kiu3C4kh4UbHNdpGhuWAAY8rZrV3A4qo5cwc7",
+  "G5JpzF2Mn5RQs4vLV9VdZHAMF7vS1ZKbrcTuLsLzzBAc",
+  "GRzi5T1ttJBuaNEgiXc17MvSn8cSnvoRkjRYsGJa7Ume",
+  "GmwdPNkANQ1AkRBVqiMoNrevADHQZtokK7goo2SuzxNs",
+  "H53wvu7F63mqUizsetXNt47gmAf1q44LXLwRJHHsrbVc",
+  "Hg61h5KUn9Xjm9K3dZ3nKPPZvmtv5ixXSpXpBHRSkEAr",
+  "HkywEcDdfdMU5voeq6Fbdou1Qgn8ZnHR2bqWBEYP8omQ",
+  "HpCLVr5k9cWzESjp8M1fJzm9SJ75JRhM2M3dakY9Atzo",
+  "Hqm5C4498bh4r8j9CLgiSYvdEc1tHyudFgi6Ya6wTBsJ",
+  "HwKHjQewFR52ychDSs59vFfqULbryhDUmESaLAbHNmGg",
+  "L53oYNSgx8daMxLm2M5UhmNF1gvqpcrZL9WGSUAghzp",
+  "btbvj4Y2gR1k9ZF5naRBDnpWWayQME9ZAvukB3rxLvF",
+  "gip5VeKTUoTKtk33upGiuykf7wsqZGkTC4sdotV4yEC",
+  "nw9GxMWybdERapj1pmUEwjhDVnqqnYVXWc7ypT1Askp",
+  "wm6nEXo47G9fXtDwKjeFXVbMtkPivx5dbhrBzcpbgFY"
+ ],
+ "detail": {
+  "13JAXQ7pLwUXCpBy7HPuVaDvsMQkJ4euFddCSoooX8Lz": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T01:12:33.936173+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "1SGKwVxN53dr1zmTKaBANqtq9oyooiXhhcZTMH8UXxd": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T01:12:33.936173+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "2BU1ucBBGLAQg4SMjrqKzADu3ELzh6ZtGFHpNJPBiLkt": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T07:27:26.921167+00:00",
+   "coins": [
+    "BIMA",
+    "FEPE"
+   ]
+  },
+  "2SWLRe7caPcmmzB1261DjYywkj5Lx4hZD37Z2k7LsyzT": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T12:56:32.055254+00:00",
+   "coins": [
+    "MrBeast",
+    "GTA 6"
+   ]
+  },
+  "3CiATcki8fCcUzwGdcKwyMPqePHeDDHFUQoLrKZaDwTW": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T19:43:50.951093+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "3XrtHMvVz4UMkwckbTmipHwnyCyaMSbQoyteDc3QGZfs": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T19:43:50.951093+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "3b4nro4LvfK7ffiD1birWmivbagDPjHhSUKJkuVhWHHZ": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T09:07:40.130623+00:00",
+   "coins": [
+    "SCUM",
+    "POGE"
+   ]
+  },
+  "4f6aPFtxB7DKyJi1gVMJeugq3gygbqiBtVZkEEh9ykpE": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T14:26:37.580336+00:00",
+   "coins": [
+    "NVIDIA",
+    "MrBeast"
+   ]
+  },
+  "4yJihi6oTGanK43394Hdc8vdHCFwXu5JPMQqLsZG4ztG": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T05:22:57.258706+00:00",
+   "coins": [
+    "POGE",
+    "PIG-1"
+   ]
+  },
+  "4yR2DDP8YViZBwHFB6LiudtVCcDh8yfiB123wzSQ2KNz": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T19:43:50.951093+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "52nK7jPYesYFBKFkYT11JdB2WdEop5pdedtKorMCk6wD": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T19:43:50.951093+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "5wreiRzXD5NuDpuC3sg2Zu7QAzfbpyDJ9XArqz3ri6sB": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T14:26:37.580336+00:00",
+   "coins": [
+    "NVIDIA",
+    "MrBeast"
+   ]
+  },
+  "612cKh2B7ieb46KJtQQAAJtBHPTit89EXJVZskqNEdDE": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T12:56:32.055254+00:00",
+   "coins": [
+    "MrBeast",
+    "Tesla"
+   ]
+  },
+  "65Ve5bKa3TW5fm9nTtJdBd1MtgHpHxi1ymXxo7VkUWW": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T09:07:40.130623+00:00",
+   "coins": [
+    "SCUM",
+    "JOB"
+   ]
+  },
+  "679YWbz6ziZa27S8ufRQP7hNvc82iD4nsZ7ojiZohaiv": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T19:43:50.951093+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "6okGTH3yehHsvs2WAUGhgLAt6U4N8z2aJRHfQ74p8vpr": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T05:22:57.258706+00:00",
+   "coins": [
+    "POGE",
+    "PIG-1"
+   ]
+  },
+  "7bP3TKueAjTHd5dAFibFpJWLcnbRYMUEGQLbd827BGVF": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T05:22:57.258706+00:00",
+   "coins": [
+    "POGE",
+    "PIG-1"
+   ]
+  },
+  "8HBd6wQee1eibQScHuxhrPtS7CVrQ4MGy5kPpRzSY28t": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T15:55:54.224975+00:00",
+   "coins": [
+    "P=U55Y",
+    "P=U55Y"
+   ]
+  },
+  "8vYyk5BLNhZ5LETs9WiRfLAfQj72ji12GjXw8Fbw9kz9": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T07:34:09.440819+00:00",
+   "coins": [
+    "QI",
+    "QI"
+   ]
+  },
+  "9fvhgeESjUhYj5kXEXvCSoAE6c2ZpACbTboGyEbgTiuy": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T09:22:51.881800+00:00",
+   "coins": [
+    "Warren",
+    "Jesus"
+   ]
+  },
+  "AQtHoJjLfc7ds9CxfgEPmKiCEf5e6m8UWpM15nfKecNp": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T23:52:42.973192+00:00",
+   "coins": [
+    "SOL2.0",
+    "QLOCK"
+   ]
+  },
+  "AfNxQnvdTRFDjLGw7Tnhc1JvsiwCUqwPX2sqZgWt8b6A": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T05:22:57.258706+00:00",
+   "coins": [
+    "POGE",
+    "PIG-1"
+   ]
+  },
+  "B7Zt3AbgS82LPdzmuvLbG1wMfKjHnnUcTujAMWRYy99P": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T17:56:49.556628+00:00",
+   "coins": [
+    "QTC",
+    "QTC"
+   ]
+  },
+  "BGLzAy45zyBmqyDXQNAyfyMVhm4D5Evw1pdjw9uxeotq": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T19:43:50.951093+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "BLbAr8VL6akdTtjPPdRAwnSvBRegYjjRuuXQB494FdNW": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T00:08:58.043247+00:00",
+   "coins": [
+    "TOLY",
+    "testicle"
+   ]
+  },
+  "BSg7UCqhg8FTKXZD2ePvqkLkc6jU3BUMWScdT4zHGBP7": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T12:56:32.055254+00:00",
+   "coins": [
+    "MrBeast",
+    "Tesla"
+   ]
+  },
+  "BWwq2mh4mJgNuJmZWmfZUKS4W74mpZUf6UAH3qjwGST9": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T23:31:28.909938+00:00",
+   "coins": [
+    "PANIC",
+    "Satoshi"
+   ]
+  },
+  "BXcmn9Jo6JLRAtKG4M2fYCFAVzaM2cBRfMakxtQRY4SK": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T05:22:57.258706+00:00",
+   "coins": [
+    "POGE",
+    "PIG-1"
+   ]
+  },
+  "BavuE4KkGf5sNeNie5UymX1MAPBgRAbVkKiB7jWkg2va": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T19:43:50.951093+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "BhNqK6itcotHtaEhzgSs4t711s3WjsFxxSdHsSAV5Fkn": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T19:43:50.951093+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "DCFU5HVR2kFfJTvBWAR2dhzko6FKYfmZCt2kvw3GXT2z": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T19:43:50.951093+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "DG26djGJJtN6BtHUBZohvpDSLX2zhWxTe5V152Zr6ubQ": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T19:43:50.951093+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "DNUAz1mh27ZDLtQepfDBWkctgga3m4s7ewXxDufCo6M2": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "MRV",
+    "QTC"
+   ]
+  },
+  "DWt9UeZovVPYZdxALEbTojmuvMgQZ7u7SE7Z295XU8fw": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T12:56:32.055254+00:00",
+   "coins": [
+    "MrBeast",
+    "Tesla"
+   ]
+  },
+  "E3QemvDK78c7PC6CDj3iiN7Mh3p3wS1ifDkVpqTM2kHU": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T23:52:42.973192+00:00",
+   "coins": [
+    "SOL2.0",
+    "QLOCK"
+   ]
+  },
+  "EtKyw9asR2tNifq77SeaRRv3UrHsnjrgAC8UjagYYLpt": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T01:12:33.936173+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "ExDXqw5AewJx7Sq9pJZYWxcHMBbmSEDHNPqLgqXHBt2i": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T01:12:33.936173+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "ExJvpSkoin5zstkZkppWe7MfQ6eYnfrbU8SQEJ876w7M": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T12:56:32.055254+00:00",
+   "coins": [
+    "MrBeast",
+    "Tesla"
+   ]
+  },
+  "FXaGLT8Kiu3C4kh4UbHNdpGhuWAAY8rZrV3A4qo5cwc7": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T05:22:57.258706+00:00",
+   "coins": [
+    "POGE",
+    "PIG-1"
+   ]
+  },
+  "G5JpzF2Mn5RQs4vLV9VdZHAMF7vS1ZKbrcTuLsLzzBAc": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T07:27:26.921167+00:00",
+   "coins": [
+    "BIMA",
+    "FEPE"
+   ]
+  },
+  "GRzi5T1ttJBuaNEgiXc17MvSn8cSnvoRkjRYsGJa7Ume": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T19:43:50.951093+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "GmwdPNkANQ1AkRBVqiMoNrevADHQZtokK7goo2SuzxNs": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T09:22:51.881800+00:00",
+   "coins": [
+    "Warren",
+    "Jesus"
+   ]
+  },
+  "H53wvu7F63mqUizsetXNt47gmAf1q44LXLwRJHHsrbVc": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "QI",
+    "QTC"
+   ]
+  },
+  "Hg61h5KUn9Xjm9K3dZ3nKPPZvmtv5ixXSpXpBHRSkEAr": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T12:56:32.055254+00:00",
+   "coins": [
+    "MrBeast",
+    "Tesla"
+   ]
+  },
+  "HkywEcDdfdMU5voeq6Fbdou1Qgn8ZnHR2bqWBEYP8omQ": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T19:43:50.951093+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "HpCLVr5k9cWzESjp8M1fJzm9SJ75JRhM2M3dakY9Atzo": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T07:27:26.921167+00:00",
+   "coins": [
+    "BIMA",
+    "QTC"
+   ]
+  },
+  "Hqm5C4498bh4r8j9CLgiSYvdEc1tHyudFgi6Ya6wTBsJ": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T07:27:26.921167+00:00",
+   "coins": [
+    "BIMA",
+    "QTC"
+   ]
+  },
+  "HwKHjQewFR52ychDSs59vFfqULbryhDUmESaLAbHNmGg": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T19:43:50.951093+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "L53oYNSgx8daMxLm2M5UhmNF1gvqpcrZL9WGSUAghzp": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T05:22:57.258706+00:00",
+   "coins": [
+    "POGE",
+    "PIG-1"
+   ]
+  },
+  "btbvj4Y2gR1k9ZF5naRBDnpWWayQME9ZAvukB3rxLvF": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T11:33:01.225429+00:00",
+   "coins": [
+    "Tesla",
+    "GTA 6"
+   ]
+  },
+  "gip5VeKTUoTKtk33upGiuykf7wsqZGkTC4sdotV4yEC": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "QI",
+    "FEPE"
+   ]
+  },
+  "nw9GxMWybdERapj1pmUEwjhDVnqqnYVXWc7ypT1Askp": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-05T23:52:42.973192+00:00",
+   "coins": [
+    "SOL2.0",
+    "QLOCK"
+   ]
+  },
+  "wm6nEXo47G9fXtDwKjeFXVbMtkPivx5dbhrBzcpbgFY": {
+   "tier": "watch",
+   "rugs": 2,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T05:22:57.258706+00:00",
+   "coins": [
+    "POGE",
+    "PIG-1"
+   ]
+  },
+  "2DoKnzfDXJAkNfNknv5saZy4JvyQnRohd1s22ZYpznY4": {
+   "tier": "flagged",
+   "rugs": 9,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "39fRKHnJgXeoz9wfD3GeE77YxgNouucH61mwRksFSGqg": {
+   "tier": "flagged",
+   "rugs": 9,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "3GyGA3sQkUHWy7dFuwQAPXi9KxKbMvTiXdMWZq7teiqu": {
+   "tier": "flagged",
+   "rugs": 9,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "3uyCyo8UweDPTBomstbCJ8pb3sbZumKy6Bn148W1PeBa": {
+   "tier": "flagged",
+   "rugs": 9,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "5ZFuZr8Ui2aWuMUC89NNziq5tojtNYL2oqJpxfHcUYr5": {
+   "tier": "flagged",
+   "rugs": 9,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "6t21ivYzf4eUvCHcUUBkF8pjAFSDPdLtHjEbBsWyfZVS": {
+   "tier": "flagged",
+   "rugs": 9,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "8BmPoCUxDUJq7yvc9878RFSukkswSuvpvrrE1ZTgyaB7": {
+   "tier": "flagged",
+   "rugs": 9,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "AsmPF7y9UP8bHiVqXx6dXdGCTm2FT4uYQytRvWXTuD4c": {
+   "tier": "flagged",
+   "rugs": 9,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "Bf3tvBJJziDjA5BtDKiuKShJkYhK3dT1VsNsMpceWj4r": {
+   "tier": "flagged",
+   "rugs": 9,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "DAojgWj9EfbpjtPrfp8YQ9FUXiX1uKUApPyGLoWfQxS1": {
+   "tier": "flagged",
+   "rugs": 9,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "ENa7CSPKY3WTKhg8CqBkuDBtJb7tGpfktz6LdPYR12Xd": {
+   "tier": "flagged",
+   "rugs": 9,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "Gsgyaj5SuZAUNYmLyCP9hQCSuATHuEeX5uRQTWr8ZvFk": {
+   "tier": "flagged",
+   "rugs": 9,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "HE7f4AA4uJbNitu9Y53A437Xf2JcruNUkTTsuVHGVmc": {
+   "tier": "flagged",
+   "rugs": 9,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "FEY6gzA6G3QrHgoEXFbHWGmgxxWC8kKJJws4eyt7FVj9": {
+   "tier": "flagged",
+   "rugs": 8,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T11:35:12.821058+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "2MZ5SmuGi1ASQzYQdhUbPp6CWnLkvTXsv8hoK89ti5gf": {
+   "tier": "flagged",
+   "rugs": 7,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "37jxPEAhfDTXUbbqoLhCjq2uD1sRir3HinvA3veeoY1d": {
+   "tier": "flagged",
+   "rugs": 5,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T09:22:51.881800+00:00",
+   "coins": [
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "6Xtt25jovCC6HCtWenmx2v7V7r2kxde8fN5upRfgsdzn": {
+   "tier": "flagged",
+   "rugs": 5,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "QI",
+    "BIMA",
+    "FEPE",
+    "QTC",
+    "QTC"
+   ]
+  },
+  "7rSSS3xRS3mgnAnmEaNvj5LKtapfNze7zQxUTdomQo5m": {
+   "tier": "flagged",
+   "rugs": 5,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "QI",
+    "BIMA",
+    "FEPE",
+    "QTC",
+    "QTC"
+   ]
+  },
+  "83krphn2peL4BFByaK1YwpKbPnoVzJYWY13oF33NKdb7": {
+   "tier": "flagged",
+   "rugs": 5,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "BLQ1vwiQ9sGckfXh73bVHFj9HmRgzGCXv6WRz4Srce2Y": {
+   "tier": "flagged",
+   "rugs": 5,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "EQRfMhenbg39w8oWKAkRK3xLNUT3oBURnRXCVZVAtcKz": {
+   "tier": "flagged",
+   "rugs": 5,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "QI",
+    "BIMA",
+    "FEPE",
+    "QTC",
+    "QTC"
+   ]
+  },
+  "H78hZyH9DTmjaUTvdewTUaKHQch4nJCzdnEjCHK4FtvW": {
+   "tier": "flagged",
+   "rugs": 5,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "QI",
+    "BIMA",
+    "FEPE",
+    "QTC",
+    "QTC"
+   ]
+  },
+  "2DQtmJdx7KVFEfcykQ3ZEbgykaeQ5R4x3kedZafNsjVh": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "QI",
+    "FEPE",
+    "QTC",
+    "QTC"
+   ]
+  },
+  "2FfaCo4fwmEnUyWvekvwwVZw4Z5FxoaYgkgCwhLUJH8i": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "3AQ2HaNHJEd6dsihYRNBwwA1gmQwBaFmDThpVTh5AZWA": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "3bpGCAbUZyJvaxfjZYk4J56AV16tgqUJXhB9N3adibiS": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "3zYEmz9N6XQeDfZg1EE7dQcuQDVzgbRhsiL59LJ54Rvr": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "QI",
+    "BIMA",
+    "FEPE",
+    "QTC"
+   ]
+  },
+  "57PgX6eSvvRVeLc3jARNiSs28XJJG7UxKVN4aEPU12aU": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "6j8iFK4aaFTBgsxFfcmrajWoPe7P8ZmNBA7tN3mdEqEs": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "74E7gBFvLD4qY8ieS9cGLXjNXRUHVfrHxZ3fJJQVjbUJ": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "QI",
+    "FEPE",
+    "QTC",
+    "QTC"
+   ]
+  },
+  "7MS1L6khhCBB1ibKmjVZG8UnQrm8g852uJAaaFFafDbK": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T07:08:26.414075+00:00",
+   "coins": [
+    "Jesus",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "7pf37efC9hQMRB86o5QXFoWeBgQFWqp67Hez6ST1NEnA": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "7qbdBA5SHVmihfSDk2dEcGwzKZNUJJ8QgCxkMEa3omcQ": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "81miJpcpoMX9gf3GHv64LsEFZGb3Knhit5aEuXoSsDg": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "8D92Hh7v7rej2Fy9jav9AyffnoN8kkngkbkq1McYNWTC": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "8GeiTTUP3BcBER1Zj7nQtnEdSUoKkEg2AAgr1PbxrHsX": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "QI",
+    "BIMA",
+    "FEPE",
+    "QTC"
+   ]
+  },
+  "8YG3vFToH32yvuc2fkDRrTb6iMp83p6oG58xgyfDCua": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "8p9M1oodTs5aVK3Ahvus1Xjy29z2Q3Ecscfie49M7uX2": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "9R3m89gXeC6BWc2aN9CFqWDZA5WUJP3umQUerC7gjoFs": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T01:12:33.936173+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC",
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "9V48d8CRXFEbi8taJDQ7XiiD3jm9FFhL6cein2m1eSiQ": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T14:26:37.580336+00:00",
+   "coins": [
+    "NVIDIA",
+    "MrBeast",
+    "Tesla",
+    "GTA 6"
+   ]
+  },
+  "9ZrCRuattV2CPsFzZdM2w7de34a5AYDhewq81qMsiW8": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T01:12:33.936173+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC",
+    "Satoshi",
+    "PANIC"
+   ]
+  },
+  "BFeFJcSaZguxV6k5dyh4d13kmD48w5ik7qcRMiz9NWx8": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "QI",
+    "BIMA",
+    "FEPE",
+    "QTC"
+   ]
+  },
+  "BbaHN1mJWxY7bQjydaUbJzemHq4J1bEpE7rh597sEpVL": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T09:22:51.881800+00:00",
+   "coins": [
+    "Warren",
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "BwNtrpkCh3MhhbjznGKcFt5tPETe19FZx3BwjLT99pTp": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "CzDqKnh2D3i8mf6RTppV7RbG69dszoUyT8nBT5WSRCXm": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "QI",
+    "BIMA",
+    "FEPE",
+    "QTC"
+   ]
+  },
+  "DHLAr4dHHSt5ToQpHKnhgUXjQtLvHGW2uGKsivJXWmBz": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T14:26:37.580336+00:00",
+   "coins": [
+    "NVIDIA",
+    "MrBeast",
+    "Tesla",
+    "GTA 6"
+   ]
+  },
+  "DVSRjV8erHLdNUZxo8WnQRBCz6UHjkufJZDhSGASjWV1": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "QI",
+    "BIMA",
+    "FEPE",
+    "QTC"
+   ]
+  },
+  "E58S5whg1YxcuF8FrQB5Fm77tKU5TYWMdbgHA3eAvyu3": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "G58u4smVcWCT3YP5qJxtzG19Y1x46h1NLhP1LYY6NQTK": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "GXZgbLTzMoqETXKs26L8PJETWo5hCsEtGM7GwLMeKpHd": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "MRV",
+    "QTC",
+    "FIGHT",
+    "FIGHT"
+   ]
+  },
+  "Gb2bkWYcWMmpBtmJf5VZCh6ZX5U9QHxNUSxnLbVukRtr": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "QI",
+    "BIMA",
+    "FEPE",
+    "QTC"
+   ]
+  },
+  "aUUQokVC8jfX8NBa5Y929nX4vHy7F45JxHyhbKErfY2": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "2XYryP22Lc2BsHhVvULYkNLc2CRTzv7XwoHDAnPbb3Sa": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 1,
+   "rate": 0.8,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "MRV",
+    "QTC",
+    "FIGHT",
+    "FIGHT"
+   ]
+  },
+  "7xL1BYc22FyZ8BKmQjNduRUqZgReUib6HDHSpEHWYTfJ": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 1,
+   "rate": 0.8,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "MRV",
+    "QTC",
+    "FIGHT",
+    "FIGHT"
+   ]
+  },
+  "BHbWGLJM81W7wHTVXvxyWvtEx6zGD2mgy6jqabfNBR1k": {
+   "tier": "flagged",
+   "rugs": 4,
+   "ok": 1,
+   "rate": 0.8,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "MRV",
+    "QTC",
+    "FIGHT",
+    "FIGHT"
+   ]
+  },
+  "22K7R96CEGxxaJeKu6WqA5NynUfKpr1e4CJJXXPkGwTD": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T01:12:33.936173+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC",
+    "Satoshi"
+   ]
+  },
+  "29zshVs3UWRXFhE8xXssuX5FPa3r8XBQ5LVKgHnzdDPv": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T01:12:33.936173+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC",
+    "Satoshi"
+   ]
+  },
+  "2DTZ1LbcJh5JZLvK4qZAzZtf1UqCHYy1rBndD8bDjx4e": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T01:12:33.936173+00:00",
+   "coins": [
+    "Satoshi",
+    "PANIC",
+    "Satoshi"
+   ]
+  },
+  "2idebqypU4Jnke9b7svh2XRCHVSrDYMBZ6bp9rL9uS6x": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "MRV",
+    "QTC",
+    "FIGHT"
+   ]
+  },
+  "4FiktNuPjRZpNFsM3C5SiApgmQmpgAiXWzCKqBf3vWks": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T09:07:40.130623+00:00",
+   "coins": [
+    "SCUM",
+    "PIG-1",
+    "JOB"
+   ]
+  },
+  "5m7Sr4s4J5cqNDBEaQtkHcXTLG9RFaAbkuDs4FANsMXN": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "BFDLnNbFwt87sXWaV97TBd8p4FStbZotN1GmgvBTbyhd": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T07:08:26.414075+00:00",
+   "coins": [
+    "Jesus",
+    "Jesus",
+    "Jesus"
+   ]
+  },
+  "BsjCGTPKvjKhXA3nT9ZW3h6YQizBodndhRR3yWWQqAMt": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T09:28:02.184090+00:00",
+   "coins": [
+    "GTAVI",
+    "QI",
+    "QI"
+   ]
+  },
+  "Bvz1BuQnDu3mUSCLSzbsJSwoZWDjd9qrk2JjZjv6bn4F": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:37:15.060984+00:00",
+   "coins": [
+    "Warren",
+    "Warren",
+    "Jesus"
+   ]
+  },
+  "CysLqEh85LD3ivsNYWyfGZRKqFoLg1PpXGeaoSiGueKp": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T14:26:37.580336+00:00",
+   "coins": [
+    "NVIDIA",
+    "MrBeast",
+    "GTA 6"
+   ]
+  },
+  "EJWMhFYNtVumePoJCmumcmhP1wEnkMGvP7Q4vJjkLuTa": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "QI",
+    "FEPE",
+    "QTC"
+   ]
+  },
+  "FRVo57jerkitJC5svHWeGRTUEf8oEFcrX8brJ3pSVsHD": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:52:27.993284+00:00",
+   "coins": [
+    "GTAVI",
+    "GTAVI",
+    "QI"
+   ]
+  },
+  "Gf9gk8sZjubu6wFMVKA5cYCDEpeM6xQH5b9UWYNnBVxc": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "MRV",
+    "QTC",
+    "FIGHT"
+   ]
+  },
+  "GhaGtBBpxeyxDz9yLShBjXpnNqb2eiqNWaMMLjvmHVJy": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "MRV",
+    "FIGHT",
+    "FIGHT"
+   ]
+  },
+  "Hv8aTUvasgt8cL5s1c9Bmm8Ppyd5oh4yyzgRJKNMsUr9": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 0,
+   "rate": 1.0,
+   "last": "2026-12-06T05:03:11.379292+00:00",
+   "coins": [
+    "FEPE",
+    "QTC",
+    "QTC"
+   ]
+  },
+  "23JDcjAq8fYLTQjAftG2LqWApqwF6pk4XEseukJy7HLv": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 1,
+   "rate": 0.75,
+   "last": "2026-12-05T23:52:42.973192+00:00",
+   "coins": [
+    "SOL2.0",
+    "QLOCK",
+    "SOL2.0"
+   ]
+  },
+  "351LRvxj919sqshw59hRkSzofWSvAJf2xPodU7ihSa2Q": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 1,
+   "rate": 0.75,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "MRV",
+    "QTC",
+    "FIGHT"
+   ]
+  },
+  "3e6pMHdsxZfvE4NcPXwWsqwDjekFVbu9GE7KiPu5NEnY": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 1,
+   "rate": 0.75,
+   "last": "2026-12-05T23:52:42.973192+00:00",
+   "coins": [
+    "SOL2.0",
+    "QLOCK",
+    "SOL2.0"
+   ]
+  },
+  "9NXdkH82KPaj4k4o6x8LP3mX51fz5mwyLE6G1REu8EFU": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 1,
+   "rate": 0.75,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "MRV",
+    "FIGHT",
+    "FIGHT"
+   ]
+  },
+  "CD4TazMRq5getK2EHGZAC29MEN3aUP3VFRnNuYB15eBW": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 1,
+   "rate": 0.75,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "MRV",
+    "QTC",
+    "FIGHT"
+   ]
+  },
+  "Em6VufXbYWTbwwRjScGuhv5CUzSLkW6k4Nozw1CR7saW": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 1,
+   "rate": 0.75,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "MRV",
+    "QTC",
+    "FIGHT"
+   ]
+  },
+  "F6Gk8t1CZArGR6bPiFwZKiqzwikgUka1fL8W6tNj2jKr": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 1,
+   "rate": 0.75,
+   "last": "2026-12-06T11:23:43.231603+00:00",
+   "coins": [
+    "QTC",
+    "FIGHT",
+    "FIGHT"
+   ]
+  },
+  "HFQqYDRSdi6861pW2P9j6k9aLSjsqB9B7w4JnaFP6RjW": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 1,
+   "rate": 0.75,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "MRV",
+    "QTC",
+    "FIGHT"
+   ]
+  },
+  "pv463EDXioynSXkj4EymCcNPvzYDB85FTAVNfJdk8iv": {
+   "tier": "flagged",
+   "rugs": 3,
+   "ok": 1,
+   "rate": 0.75,
+   "last": "2026-12-06T13:23:12.864720+00:00",
+   "coins": [
+    "MRV",
+    "FIGHT",
+    "FIGHT"
+   ]
+  }
+ },
+ "coverage": {
+  "coins": 100,
+  "decided": 100,
+  "rugs": 62,
+  "survived": 38,
+  "rug_rate": 0.62,
+  "pending": 0,
+  "rugs_24h": 48,
+  "decided_24h": 73
+ }
+}
