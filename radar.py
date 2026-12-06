@@ -252,7 +252,19 @@ def grad_facts(report, pool, dev=None):
             'biggest_network':max(nets,default=0),'network_wallets':sum(nets),
             'top10':round(sum(num(h.get('pct')) for h in hs[:10]),2),'insider_pct':round(sum(num(h.get('pct')) for h in hs if h.get('insider')),2),
             'clone_group':clone_group([num(h.get('pct')) for h in hs]),'creator_pct':dev,
-            'creator_tokens':len(ct) if isinstance(ct,list) else None,'holders':int(num(report.get('totalHolders')))}
+            'creator_tokens':len(ct) if isinstance(ct,list) else None,'holders':int(num(report.get('totalHolders'))),
+            'creator':str(report.get('creator') or '') or None,'creator_coins':creator_coins(ct)}
+
+def creator_coins(ct, limit=30):
+    """The creator's other coins from RugCheck's creatorTokens: [[mint, market cap or None], ...] (🏅 creators.py)."""
+    out=[]
+    for t in ct if isinstance(ct,list) else []:
+        m=t.get('mint') if isinstance(t,dict) else (t if isinstance(t,str) else None)
+        if not m: continue
+        mc=num(t.get('marketCap') if isinstance(t,dict) else None)
+        out.append([m,round(mc,2) if mc else None])
+        if len(out)>=limit: break
+    return out
 
 def recent_sells(payload, now, liq, minutes=FILTER_SELL_MIN):
     """Share of the pool's liquidity sold in the last few minutes (GeckoTerminal pool trades). None if unreadable."""
@@ -281,6 +293,24 @@ def load_smart(path=SMART_PATH):
     try: return set(json.loads(Path(path).read_text()).get('smart') or [])
     except (OSError,ValueError,AttributeError): return set()
 SMART=load_smart()
+# 🏅 Proven creators (creators.py) publishes creators whose coins keep doing well (creators.json on smart-data); the workflow
+# copies it here. A graduate from a proven creator that passes the safety check gets a silent practice trade (strategy
+# 'creator', never posted) so the idea is tested before it changes any alert.
+CREATORS_PATH=Path(os.environ.get('CREATORS_PATH','.state/creators.json'))
+def load_creators(path=CREATORS_PATH):
+    try: return set(json.loads(Path(path).read_text()).get('proven') or [])
+    except (OSError,ValueError,AttributeError): return set()
+PROVEN=load_creators()
+
+def proven_practice(s, p, cache, now, fetch, clock, sc, proven=None):
+    """Practice trade (strategy 'creator') for a safe graduate whose creator is proven. Once per coin. Returns the trade or None."""
+    proven=PROVEN if proven is None else proven
+    cr=(cache.get('facts') or {}).get('creator')
+    if not cr or cr not in proven or not cache.get('ok'): return None
+    if any(t['mint']==p['mint'] and strategy_of(t)=='creator' for t in s['trades']): return None
+    t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='creator'); t['creator']=cr
+    return t
+
 def smart_holders(facts, smart=None):
     smart=SMART if smart is None else smart
     return sum(1 for w in facts.get('wallets') or [] if w[0] in smart)
@@ -333,8 +363,9 @@ def filter_report(s):
 
 def observe_wallets(s, mint, p, cache, now):
     """Latest top-wallet snapshot of every graduate given a deep check (bought or not), for 🛡️ Rug Intel. Kept WALLET_OBS_HOURS."""
+    f=cache['facts']
     s.setdefault('wallet_obs',{})[mint]={'symbol':p['symbol'],'pool':p['pool'],'at':now.isoformat(),'price':p['price'],'liq':p['liq'],
-                                         'ok':cache['ok'],'wallets':cache['facts']['wallets']}
+                                         'ok':cache['ok'],'wallets':f['wallets'],'creator':f.get('creator'),'creator_coins':f.get('creator_coins') or []}
 
 def grad_deep(info, report, pool, now):
     """The cached result of a graduate's deep lookup: safety verdict, the numbers behind it, socials."""
@@ -427,6 +458,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
         launched=s.get('pumpborn',{}).get(m); speed=(b.timestamp()-launched)/60 if launched else None
         sc,parts,held=grad_score(p,v.get('gp') or 0,cache['holders'],speed,cache['socials'])
         v['last']={'at':now.isoformat(),'score':sc}
+        if proven_practice(s,p,cache,now,fetch,clock,sc): log('proven creator practice trade',p['symbol'])
         if dry: log('GRADUATE',p['symbol'],sc,parts,'PASS' if cache['ok'] else 'FAIL',[t for t,good in cache['checks'] if not good] or '')
         if not cache['ok'] or sc<GRAD_AT: continue
         if cache['at']!=now.isoformat():                            # passed on an older RugCheck report: check again right before buying,
@@ -677,6 +709,7 @@ def summary(s):
             'practice_scoreboard':scoreboard(s,practice=True),'graduate_scoreboard':scoreboard(s,strategy='graduate'),
             'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),
             'practice_v2_scoreboard':scoreboard(s,practice=True,version='v2'),'graduate_practice_v2_scoreboard':scoreboard(s,practice=True,strategy='graduate',version='v2'),
+            'creator_practice_scoreboard':scoreboard(s,practice=True,strategy='creator'),
             'graduate_filters':filter_report(s),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
             'stake':STAKE,'cost_per_side':COST,'cost_per_side_mid':COST_MID,'cost_per_side_thin':COST_THIN,'text':rules_text()},'paper_only':True}
 
