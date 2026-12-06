@@ -1,0 +1,359 @@
+{
+ "version": "v2",
+ "version_text": "bought right after the \ud83d\udfe2 BUY post, sold right after the \ud83d\udd34 SELL post",
+ "live": {
+  "alerts": 153,
+  "closed": 153,
+  "wins": 66,
+  "pnl": -172.2
+ },
+ "practice": {
+  "alerts": 80,
+  "closed": 79,
+  "wins": 46,
+  "pnl": 48.59
+ },
+ "scoreboard": {
+  "version": "v2",
+  "trades": 40,
+  "closed": 40,
+  "open": 0,
+  "wins": 13,
+  "losses": 27,
+  "avg_buy_move": 0.0529,
+  "avg_sell_move": -0.0198,
+  "win_rate": 0.325,
+  "avg_return": -0.1758,
+  "median_return": -0.3565,
+  "pnl": -70.33,
+  "open_pnl": 0,
+  "reasons": {
+   "stop_loss": 27,
+   "take_profit": 13
+  },
+  "best": {
+   "symbol": "STC",
+   "pnl": 7.2
+  },
+  "worst": {
+   "symbol": "USAR",
+   "pnl": -10.0
+  }
+ },
+ "v1_scoreboard": {
+  "version": "v1",
+  "trades": 5,
+  "closed": 5,
+  "open": 0,
+  "wins": 1,
+  "losses": 4,
+  "avg_buy_move": null,
+  "avg_sell_move": null,
+  "win_rate": 0.2,
+  "avg_return": -0.311,
+  "median_return": -0.361,
+  "pnl": -15.55,
+  "open_pnl": 0,
+  "reasons": {
+   "stop_loss": 4,
+   "take_profit": 1
+  },
+  "best": {
+   "symbol": "INF",
+   "pnl": 5.06
+  },
+  "worst": {
+   "symbol": "Santadia",
+   "pnl": -9.95
+  }
+ },
+ "v1_graduate_scoreboard": {
+  "version": "v1",
+  "trades": 12,
+  "closed": 12,
+  "open": 0,
+  "wins": 6,
+  "losses": 6,
+  "avg_buy_move": null,
+  "avg_sell_move": null,
+  "win_rate": 0.5,
+  "avg_return": 0.0173,
+  "median_return": 0.1085,
+  "pnl": 2.07,
+  "open_pnl": 0,
+  "reasons": {
+   "stop_loss": 6,
+   "take_profit": 6
+  },
+  "best": {
+   "symbol": "Yumi",
+   "pnl": 6.9
+  },
+  "worst": {
+   "symbol": "BENI",
+   "pnl": -9.79
+  }
+ },
+ "earlier_rules": {
+  "version": null,
+  "trades": 6,
+  "closed": 6,
+  "open": 0,
+  "wins": 2,
+  "losses": 4,
+  "avg_buy_move": null,
+  "avg_sell_move": null,
+  "win_rate": 0.3333,
+  "avg_return": -0.3637,
+  "median_return": -0.5445,
+  "pnl": -21.82,
+  "open_pnl": 0,
+  "reasons": {
+   "": 4,
+   "stopped out at \u221250%": 2
+  },
+  "best": {
+   "symbol": "KarenBench",
+   "pnl": 2.58
+  },
+  "worst": {
+   "symbol": "JIFFPOM",
+   "pnl": -7.65
+  }
+ },
+ "practice_scoreboard": {
+  "version": null,
+  "trades": 30,
+  "closed": 30,
+  "open": 0,
+  "wins": 15,
+  "losses": 15,
+  "avg_buy_move": 0.0554,
+  "avg_sell_move": null,
+  "win_rate": 0.5,
+  "avg_return": -0.0798,
+  "median_return": 0.0525,
+  "pnl": -23.95,
+  "open_pnl": 0,
+  "reasons": {
+   "take_profit": 15,
+   "stop_loss": 15
+  },
+  "best": {
+   "symbol": "ABR",
+   "pnl": 11.13
+  },
+  "worst": {
+   "symbol": "RIKU",
+   "pnl": -10.0
+  }
+ },
+ "graduate_scoreboard": {
+  "version": "v2",
+  "trades": 90,
+  "closed": 90,
+  "open": 0,
+  "wins": 44,
+  "losses": 46,
+  "avg_buy_move": 0.0093,
+  "avg_sell_move": 0.0085,
+  "win_rate": 0.4889,
+  "avg_return": -0.074,
+  "median_return": -0.0915,
+  "pnl": -66.57,
+  "open_pnl": 0,
+  "reasons": {
+   "take_profit": 44,
+   "stop_loss": 46
+  },
+  "best": {
+   "symbol": "ALON",
+   "pnl": 23.53
+  },
+  "worst": {
+   "symbol": "P=U55Y",
+   "pnl": -9.93
+  }
+ },
+ "graduate_practice_scoreboard": {
+  "version": null,
+  "trades": 49,
+  "closed": 48,
+  "open": 1,
+  "wins": 31,
+  "losses": 17,
+  "avg_buy_move": 0.0032,
+  "avg_sell_move": null,
+  "win_rate": 0.6458,
+  "avg_return": 0.1693,
+  "median_return": 0.468,
+  "pnl": 81.25,
+  "open_pnl": 0.61,
+  "reasons": {
+   "take_profit": 30,
+   "stop_loss": 17,
+   "time_limit": 1
+  },
+  "best": {
+   "symbol": "RIKU",
+   "pnl": 24.05
+  },
+  "worst": {
+   "symbol": "Grinch",
+   "pnl": -9.78
+  }
+ },
+ "practice_v2_scoreboard": {
+  "version": "v2",
+  "trades": 24,
+  "closed": 24,
+  "open": 0,
+  "wins": 12,
+  "losses": 12,
+  "avg_buy_move": 0.0554,
+  "avg_sell_move": null,
+  "win_rate": 0.5,
+  "avg_return": -0.0961,
+  "median_return": 0.0525,
+  "pnl": -23.06,
+  "open_pnl": 0,
+  "reasons": {
+   "take_profit": 12,
+   "stop_loss": 12
+  },
+  "best": {
+   "symbol": "VIDA",
+   "pnl": 6.54
+  },
+  "worst": {
+   "symbol": "QI",
+   "pnl": -10.0
+  }
+ },
+ "graduate_practice_v2_scoreboard": {
+  "version": "v2",
+  "trades": 35,
+  "closed": 34,
+  "open": 1,
+  "wins": 22,
+  "losses": 12,
+  "avg_buy_move": 0.0032,
+  "avg_sell_move": null,
+  "win_rate": 0.6471,
+  "avg_return": 0.121,
+  "median_return": 0.453,
+  "pnl": 41.14,
+  "open_pnl": 0.61,
+  "reasons": {
+   "take_profit": 21,
+   "stop_loss": 12,
+   "time_limit": 1
+  },
+  "best": {
+   "symbol": "Appix0",
+   "pnl": 10.36
+  },
+  "worst": {
+   "symbol": "MrBeast",
+   "pnl": -9.66
+  }
+ },
+ "graduate_filters": {
+  "trades": 34,
+  "rugs": 14,
+  "filters": {
+   "wallet_groups": {
+    "text": "Linked wallet group of 8+ or 20+ linked wallets",
+    "blocked": 0,
+    "rugs_blocked": 0,
+    "winners_blocked": 0,
+    "avg_return_blocked": null,
+    "avg_return_kept": -0.2936
+   },
+   "clone_balances": {
+    "text": "6+ top wallets holding near-identical amounts",
+    "blocked": 10,
+    "rugs_blocked": 3,
+    "winners_blocked": 5,
+    "avg_return_blocked": -0.1047,
+    "avg_return_kept": -0.3723
+   },
+   "serial_creator": {
+    "text": "Creator launched 3+ other coins",
+    "blocked": 0,
+    "rugs_blocked": 0,
+    "winners_blocked": 0,
+    "avg_return_blocked": null,
+    "avg_return_kept": -0.2936
+   },
+   "heavy_selling": {
+    "text": "Sells in the last 2 min \u2265 10% of liquidity",
+    "blocked": 21,
+    "rugs_blocked": 8,
+    "winners_blocked": 6,
+    "avg_return_blocked": -0.3184,
+    "avg_return_kept": -0.2535
+   },
+   "flagged_wallet": {
+    "text": "A top holder is on the \ud83d\udee1\ufe0f Rug Intel flagged list",
+    "blocked": 0,
+    "rugs_blocked": 0,
+    "winners_blocked": 0,
+    "avg_return_blocked": null,
+    "avg_return_kept": -0.2936
+   },
+   "any": {
+    "text": "Any test filter",
+    "blocked": 25,
+    "rugs_blocked": 9,
+    "winners_blocked": 9,
+    "avg_return_blocked": -0.245,
+    "avg_return_kept": -0.4287
+   }
+  }
+ },
+ "smart_signal": {
+  "with_smart": {
+   "trades": 0,
+   "take_profits": 0,
+   "rugs": 0,
+   "avg_return": null
+  },
+  "without": {
+   "trades": 10,
+   "take_profits": 4,
+   "rugs": 2,
+   "avg_return": -0.0594
+  }
+ },
+ "bot_dry_run": {
+  "quoted": 16,
+  "buy_quote_failed": 1,
+  "finished": 16,
+  "wins": 5,
+  "bot_pnl": -32.39,
+  "paper_pnl_same_trades": -39.21,
+  "bot_minus_paper": 6.82,
+  "avg_bot_return": -0.2024,
+  "avg_roundtrip_cost": 0.0254,
+  "avg_buy_impact": 0.0154,
+  "avg_sell_impact": 0.0122,
+  "avg_quote_after_spot_s": 117.52,
+  "avg_quote_before_paper_s": 13.04,
+  "unsellable": 0,
+  "slippage_limit_bps": 300,
+  "network_fee_per_tx": 0.01,
+  "dry_run_only": true
+ },
+ "rules": {
+  "take_profit": 0.5,
+  "stop_loss": 0.3,
+  "max_hours": 24.0,
+  "stake": 10.0,
+  "cost_per_side": 0.015,
+  "cost_per_side_mid": 0.02,
+  "cost_per_side_thin": 0.03,
+  "text": "\ud83c\udfaf +50% take profit \u00b7 \ud83d\uded1 \u221230% stop loss \u00b7 \u23f0 24 h limit"
+ },
+ "paper_only": true
+}
