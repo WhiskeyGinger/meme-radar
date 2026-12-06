@@ -133,6 +133,17 @@ loads `smart.json` and records `smart_holders` on every graduate trade (ledger c
 compares finished graduate trades with and without smart holders. **Log only**: it never changes an alert. Thresholds:
 `SMART_*` variables at the top of `smart.py`. Starts empty; hourly sampling can miss a spike shorter than an hour.
 
+**🏅 Proven creators (`creators.py`, runs in `smart.yml` right after Smart Money, from 2026-12-06).** The opposite of the
+serial-creator filter. The 🎓 Graduates deep check now also saves each coin's **creator** and the creator's other coins
+(RugCheck `creatorTokens`, in `wallet_obs`). Each creator's other coins are looked up on GeckoTerminal (tokens/multi, one call per
+creator, again weekly): worth **$1M+ now** = 🟢 hit, under $20K or gone = ⚫ dead (today's value is a floor on how a coin did). Our own
+graduates from that creator are followed 24 h like Smart Money (2x = ran). 🏅 **Proven** = 2+ good coins at a 20%+ hit rate and
+under 80% dead; 🚩 **flagged** = 3+ coins, none good, 80%+ dead or collapsed. Posts only to `DISCORD_CREATORS_WEBHOOK` (private test
+channel): 🏅 new proven creator, 🔔 a proven creator's coin graduating, one board edited in place. `creators.json` and
+`creators-record.json` go to `smart-data`; the radar loads `creators.json` and opens a silent **practice trade** (strategy
+`creator`, never posted) on every safe graduate from a proven creator, scored in `summary.json` as `creator_practice_scoreboard`.
+Most creators launch from fresh wallets, so the list grows slowly (weeks). Paper only.
+
 **🛡️ /rugcheck (`rugbot/worker.js`, from 2026-12-05).** A Discord slash command on a free Cloudflare Worker: `/rugcheck <address>`
 answers in the channel with a 🚩 flagged / 🔎 on-watch card for a listed wallet, a top-holder check for a coin's contract address
 (RugCheck's top holders against the list), or ✅ not on the list. It reads `flagged.json` (flagged and watch lists) from the

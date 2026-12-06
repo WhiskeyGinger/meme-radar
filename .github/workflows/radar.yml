@@ -43,6 +43,7 @@ jobs:
         continue-on-error: true
         run: |
           git fetch -q --depth=1 origin smart-data && git show FETCH_HEAD:smart.json > .state/smart_wallets.json && echo "smart list loaded" || rm -f .state/smart_wallets.json
+          git show FETCH_HEAD:creators.json > .state/creators.json 2>/dev/null && echo "proven creators loaded" || rm -f .state/creators.json
       - name: Watch
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}

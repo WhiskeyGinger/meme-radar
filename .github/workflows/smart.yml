@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m unittest test_smart
+      - run: python -m unittest test_smart test_creators
       - name: Give the previous radar run time to publish radar-data
         if: github.event_name == 'workflow_run'
         run: sleep 300
@@ -34,6 +34,11 @@ jobs:
           test -f .state/smart-record.json && exit 0
           mkdir -p .state
           git fetch -q --depth=1 origin smart-data && git show FETCH_HEAD:record.json > .state/smart-record.json && echo "record restored" || rm -f .state/smart-record.json
+      - name: Restore the proven-creator record from smart-data if the cache is gone
+        run: |
+          test -f .state/creators-record.json && exit 0
+          mkdir -p .state
+          git fetch -q --depth=1 origin smart-data && git show FETCH_HEAD:creators-record.json > .state/creators-record.json && echo "creator record restored" || rm -f .state/creators-record.json
       - name: Read the radar's latest wallet snapshots
         run: |
           mkdir -p .state
@@ -46,6 +51,11 @@ jobs:
         env:
           DISCORD_SMART_WEBHOOK: ${{ secrets.DISCORD_SMART_WEBHOOK }}   # own channel; without it nothing is posted
         run: python smart.py
+      - name: 🏅 Proven creators (same data; never blocks Smart Money)
+        continue-on-error: true
+        env:
+          DISCORD_CREATORS_WEBHOOK: ${{ secrets.DISCORD_CREATORS_WEBHOOK }}   # own private channel; without it nothing is posted
+        run: python creators.py
       - uses: actions/cache/save@v4
         if: always()
         with:
