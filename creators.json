@@ -1,0 +1,12 @@
+{
+ "updated": "2026-12-06T17:12:37.879241+00:00",
+ "rule": "2+ good coins at a 20%+ hit rate, under 80% dead",
+ "proven": [],
+ "flagged": [],
+ "detail": {},
+ "coverage": {
+  "creators": 0,
+  "history_checked": 0,
+  "coins": 0
+ }
+}
