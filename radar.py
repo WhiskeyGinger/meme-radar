@@ -77,17 +77,38 @@ def get(url, opener=urllib.request.urlopen, tries=3, sleep=time.sleep):
             if e.code==429:
                 host=url.split('/')[2] if url.count('/')>=2 else url
                 RATE_LIMITED[host]=RATE_LIMITED.get(host,0)+1
-                if a<tries-1: sleep(6*(a+1)); continue
+                if host=='api.geckoterminal.com': getattr(GT_PACE,'penalize',lambda:None)()   # slow every later GeckoTerminal call, not just this one
+                if a<tries-1:
+                    w=retry_after(e,6*(a+1)); RETRY_WAITED[0]+=w; sleep(w); continue
             raise
+
+def retry_after(e, default):
+    """Seconds the server asked us to wait (Retry-After), 1-60, else `default`."""
+    try: return min(60.0,max(1.0,float((e.headers or {}).get('Retry-After'))))
+    except (TypeError,ValueError,AttributeError): return float(default)
 
 RATE_LIMITED={}                                                 # 429 answers per host this run (printed at the end of the run)
 GT_PER_MIN=int(os.environ.get('GT_PER_MIN','28') or 28)          # GeckoTerminal's free API allows 30 calls a minute; keep 2 spare
 RC_WORKERS=int(os.environ.get('RC_WORKERS','3') or 3)            # RugCheck safety lookups run side by side (was one by one, 1.5 s apart)
 
+RETRY_WAITED=[0.0]                                               # seconds slept after 429s this run (printed at the end)
+GT_MIN_PER_MIN=int(os.environ.get('GT_MIN_PER_MIN','8') or 8)    # adaptive pacing never drops below this
+
 class Pacer:
-    """Waits just long enough that no more than `per_min` calls start in any 60 seconds. Thread-safe."""
-    def __init__(self, per_min, clock=time.monotonic, sleep=time.sleep):
+    """Waits just long enough that no more than `per_min` calls start in any 60 seconds. Thread-safe.
+    Adaptive (2026-12-06): GeckoTerminal answered ~2,150 calls a run with 429 (rate-limited) while we stayed under 28 a
+    minute, so its real limit for GitHub's shared runners is lower. Each 429 cuts the pace by 30% (not below `floor`);
+    every 40 answers in a row without one raise it by 1 again, up to the starting pace."""
+    def __init__(self, per_min, clock=time.monotonic, sleep=time.sleep, floor=None):
         self.per_min=per_min; self.clock=clock; self.sleep=sleep; self.calls=collections.deque(); self.lock=threading.Lock(); self.waited=0.0
+        self.top=per_min; self.floor=min(per_min,GT_MIN_PER_MIN if floor is None else floor); self.low=per_min; self.streak=0
+    def penalize(self):
+        with self.lock:
+            self.per_min=max(self.floor,int(self.per_min*0.7)); self.low=min(self.low,self.per_min); self.streak=0
+    def ok(self):
+        with self.lock:
+            self.streak+=1
+            if self.streak>=40 and self.per_min<self.top: self.per_min+=1; self.streak=0
     def wait(self):
         with self.lock:
             while True:
@@ -99,8 +120,10 @@ class Pacer:
 GT_PACE=Pacer(GT_PER_MIN)
 def paced(url):
     """get() for the live loop: GeckoTerminal calls are spread out so the faster scan stays under the free limit."""
-    if url.startswith('https://api.geckoterminal.com/'): GT_PACE.wait()
-    return get(url)
+    if not url.startswith('https://api.geckoterminal.com/'): return get(url)
+    GT_PACE.wait(); r=get(url)
+    getattr(GT_PACE,'ok',lambda:None)()
+    return r
 paced.live=True
 
 def fetch_all(fetch, urls, workers=None):
@@ -1445,6 +1468,7 @@ def main():
         stop.set()
         if feeder: feeder.join(timeout=90)
         with FEED_LOCK: keep(s,dt.datetime.now(dt.timezone.utc))
-    print('speed: scan every %ds · GeckoTerminal pacing waited %.0fs · rate-limited (429) answers: %s'%(POLL,GT_PACE.waited,RATE_LIMITED or 'none'))
+    print('speed: scan every %ds · GeckoTerminal pacing waited %.0fs · rate-limited (429) answers: %s · waited after 429s %.0fs · GeckoTerminal pace %d/min (lowest %d)'
+          %(POLL,GT_PACE.waited,RATE_LIMITED or 'none',RETRY_WAITED[0],GT_PACE.per_min,GT_PACE.low))
     print(json.dumps({'alerts':total,'record':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s),'missed':MS.summary(s),'census':CEN.summary(_CENSUS) if _CENSUS else None}))
 if __name__=='__main__': main()

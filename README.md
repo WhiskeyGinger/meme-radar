@@ -70,7 +70,9 @@ shows a profit, with a burner wallet, a per-trade cap, a daily cap and a Discord
 stay under its free limit of 30 a minute (`GT_PER_MIN`, 28), so if a scan needs more calls it simply waits instead of being
 refused. RugCheck safety lookups run side by side (`RC_WORKERS`, 3; were one at a time, 1.5 s apart), and 🎓 graduate deep
 lookups stay at 2 a minute. The end of each run's log prints a `speed:` line with how long pacing waited and how many
-rate-limit (429) answers came back. Everything used is free; the repo is public, so Actions minutes are free too.
+rate-limit (429) answers came back. Pacing is adaptive (2026-12-06): each GeckoTerminal 429 cuts the pace by 30% (never
+below `GT_MIN_PER_MIN`, 8) and 40 clean answers in a row raise it by 1 again, and a server's `Retry-After` is honoured; the
+`speed:` line also shows the seconds spent waiting after 429s and the lowest pace reached. Everything used is free; the repo is public, so Actions minutes are free too.
 
 **🤖 Bot skip rule: 🛡️ flagged wallets (from 2026-12-07).** The dry-run bot does not buy a coin when one of its top holders is on the
 🛡️ Rug Intel flagged list (🐸 radar and 🎓 graduates). The 🤖 channel posts a 🟠 *Would SKIP · 🛡️ flagged wallet* card listing each
