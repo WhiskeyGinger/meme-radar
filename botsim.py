@@ -1,9 +1,11 @@
 """Bot dry run: what a real buy bot would have paid and got back on every posted 🟢 BUY / 🔴 SELL signal.
 
-At the moment each paper trade is bought (right after the 🟢 BUY post) this asks Jupiter's public QUOTE endpoint how many
+The moment a coin passes its checks (2026-12-05: before the 🟢 BUY post, as a real bot would buy; until then it was right
+after the post and the paper buy) this asks Jupiter's public QUOTE endpoint how many
 tokens $10 of USDC would buy right now, and how much USDC selling those tokens straight back would return (the instant
 round-trip cost: fees + price impact). When the trade is sold (right after the 🔴 SELL post) it asks how much USDC those same
-tokens would sell for. A small network/priority fee per transaction is subtracted.
+tokens would sell for: from 2026-12-05 the moment the sell rule hits, before the 🔴 SELL post. Each quote records how many
+seconds earlier it was than the paper trade ('lead_s', 'sell_lead_s') and how long after the coin was spotted ('after_spot_s'). A small network/priority fee per transaction is subtracted.
 
 DRY RUN ONLY. Quotes are read-only price questions: there is no wallet, no key, no signing and no transaction here, and a
 test fails if any is added. What a quote cannot show: bots trading ahead of a real swap (MEV) and a quote moving before a
@@ -77,6 +79,8 @@ def report(trades):
             'avg_bot_return':round(bot/len(done)/STAKE,4) if done else None,
             'avg_roundtrip_cost':_avg(t['dry'].get('roundtrip_cost') for t in ts),
             'avg_buy_impact':_avg(t['dry'].get('buy_impact') for t in ts),'avg_sell_impact':_avg(t['dry'].get('sell_impact') for t in done),
+            'avg_quote_after_spot_s':_avg(t['dry'].get('after_spot_s') for t in ts),
+            'avg_quote_before_paper_s':_avg(t['dry'].get('lead_s') for t in ts),
             'unsellable':len(dead),'slippage_limit_bps':SLIPPAGE_BPS,'network_fee_per_tx':NETWORK_FEE,'dry_run_only':True}
 
 def board_rows(trades):
@@ -88,6 +92,8 @@ def board_rows(trades):
     if r['unsellable']: rows.append('**Couldn\'t be sold at all:** %d'%r['unsellable'])
     rows.append('_Quotes only: no wallet, nothing is bought._')
     return '\n'.join(rows)
+
+def _secs(x): return '%.0fs'%x if abs(x)<90 else '%.1f min'%(x/60)
 
 def _money(x): return ('+' if x>=0 else '−')+'$%.2f'%abs(x)
 
@@ -102,7 +108,10 @@ def buy_embed(t):
     lines=['$10.00 → **%s** tokens (price impact %s)'%(f"{d['tokens']:,}",_pct(d.get('buy_impact')))]
     if 'instant_back' in d: lines.append('Selling straight back would return **$%.2f**: a **%.1f%%** round-trip cost before the price moves at all'%(d['instant_back'],100*d['roundtrip_cost']))
     else: lines.append('⚠️ No way to sell it back right now (%s)'%d.get('back_error',''))
-    lines.append('Paper trade bought at the same moment for comparison.')
+    if d.get('after_spot_s') is not None:
+        lines.append('⚡ Quoted %s after the coin was spotted, before the Discord post%s.'%(_secs(d['after_spot_s']),
+                     '' if d.get('lead_s') is None else '; the paper trade bought %s later'%_secs(d['lead_s'])))
+    else: lines.append('Paper trade bought at the same moment for comparison.')
     return {'title':'🤖 Would BUY %s'%sym,'color':5763719,'description':'\n'.join(lines),'footer':{'text':'Dry run · real quotes · nothing was bought'},'timestamp':d['at']}
 
 def sell_embed(t):
@@ -124,6 +133,7 @@ def board_embed(trades, now):
           '**Average return per trade:** %s'%_pct(r['avg_bot_return']),
           '**Real cost to buy and sell instantly:** %s'%('—' if r['avg_roundtrip_cost'] is None else '%.1f%%'%(100*r['avg_roundtrip_cost'])),
           '**Couldn\'t be sold at all:** %d · **no buy quote:** %d'%(r['unsellable'],r['buy_quote_failed'])]
+    if r['avg_quote_after_spot_s'] is not None: rows.append('**Speed:** quoted avg %s after a coin was spotted'%_secs(r['avg_quote_after_spot_s']))
     if r['finished']<30: rows.append('_Small sample: wait for 30+ finished trades before trusting this._')
     return {'title':'📊 Bot dry run scoreboard','color':15844367,'description':'What a real buy bot would have got on every Meme Radar BUY/SELL signal, '
             'using live quotes. No wallet: nothing is ever bought.','fields':[{'name':'Results','value':'\n'.join(rows),'inline':False}],

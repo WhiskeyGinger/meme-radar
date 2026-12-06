@@ -6,7 +6,8 @@ holder concentration). Every alert is paper-traded with $10 (v2, 2026-11-30): bo
 -30% (stop loss) or 24 hours after the BUY post, whichever comes first. PAPER ONLY: this file has no wallet, no keys
 and no swap or order code, and must never get any. High risk, research only. Not advice.
 """
-import datetime as dt, json, os, re, sys, time, urllib.error, urllib.request
+import collections, datetime as dt, json, os, re, sys, threading, time, urllib.error, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import botsim as B                                               # bot dry run: read-only quotes, see botsim.py
 
@@ -22,7 +23,8 @@ ALERT_AT=int(os.environ.get('ALERT_SCORE','70') or 70)
 TOP_AT=int(os.environ.get('TOP_SCORE','85') or 85)          # 🔴 TOP SIGNAL: this score or more AND every safety check passed
 MIN_LIQ=float(os.environ.get('MIN_LIQUIDITY','40000') or 40000)
 MIN_CURVE_MC=float(os.environ.get('MIN_CURVE_MCAP','60000') or 60000)   # Pump.fun curve coins show $0 liquidity
-POLL=60; MAX_MINUTES=int(os.environ.get('MAX_MINUTES','345') or 345)
+# Speed (2026-12-05): scan every POLL seconds (was 60), paced to GeckoTerminal's free limit (30 calls/min) by paced().
+POLL=int(os.environ.get('POLL_SECONDS','20') or 20); MAX_MINUTES=int(os.environ.get('MAX_MINUTES','345') or 345)
 STAKE=10.0
 # Sell rules (owner, 2026-11-29). Each trade stores the rules it was opened with, so changing these later never rewrites old trades.
 TAKE_PROFIT=float(os.environ.get('TAKE_PROFIT','0.5') or 0.5)   # sell at +50%
@@ -62,8 +64,43 @@ def get(url, opener=urllib.request.urlopen, tries=3, sleep=time.sleep):
         try:
             with opener(urllib.request.Request(url,headers=UA),timeout=25) as r: return json.loads(r.read().decode())
         except urllib.error.HTTPError as e:
-            if e.code==429 and a<tries-1: sleep(6*(a+1)); continue
+            if e.code==429:
+                host=url.split('/')[2] if url.count('/')>=2 else url
+                RATE_LIMITED[host]=RATE_LIMITED.get(host,0)+1
+                if a<tries-1: sleep(6*(a+1)); continue
             raise
+
+RATE_LIMITED={}                                                 # 429 answers per host this run (printed at the end of the run)
+GT_PER_MIN=int(os.environ.get('GT_PER_MIN','28') or 28)          # GeckoTerminal's free API allows 30 calls a minute; keep 2 spare
+RC_WORKERS=int(os.environ.get('RC_WORKERS','3') or 3)            # RugCheck safety lookups run side by side (was one by one, 1.5 s apart)
+
+class Pacer:
+    """Waits just long enough that no more than `per_min` calls start in any 60 seconds. Thread-safe."""
+    def __init__(self, per_min, clock=time.monotonic, sleep=time.sleep):
+        self.per_min=per_min; self.clock=clock; self.sleep=sleep; self.calls=collections.deque(); self.lock=threading.Lock(); self.waited=0.0
+    def wait(self):
+        with self.lock:
+            while True:
+                now=self.clock()
+                while self.calls and now-self.calls[0]>=60: self.calls.popleft()
+                if len(self.calls)<self.per_min: self.calls.append(now); return
+                gap=60-(now-self.calls[0])+0.05; self.waited+=gap; self.sleep(gap)
+
+GT_PACE=Pacer(GT_PER_MIN)
+def paced(url):
+    """get() for the live loop: GeckoTerminal calls are spread out so the faster scan stays under the free limit."""
+    if url.startswith('https://api.geckoterminal.com/'): GT_PACE.wait()
+    return get(url)
+paced.live=True
+
+def fetch_all(fetch, urls, workers=None):
+    """{url: response or the exception it raised}, fetched side by side."""
+    workers=RC_WORKERS if workers is None else workers
+    def one(u):
+        try: return fetch(u)
+        except Exception as e: return e
+    if len(urls)<=1 or workers<=1: return {u:one(u) for u in urls}
+    with ThreadPoolExecutor(min(workers,len(urls))) as ex: return dict(zip(urls,ex.map(one,urls)))
 
 def num(x):
     try: return float(x)
@@ -346,6 +383,14 @@ def track_graduates(s, new, now):
         elif is_graduate_pool(p) and p['mint'] not in g and now-p['born']<=dt.timedelta(minutes=GRAD_WINDOW):
             g[p['mint']]={'pool':p['pool'],'born':p['born'].isoformat(),'symbol':p['symbol']}
 
+def grad_budget(s, now):
+    """Deep graduate lookups stay at GRAD_LOOKUPS per minute now that scans run every POLL seconds (they were per scan when a
+    scan was once a minute). Takes one from the budget and returns True, or False when this minute's are used."""
+    cut=(now-dt.timedelta(seconds=60)).isoformat()
+    used=s['grad_lookup_times']=[x for x in s.get('grad_lookup_times',[]) if x>cut]
+    if len(used)>=GRAD_LOOKUPS: return False
+    used.append(now.isoformat()); return True
+
 def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
     """Judge tracked graduates once their BOOST window is over. Returns alerts posted."""
     clock=clock or (lambda: now)
@@ -366,7 +411,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
         p=live[m]; b=dt.datetime.fromisoformat(v['born'])
         cache=v.get('deep')
         if not cache or cache['at']<(now-dt.timedelta(minutes=10)).isoformat():
-            if lookups>=GRAD_LOOKUPS: continue
+            if lookups>=GRAD_LOOKUPS or not grad_budget(s,now): continue
             lookups+=1
             try:                                                       # each piece is kept, so an outage only retries what's missing
                 if 'info' not in v:
@@ -401,9 +446,10 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
         if dry: log('WOULD ALERT GRADUATE',p['symbol'],sc); s['alerted'][m]=now.isoformat(); continue
         age=int((now-b).total_seconds()//60)
         msg=payload([grad_alert(p,sc,held,age,speed,cache['checks'],cache['holders'],cache['names']),buy_embed(p,now,'graduate')],buy=p['mint'])
+        quote=early_quote(p,fetch,clock)                                # 🤖 quoted before the post, like a real bot would buy
         if send(HOOK,msg):
             if GRAD_HOOK: send(GRAD_HOOK,for_members(msg))             # members channel: same card, its own ping; never blocks the trade
-            s['alerted'][m]=now.isoformat(); t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate'); posts+=1
+            s['alerted'][m]=now.isoformat(); t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate',quote=quote); posts+=1
             t.update(checks=cache['checks'],safety=safety)
         else: v['done']=None
     return posts
@@ -510,8 +556,14 @@ def price_now(fetch, pool):
     try: return next((q['price'] for q in pools(fetch(GT+'pools/multi/'+pool+'?include=base_token')) if q['pool']==pool),0.0)
     except Exception: return 0.0
 
+def _secs(a, b):
+    """Seconds from ISO time a to ISO time b, to 0.1 s."""
+    return round((dt.datetime.fromisoformat(b)-dt.datetime.fromisoformat(a)).total_seconds(),1)
+
 def _fill(t, px, at):
     t['entry']=px; t['fill']=px*(1+rate(t)); t['units']=STAKE/t['fill']; t['entry_at']=at.isoformat(); t['last']=px; t['status']='open'
+    d=t.get('dry')
+    if d and d.get('at') and 'lead_s' not in d: d['lead_s']=_secs(d['at'],t['entry_at'])   # how much earlier the bot was quoted
     t['buy_move']=round(px/t['spotted_price']-1,4) if t.get('spotted_price') else None
 
 def open_practice(s, p, spotted, fetch, clock, score_=None, strategy='radar'):
@@ -523,12 +575,22 @@ def open_practice(s, p, spotted, fetch, clock, score_=None, strategy='radar'):
     else: t['status']='buying'
     return t
 
-def open_after_post(s, p, spotted, fetch, clock, score_=None, strategy='radar'):
+def early_quote(p, fetch, clock):
+    """🤖 dry-run buy quote taken the moment a coin passes its checks, before the Discord post (2026-12-05: a real bot would
+    buy here, not after the post and a second price lookup). None when the dry run is off or the quote can't be taken."""
+    try: return B.buy({'mint':p['mint']},clock(),_bot(fetch))
+    except Exception: return None
+
+def open_after_post(s, p, spotted, fetch, clock, score_=None, strategy='radar', quote=None):
     """v2 paper buy, called right after the 🟢 BUY post succeeded: priced at the coin's price fetched now, clock starts now.
-    If the price can't be read, the trade waits ('buying') and is filled at the next price check."""
+    If the price can't be read, the trade waits ('buying') and is filled at the next price check. `quote` = the 🤖 dry-run
+    quote already taken before the post (early_quote); without one the bot is quoted right after the paper buy, as before."""
     posted=clock()
     t=open_trade(s,p,posted,score_=score_,strategy=strategy)
     t.update(version=VERSION,spotted_at=spotted.isoformat(),spotted_price=p['price'],posted_at=posted.isoformat(),entry=None,fill=None,units=0)
+    if quote:
+        t['dry']=quote
+        if quote.get('at'): quote['after_spot_s']=_secs(spotted.isoformat(),quote['at'])
     px=price_now(fetch,p['pool'])
     if px: _fill(t,px,clock()); B.buy(t,clock(),_bot(fetch)); bot_post(t,B.buy_embed)
     else: t['status']='buying'
@@ -621,7 +683,7 @@ def summary(s):
 LEDGER_COLS=('opened','closed','symbol','mint','strategy','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours',
              'version','spotted_at','spotted_price','posted_at','entry_at','buy_move_pct','signal_at','signal_price','sell_posted_at','sell_move_pct',
              'would_block','insiders','biggest_network','top10','clone_group','creator_tokens','sell_share','smart_holders',
-             'bot_roundtrip_cost_pct','bot_pnl','bot_note')
+             'bot_roundtrip_cost_pct','bot_pnl','bot_note','bot_quote_after_spot_s','bot_quote_before_paper_s','bot_sell_before_paper_s')
 def ledger_csv(s):
     """Every paper trade, one row each (published as ledger.csv on the radar-data branch)."""
     import csv, io
@@ -634,7 +696,9 @@ def ledger_csv(s):
                  **({k:sf.get(k) for k in ('insiders','biggest_network','top10','clone_group','creator_tokens','sell_share','smart_holders')} if sf else {}),
                  would_block=('+'.join(sf.get('would_block') or []) or 'none') if sf else None,
                  bot_roundtrip_cost_pct=pct((t.get('dry') or {}).get('roundtrip_cost')),bot_pnl=(t.get('dry') or {}).get('pnl'),
-                 bot_note=next((v for k,v in (t.get('dry') or {}).items() if k.endswith('error')),None))
+                 bot_note=next((v for k,v in (t.get('dry') or {}).items() if k.endswith('error')),None),
+                 bot_quote_after_spot_s=(t.get('dry') or {}).get('after_spot_s'),bot_quote_before_paper_s=(t.get('dry') or {}).get('lead_s'),
+                 bot_sell_before_paper_s=(t.get('dry') or {}).get('sell_lead_s'))
         w.writerow([row.get(c,'') if row.get(c) is not None else '' for c in LEDGER_COLS])
     return f.getvalue()
 
@@ -806,6 +870,9 @@ def sell_after_post(s, t, px, now, fetch, clock, post, edit):
     If the post fails the trade is still sold the same way (post_failed is recorded). If the price can't be read the
     trade waits ('selling') and is sold at the next price check."""
     t['signal']={'reason':sell_rule(t,px,now),'price':px,'at':now.isoformat()}
+    if fetch:                                                          # 🤖 a real bot sells the moment the rule hits, before the post
+        try: B.sell(t,clock(),_bot(fetch))
+        except Exception: pass
     msg=payload([signal_embed(t)],sell=t['mint']); mid=post(msg)       # pings the role, like a BUY: it's the cue to sell
     if GRAD_HOOK and strategy_of(t)=='graduate':                       # members channel gets the same cue
         gmid=post_message(GRAD_HOOK,for_members(msg))
@@ -847,11 +914,14 @@ def update_bot_board(s, now, hook=None, post=post_message, edit=edit_message):
 
 def _bot(fetch):
     """The bot dry run uses its own fetcher for quotes (it may need a header); tests pass a fake."""
-    return None if fetch is get else fetch
+    return None if fetch is get or getattr(fetch,'live',False) else fetch
 
 def complete_sell(s, t, px, at, edit, fetch=None):
     finish_sell(t,px,at); s['board_dirty']=True
-    if fetch and B.sell(t,at,_bot(fetch)) and t['dry'].get('sold_at'): bot_post(t,B.sell_embed)
+    if fetch and B.sell(t,at,_bot(fetch)) and t['dry'].get('sold_at'):
+        d=t['dry']
+        if 'sell_lead_s' not in d: d['sell_lead_s']=_secs(d['sold_at'],at.isoformat())
+        bot_post(t,B.sell_embed)
     mid=t['signal'].get('msg')
     if mid: edit(mid,payload([sell_embed(t,at,s)],ping=False,sell=t['mint']))   # no content key: the ping isn't sent again
     gmid=t['signal'].get('gmsg')
@@ -861,8 +931,9 @@ def _post_id(p):
     if not HOOK: print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:600]); return True
     return post_message(HOOK,p)
 
-def tick(s, now, fetch=get, send=deliver, log=print, dry=False, clock=None, post=None, edit=None):
+def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, post=None, edit=None):
     """clock() = the time right now (posts happen after the scan's `now`); post(payload) -> message id; edit(id, payload)."""
+    fetch=fetch or paced                                               # live: GeckoTerminal calls paced to its free limit
     clock=clock or (lambda: dt.datetime.now(dt.timezone.utc))
     post=post or _post_id; edit=edit or (lambda mid,p: edit_message(HOOK,mid,p))
     inc='?include=base_token'
@@ -891,6 +962,7 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False, clock=None, post
         hist=s['holders'].get(p['mint'],[]); ranked.append((score(p,now,trending,cluster(p),0)[0],p))
     ranked.sort(key=lambda x:-x[0])
     quiet=now.hour in QUIET_UTC
+    scored=[]
     for _,p in ranked:
         hist=s['holders'].get(p['mint'],[])
         growth=None
@@ -898,20 +970,22 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False, clock=None, post
             (t0,h0),(t1,h1)=hist[0],hist[-1]
             mins=max(1,(dt.datetime.fromisoformat(t1)-dt.datetime.fromisoformat(t0)).total_seconds()/60); growth=(h1-h0)*15/mins
         sc,parts,age=score(p,now,trending,cluster(p),growth)
-        rows.append((sc,p['symbol'],parts))
+        rows.append((sc,p['symbol'],parts)); scored.append((p,sc,parts,age))
+    def fresh(m):
+        c=s['checked'].get(m); return isinstance(c,dict) and c['at']>(now-dt.timedelta(minutes=10)).isoformat()
+    need=[p['mint'] for p,sc,_,_ in scored if sc>=min(ALERT_AT,PRACTICE_AT) and not fresh(p['mint'])][:5]
+    got=fetch_all(fetch,[RC%m for m in need])                          # up to 5 safety lookups side by side (was one by one)
+    for p,sc,parts,age in scored:
         if sc<min(ALERT_AT,PRACTICE_AT): continue                                       # only safety-check plausible candidates
-        cached=s['checked'].get(p['mint'])
-        if isinstance(cached,dict) and cached['at']>(now-dt.timedelta(minutes=10)).isoformat(): rep=cached['rep']
-        else:
-            if lookups>=5: continue
-            lookups+=1
-            try: rep=fetch(RC%p['mint'])
-            except urllib.error.HTTPError as e: log('rugcheck',e.code,p['symbol']); continue
-            except Exception as e: log('rugcheck error',p['symbol'],type(e).__name__); continue
-            finally: sleep_between(1.5)
+        if fresh(p['mint']): rep=s['checked'][p['mint']]['rep']
+        elif p['mint'] in need:
+            rep=got[RC%p['mint']]
+            if isinstance(rep,urllib.error.HTTPError): log('rugcheck',rep.code,p['symbol']); continue
+            if isinstance(rep,Exception): log('rugcheck error',p['symbol'],type(rep).__name__); continue
             s['checked'][p['mint']]={'at':now.isoformat(),'rep':rep}
+        else: continue
         ok,checks,holders=safety(rep,curve=on_curve(p))
-        if not holders and lookups<=5:
+        if not holders:
             try: holders=holder_count(fetch(GT_TOKEN%p['mint']))
             except Exception: holders=0
         if holders: s['holders'].setdefault(p['mint'],[]).append((now.isoformat(),holders)); s['holders'][p['mint']]=s['holders'][p['mint']][-20:]
@@ -922,8 +996,9 @@ def tick(s, now, fetch=get, send=deliver, log=print, dry=False, clock=None, post
                 open_practice(s,p,now,fetch,clock,score_=sc)
             continue
         if dry: log('WOULD ALERT',p['symbol'],sc,parts,checks); s['alerted'][p['mint']]=now.isoformat(); continue
+        quote=early_quote(p,fetch,clock)                                # 🤖 quoted before the post, like a real bot would buy
         if send(HOOK,payload([alert(p,sc,parts,age,checks,holders,cluster(p)),buy_embed(p,now)],buy=p['mint'])):
-            s['alerted'][p['mint']]=now.isoformat(); open_after_post(s,p,now,fetch,clock,score_=sc); posts+=1
+            s['alerted'][p['mint']]=now.isoformat(); open_after_post(s,p,now,fetch,clock,score_=sc,quote=quote); posts+=1
     if GRAD_ON: posts+=check_graduates(s,now,fetch,send,log,dry,quiet,clock)
     # paper trades: refresh prices for open positions (up to 30 pools per call)
     opens=[t for t in s['trades'] if t['status'] in ('open','buying','selling')]
@@ -1002,5 +1077,6 @@ def main():
             if (time.time()-start)/60>=minutes: break
             keep(s,now); time.sleep(POLL)
     finally: keep(s,dt.datetime.now(dt.timezone.utc))
+    print('speed: scan every %ds · GeckoTerminal pacing waited %.0fs · rate-limited (429) answers: %s'%(POLL,GT_PACE.waited,RATE_LIMITED or 'none'))
     print(json.dumps({'alerts':total,'record':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s)}))
 if __name__=='__main__': main()

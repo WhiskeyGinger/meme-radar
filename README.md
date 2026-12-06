@@ -5,11 +5,11 @@ paper-traded so the record is public.
 
 **Paper buy and sell signals (v2, from 2026-11-30).** Every alert comes with a 🟢 BUY card. Right after that post goes
 through, the radar fetches the coin's price and uses it as the simulated $10 buy price, so results start when members can
-actually see the alert. It then watches the price every minute; when the first rule hits (🎯 +50% take profit, 🛑 −30% stop
+actually see the alert. It then watches the price every scan (20 s from 2026-12-05); when the first rule hits (🎯 +50% take profit, 🛑 −30% stop
 loss, or ⏰ 24 hours after the BUY post) it posts 🔴 SELL, fetches the price right after that post, sells at it, and edits the
 SELL post with the profit or loss. Each trade records when the coin was spotted, when the BUY posted, the spotted price, the
 buy price, the sell-signal price and the sell price, and the scoreboard shows the average price move in both gaps. If a
-price can't be read right after a post, the trade uses the next minute's price. Trades priced at the scan (v1,
+price can't be read right after a post, the trade uses the next scan's price. Trades priced at the scan (v1,
 2026-11-29 to 2026-11-30) finish under their own rules and are counted separately. Change them with the variables `TAKE_PROFIT` (0.5), `STOP_LOSS` (0.3) and
 `MAX_HOURS` (24); each trade keeps the rules it was opened with. Trades opened before 2026-11-29 finish under the earlier
 rules (half out at 2x, −50%, 7 days) and are counted separately.
@@ -51,9 +51,13 @@ column. Turn a filter on only once it blocks clearly more rugs than winners.
 **Paper only.** There is no wallet, key, swap or order code here, and a test fails if any is added.
 
 **🤖 Bot dry run (`botsim.py`, from 2026-12-05).** Measures what a real buy bot would have got on every posted 🟢 BUY /
-🔴 SELL (🐸 radar and 🎓 graduates; practice trades are skipped), without a wallet. Right after each paper buy it asks
+🔴 SELL (🐸 radar and 🎓 graduates; practice trades are skipped), without a wallet. The moment a coin passes its checks (from
+2026-12-05: before the 🟢 BUY post, the way a real bot would buy; until then it was right after the paper buy) it asks
 Jupiter's read-only quote API how many tokens $10 of USDC buys right now and what selling them straight back would return
-(the real round-trip cost); right after each paper sell it asks what those same tokens sell for. A $0.01 network/priority fee
+(the real round-trip cost); the moment a sell rule hits, before the 🔴 SELL post, it asks what those same tokens sell for.
+Each quote records how long after the coin was spotted it came and how many seconds before the paper trade
+(`bot_quote_after_spot_s`, `bot_quote_before_paper_s`, `bot_sell_before_paper_s` in `ledger.csv`), so bot vs paper also
+shows what those seconds are worth. The paper trades are unchanged (still priced right after the posts). A $0.01 network/priority fee
 per transaction is subtracted (`BOT_NETWORK_FEE`) and quotes use a 3% slippage limit (`BOT_SLIPPAGE_BPS`). A coin with no
 sell route at all counts as unsellable. Results: the 🤖 field on the 📊 scoreboard, `bot_dry_run` in `summary.json` (bot P&L
 vs paper P&L on the same trades, average round-trip cost, price impact) and the `bot_*` columns in `ledger.csv`. Not
@@ -61,6 +65,12 @@ measured: bots trading ahead of a real swap and quotes moving before a transacti
 worse. `BOT_DRYRUN=off` (repo variable) turns it off. If the free endpoint starts refusing, add a free key from
 portal.jup.ag as the secret `JUP_API_KEY`. A real-money bot would be a separate repo, switched on only after this dry run
 shows a profit, with a burner wallet, a per-trade cap, a daily cap and a Discord off switch.
+
+**⚡ Speed (from 2026-12-05).** The radar scans every 20 seconds (`POLL_SECONDS`; was 60). GeckoTerminal calls are paced to
+stay under its free limit of 30 a minute (`GT_PER_MIN`, 28), so if a scan needs more calls it simply waits instead of being
+refused. RugCheck safety lookups run side by side (`RC_WORKERS`, 3; were one at a time, 1.5 s apart), and 🎓 graduate deep
+lookups stay at 2 a minute. The end of each run's log prints a `speed:` line with how long pacing waited and how many
+rate-limit (429) answers came back. Everything used is free; the repo is public, so Actions minutes are free too.
 
 **🤖 Bot dry run channel (optional).** Set the secret `DISCORD_BOT_WEBHOOK` to a webhook in a private channel and the dry run
 posts there too: a 🤖 Would BUY card per signal (tokens, price impact, instant round-trip cost), a 🤖 Would SELL card when the
