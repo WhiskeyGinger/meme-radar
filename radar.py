@@ -9,6 +9,7 @@ and no swap or order code, and must never get any. High risk, research only. Not
 import collections, datetime as dt, json, os, re, sys, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import census as CEN                                             # 📋 silent record of every coin the radar sees
 import missed as MS                                              # 🕳️ silent log of coins the safety checks turned down
 import botsim as B                                               # bot dry run: read-only quotes, see botsim.py
 
@@ -931,6 +932,7 @@ def save(s, now, path=STATE_PATH):
     s['wallet_follow']={k:v for k,v in (s.get('wallet_follow') or {}).items() if v['at']>=obs}
     old=int((now-dt.timedelta(hours=6)).timestamp()); s['pumpborn']={k:v for k,v in (s.get('pumpborn') or {}).items() if v>=old}
     MS.prune(s,now)
+    if path==STATE_PATH: save_census(now)
     keep=(now-dt.timedelta(days=30)).isoformat()                 # trades are the paper ledger: never pruned
     s['alerted']={k:v for k,v in s['alerted'].items() if v>=keep}
     Path(path).parent.mkdir(parents=True,exist_ok=True); Path(path).write_text(json.dumps(s,default=str))
@@ -1004,6 +1006,25 @@ def _post_id(p):
     if not HOOK: print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:600]); return True
     return post_message(HOOK,p)
 
+_CENSUS=None
+def census_tick(new, trend, now, fetch, log, dry, grads=frozenset()):
+    """📋 Log every coin seen and follow the ones worth following (census.py). Live runs only (tests and probes skip it);
+    DexScreener is read with the plain fetcher so GeckoTerminal's pacing budget isn't touched. Never raises."""
+    global _CENSUS
+    if dry or os.environ.get('CENSUS','on')=='off' or _bot(fetch) is not None: return
+    try:
+        if _CENSUS is None: _CENSUS=CEN.load()
+        trending={p['mint'] for p in trend}
+        worth=lambda p: big_enough(p) or p['mint'] in trending or p['mint'] in grads
+        CEN.see(_CENSUS,new,now,worth,'new'); CEN.see(_CENSUS,trend,now,worth,'trending')
+        CEN.follow(_CENSUS,now,get,log)
+    except Exception as e: log('census error',type(e).__name__)
+
+def save_census(now):
+    if _CENSUS is not None:
+        try: CEN.save(_CENSUS,now)
+        except Exception as e: print('census save error',type(e).__name__)
+
 def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, post=None, edit=None):
     """clock() = the time right now (posts happen after the scan's `now`); post(payload) -> message id; edit(id, payload)."""
     fetch=fetch or paced                                               # live: GeckoTerminal calls paced to its free limit
@@ -1025,6 +1046,7 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
         return len({l['mint'] for l in s['launches'] if l['name']==n and n and l['at']>=recent})
     trending={p['pool'] for p in trend}; cands={}
     if GRAD_ON: track_graduates(s,new,now)
+    census_tick(new,trend,now,fetch,log,dry,set(s.get('grads') or {}))
     for p in new+trend:
         if p['mint'] in s['alerted'] or not big_enough(p): continue
         if p['born'] and now-p['born']>dt.timedelta(hours=24): continue
@@ -1159,5 +1181,5 @@ def main():
             keep(s,now); time.sleep(POLL)
     finally: keep(s,dt.datetime.now(dt.timezone.utc))
     print('speed: scan every %ds · GeckoTerminal pacing waited %.0fs · rate-limited (429) answers: %s'%(POLL,GT_PACE.waited,RATE_LIMITED or 'none'))
-    print(json.dumps({'alerts':total,'record':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s),'missed':MS.summary(s)}))
+    print(json.dumps({'alerts':total,'record':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s),'missed':MS.summary(s),'census':CEN.summary(_CENSUS) if _CENSUS else None}))
 if __name__=='__main__': main()

@@ -164,3 +164,5 @@ take-profits and stops are seen overnight. The full record is published to the `
 Alerts scoring `TOP_SCORE` (default 85) or more with every safety check passed are marked 🔴 TOP SIGNAL (red card).
 
 Secret: `DISCORD_WEBHOOK_URL`. Variables (optional): `PING_ROLE_ID`, `ALERT_SCORE` (default 70).
+
+**📋 Coin census (silent data, 2026-12-07).** `census.py` logs every coin the radar pulls (new and trending pools) once, with its first numbers, and follows the ones big enough to matter (the radar's `big_enough()` test, trending, or a graduate) for 24 h through DexScreener's free token endpoint: price, liquidity, market cap, volume, buys/sells and socials at 15 min, 30 min, 1 h, 2 h, 4 h, 6 h, 12 h and 24 h, plus the peak, ending 🚀 10x / 🟢 2x / ⚪ flat / 🔴 collapsed. Stored in `.state/census.json` and published as `census.json` on the radar-data branch. At most 4 DexScreener calls per scan; it never posts, trades or changes alerts. `CENSUS=off` turns it off.
