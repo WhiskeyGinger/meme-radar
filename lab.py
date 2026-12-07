@@ -30,12 +30,12 @@ STRATEGIES=[
 ]
 BY_ID={x['id']:x for x in STRATEGIES}
 
-def eligible(t):
-    return t.get('version')=='v2' and (t.get('entry_at') or t.get('opened') or '')>=LAB_FROM
+def eligible(t, since=None):
+    return t.get('version')=='v2' and (t.get('entry_at') or t.get('opened') or '')>=(LAB_FROM if since is None else since)
 
-def start(t, cost):
-    """Open the shadows once the trade has a fill. `cost` = the trade's trading cost per side."""
-    if 'lab' in t or not eligible(t) or not t.get('fill') or not t.get('entry'): return
+def start(t, cost, since=None):
+    """Open the shadows once the trade has a fill. `cost` = the trade's trading cost per side. `since` = '' for replay.py."""
+    if 'lab' in t or not eligible(t,since) or not t.get('fill') or not t.get('entry'): return
     units=STAKE/t['fill']
     t['lab']={'at':t.get('entry_at') or t['opened'],'entry':t['entry'],'cost':cost,
               'pos':{x['id']:{'units':units,'cash':0.0,'high':t['entry'],'half':False} for x in STRATEGIES}}
@@ -116,7 +116,7 @@ def _line(label, x):
     return '%s: **%s** · %d%% wins · avg %+.1f%% · %d rug%s · %d trades'%(label,_money(x['pnl']),round(100*x['win_rate']),100*x['avg_return'],
                                                                      x['rugs'],'' if x['rugs']==1 else 's',x['finished'])
 
-def board_embed(trades, now):
+def board_embed(trades, now, title='🧪 Strategy lab · every strategy on the same coins', intro=None):
     """🧪 Strategy lab board: every strategy, all its numbers, best total first (posted once, then edited in place)."""
     r=report(trades); ss=sorted(r['strategies'].values(),key=lambda v:(v['all']['finished']>0,v['all'].get('pnl',0)),reverse=True)
     fields=[]
@@ -126,8 +126,8 @@ def board_embed(trades, now):
             _line('All coins',v['all']),_line('Only coins the rug filters pass',v['filters_pass']),
             _line('Daytime (7 AM-11 PM)',v['day']),_line('Overnight',v['night'])])[:1024]})
     small=min((v['all']['finished'] for v in ss),default=0)<30
-    return {'title':'🧪 Strategy lab · every strategy on the same coins','color':10181046,
-            'description':'Each coin the radar buys (posted and practice) is also bought $10 by every strategy below, fees included, '
-                          'and sold by that strategy\'s own rules. %d coins since Dec 7.%s'%(r['coins'],
+    return {'title':title,'color':10181046,
+            'description':(intro%r['coins'] if intro else 'Each coin the radar buys (posted and practice) is also bought $10 by every strategy below, fees included, '
+                          'and sold by that strategy\'s own rules. %d coins since Dec 7.'%r['coins'])+(
                           '\n_Small sample: wait for 30+ trades each before picking a winner._' if small else ''),
             'fields':fields,'footer':{'text':'Silent test · changes no alert or trade · not advice'},'timestamp':now.isoformat()}

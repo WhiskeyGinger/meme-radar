@@ -1,0 +1,43 @@
+name: Strategy lab replay
+on:
+  schedule:
+    - cron: "37 9 * * *"   # once a day (3:37 AM Central): replays any newly finished pre-Dec-7 trades still missing
+  workflow_dispatch:
+concurrency:
+  group: replay
+  cancel-in-progress: false
+permissions:
+  contents: write   # only to publish the candle cache and results to the replay-data branch
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest test_lab test_replay
+      - name: Load the paper ledger and the candle cache
+        run: |
+          mkdir -p .replay .state
+          git fetch -q --depth=1 origin radar-data && git show FETCH_HEAD:radar.json > .state/radar.json
+          if git fetch -q --depth=1 origin replay-data; then
+            for f in candles.json state.json; do git show FETCH_HEAD:$f > .replay/$f 2>/dev/null || rm -f .replay/$f; done
+          fi
+      - name: Replay
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}   # private radar channel; without it nothing is posted
+        run: python replay.py .state/radar.json
+      - name: Publish to the replay-data branch
+        if: always()
+        continue-on-error: true
+        run: |
+          test -f .replay/candles.json || exit 0
+          mkdir -p out && cp .replay/*.json out/
+          cd out
+          git init -q -b replay-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Strategy lab replay (run ${{ github.run_id }})"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" replay-data

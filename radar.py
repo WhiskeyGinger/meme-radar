@@ -571,9 +571,21 @@ def without_button(p):
     if links: q['content']='\n'.join(([q['content']] if q.get('content') else [])+links)
     return q
 
+# 🧪 2026-12-07: members' Graduates signals are labelled as testing until the strategy lab finds rules that make money
+# (MEMBERS_TESTING=off removes the label). Only the members channel copy changes; the owner's channel and trades don't.
+MEMBERS_TESTING=os.environ.get('MEMBERS_TESTING','on').lower()!='off'
+TESTING_NOTE='🧪 Testing: these signals are still being tested and have lost money on paper so far. Not advice.'
+def testing_label(e):
+    e=dict(e); t=e.get('title') or ''
+    if t and not t.startswith('🧪'): e['title']=('🧪 TESTING · '+t)[:256]
+    f=(e.get('footer') or {}).get('text') or ''
+    if TESTING_NOTE not in f: e['footer']={**(e.get('footer') or {}),'text':(TESTING_NOTE+(' · '+f if f else ''))[:2048]}
+    return e
+
 def for_members(p):
     """The same message for the 🎓 Graduates members channel: the owner's role ping is swapped for GRAD_PING_ROLE_ID (or dropped)."""
     q={k:v for k,v in p.items() if k!='content'}; q['allowed_mentions']={'parse':[]}
+    if MEMBERS_TESTING: q['embeds']=[testing_label(e) for e in q.get('embeds') or []]
     if p.get('content') and GRAD_PING_ROLE_ID.isdigit(): q['content']='<@&%s>'%GRAD_PING_ROLE_ID; q['allowed_mentions']={'parse':[],'roles':[GRAD_PING_ROLE_ID]}
     return q
 
@@ -907,7 +919,7 @@ def grad_board_payload(s, now):
     fields=[{'name':'🎓 Graduates (just left Pump.fun) · %s'%VERSION,'value':_board_rows(g),'inline':False}]
     if g['closed']<30: fields.append({'name':'Notes','value':'_Small sample: give it a few weeks before reading much into this._','inline':False})
     return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'📊 🎓 Graduates paper scoreboard','color':15844367,
-            'description':'Every alert here is paper-traded: a simulated **$10** buy right after the 🟢 BUY post and a sell right after the '
+            'description':('🧪 **Testing:** these signals are still being tested and are down on paper so far. Not advice.\n' if MEMBERS_TESTING else '')+'Every alert here is paper-traded: a simulated **$10** buy right after the 🟢 BUY post and a sell right after the '
                           '🔴 SELL post, fees included.\n**Rules:** %s (timed from the BUY post)'%rules_text(),'fields':fields,'timestamp':now.isoformat(),
             'footer':{'text':'Paper trades only · most meme coins go to zero · not advice · updates itself'}}]}
 
