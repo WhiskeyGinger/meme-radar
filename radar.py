@@ -520,7 +520,8 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
         quote=early_quote(p,fetch,clock)                                # 🤖 quoted before the post, like a real bot would buy
         if send(HOOK,msg):
             if GRAD_HOOK: send(GRAD_HOOK,for_members(msg))             # members channel: same card, its own ping; never blocks the trade
-            s['alerted'][m]=now.isoformat(); t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate',quote=quote); posts+=1
+            s['alerted'][m]=now.isoformat(); t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate',quote=quote,
+                                                                     skip=flagged_holders(cache['facts'].get('wallets'))); posts+=1
             t.update(checks=cache['checks'],safety=safety)
         else: v['done']=None
     return posts
@@ -652,15 +653,21 @@ def early_quote(p, fetch, clock):
     try: return B.buy({'mint':p['mint']},clock(),_bot(fetch))
     except Exception: return None
 
-def open_after_post(s, p, spotted, fetch, clock, score_=None, strategy='radar', quote=None):
+def flagged_holders(wallets, flagged=None):
+    """[[address, % of supply], ...] for top wallets on the 🛡️ Rug Intel flagged list: the 🤖 dry-run bot skips these coins."""
+    flagged=FLAGGED if flagged is None else flagged
+    return [[w[0],w[1]] for w in wallets or [] if w[0] in flagged]
+
+def open_after_post(s, p, spotted, fetch, clock, score_=None, strategy='radar', quote=None, skip=None):
     """v2 paper buy, called right after the 🟢 BUY post succeeded: priced at the coin's price fetched now, clock starts now.
     If the price can't be read, the trade waits ('buying') and is filled at the next price check. `quote` = the 🤖 dry-run
     quote already taken before the post (early_quote); without one the bot is quoted right after the paper buy, as before."""
     posted=clock()
     t=open_trade(s,p,posted,score_=score_,strategy=strategy)
     t.update(version=VERSION,spotted_at=spotted.isoformat(),spotted_price=p['price'],posted_at=posted.isoformat(),entry=None,fill=None,units=0)
+    if skip: t['bot_skip']={'reason':'flagged_wallet','wallets':skip}     # 🤖 skip = flagged_holders(...): the bot wouldn't buy
     if quote:
-        t['dry']=quote
+        t['dry']=quote; B.mark_skip(t)
         if quote.get('at'): quote['after_spot_s']=_secs(spotted.isoformat(),quote['at'])
     px=price_now(fetch,p['pool'])
     if px: _fill(t,px,clock()); B.buy(t,clock(),_bot(fetch)); bot_post(t,B.buy_embed)
@@ -768,7 +775,8 @@ def ledger_csv(s):
                  **({k:sf.get(k) for k in ('insiders','biggest_network','top10','clone_group','creator_tokens','sell_share','smart_holders')} if sf else {}),
                  would_block=('+'.join(sf.get('would_block') or []) or 'none') if sf else None,
                  bot_roundtrip_cost_pct=pct((t.get('dry') or {}).get('roundtrip_cost')),bot_pnl=(t.get('dry') or {}).get('pnl'),
-                 bot_note=next((v for k,v in (t.get('dry') or {}).items() if k.endswith('error')),None),
+                 bot_note=next((v for k,v in (t.get('dry') or {}).items() if k.endswith('error')),None) or
+                          ('skipped: '+t['dry']['skipped'] if (t.get('dry') or {}).get('skipped') else None),
                  bot_quote_after_spot_s=(t.get('dry') or {}).get('after_spot_s'),bot_quote_before_paper_s=(t.get('dry') or {}).get('lead_s'),
                  bot_sell_before_paper_s=(t.get('dry') or {}).get('sell_lead_s'))
         w.writerow([row.get(c,'') if row.get(c) is not None else '' for c in LEDGER_COLS])
@@ -1095,7 +1103,8 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
         if dry: log('WOULD ALERT',p['symbol'],sc,parts,checks); s['alerted'][p['mint']]=now.isoformat(); continue
         quote=early_quote(p,fetch,clock)                                # 🤖 quoted before the post, like a real bot would buy
         if send(HOOK,payload([alert(p,sc,parts,age,checks,holders,cluster(p)),buy_embed(p,now)],buy=p['mint'])):
-            s['alerted'][p['mint']]=now.isoformat(); open_after_post(s,p,now,fetch,clock,score_=sc,quote=quote); posts+=1
+            s['alerted'][p['mint']]=now.isoformat(); open_after_post(s,p,now,fetch,clock,score_=sc,quote=quote,
+                                                                         skip=flagged_holders(top_wallets(rep,p['pool']))); posts+=1
     if GRAD_ON: posts+=check_graduates(s,now,fetch,send,log,dry,quiet,clock)
     if not dry:
         try: follow_wallet_coins(s,now,fetch,log)

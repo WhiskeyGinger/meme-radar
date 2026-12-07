@@ -72,6 +72,12 @@ refused. RugCheck safety lookups run side by side (`RC_WORKERS`, 3; were one at 
 lookups stay at 2 a minute. The end of each run's log prints a `speed:` line with how long pacing waited and how many
 rate-limit (429) answers came back. Everything used is free; the repo is public, so Actions minutes are free too.
 
+**🤖 Bot skip rule: 🛡️ flagged wallets (from 2026-12-07).** The dry-run bot does not buy a coin when one of its top holders is on the
+🛡️ Rug Intel flagged list (🐸 radar and 🎓 graduates). The 🤖 channel posts a 🟠 *Would SKIP · 🛡️ flagged wallet* card listing each
+flagged wallet (Solscan link, % of supply). The coin is still quoted and its sell tracked, so the later card says what skipping
+saved or cost. Skipped coins stay out of the bot's totals and are counted on their own (`skipped_flagged`, `skipped_would_have_pnl`
+in `bot_dry_run`; `bot_note` = `skipped: flagged_wallet` in `ledger.csv`). The 🟢 BUY alerts and paper trades are unchanged.
+
 **🤖 Bot dry run channel (optional).** Set the secret `DISCORD_BOT_WEBHOOK` to a webhook in a private channel and the dry run
 posts there too: a 🤖 Would BUY card per signal (tokens, price impact, instant round-trip cost), a 🤖 Would SELL card when the
 paper trade sells (bot result vs paper result, or "couldn't sell" for a drained pool), and one 📊 scoreboard edited in place.
