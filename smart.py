@@ -181,6 +181,29 @@ def coin_buttons(m, c):
 def row(i, addr, e, now):
     return '`%2d` [`%s`](%s) · %d/%d ran (%d%%) · last %s'%(i,short(addr),SOLSCAN%addr,e['wins'],e['n'],round(100*e['rate']),ago(e['last'],now))
 
+LIST_URL='https://github.com/WhiskeyGinger/meme-radar/blob/smart-data/smart.md'      # full list, rewritten every run
+
+def list_button(n):
+    return [{'type':1,'components':[{'type':2,'style':5,'label':'📋 See all %d wallets'%n,'url':LIST_URL}]}]
+
+def list_md(w, flagged, now):
+    """Every smart and watched wallet as a page (smart.md on the smart-data branch, opened by the board's button)."""
+    sm=ranked(w,'smart',flagged); wa=ranked(w,'watch',flagged)
+    def table(rows):
+        out=['| # | Wallet | Ran %gx+ | Collapsed | Runner rate | Quick sells | Last seen | Runners |'%WIN_X,'|---:|---|---:|---:|---:|---:|---|---|']
+        for i,(a,e) in enumerate(rows):
+            runs=', '.join('$%s (%.1fx)'%(sym.replace('|','')[:14],bx) for _,sym,_,o,_,bx in e['coins'] if o=='win')
+            flips='%d of %d'%(e.get('flips',0),e['flip_checked']) if e.get('flip_checked') else '–'
+            out.append('| %d | [`%s`](%s) | %d of %d | %d | %d%% | %s | %s | %s |'%(i+1,short(a),SOLSCAN%a,e['wins'],e['n'],e['rugs'],round(100*e['rate']),flips,ago(e['last'],now),runs[:200] or '–'))
+        return out
+    md=['# 🧠 Smart Money · all wallets','','Wallets that keep holding Solana meme coins early, before they run. Tap a wallet to open it on Solscan. '
+        'Updated %s UTC (every hour).'%now.strftime('%b %d, %H:%M'),'',
+        '**%d smart** (%d+ coins that ran %gx at a %d%%+ runner rate, ≤%d%% collapsed) · **%d on watch** (2 runners)'%(len(sm),MIN_WINS,WIN_X,round(100*MIN_RATE),round(100*MAX_RUG_RATE),len(wa)),'',
+        '## 🧠 Smart · %d'%len(sm),'']+(table(sm) if sm else ['None yet.'])+['','## 👀 On watch · %d'%len(wa),'']+(table(wa) if wa else ['None yet.'])+\
+       ['','*Quick sells = times the wallet was gone from the top holders about an hour after our check (a flipper sign).*',
+        '*Research only · not advice. Wallets on the 🛡️ Rug Intel flagged list are left out.*','']
+    return '\n'.join(md)
+
 def board_payload(s, w, flagged, now):
     cov=coverage(s,now); sm=ranked(w,'smart',flagged); wa=ranked(w,'watch',flagged)
     cov_lines=['**%d** graduates tracked · **%d** decided · **%d** still being followed'%(cov['coins'],cov['decided'],cov['following']),
@@ -201,7 +224,8 @@ def board_payload(s, w, flagged, now):
                    WINDOW_HOURS,WIN_X,round(100*COLLAPSE),MIN_WINS,round(100*MIN_RATE),round(100*MAX_RUG_RATE)),'inline':False})
     return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'🧠 Smart Money · Wallet Leaderboard','color':GREEN,
             'description':'Wallets that keep getting into Solana meme coins early, right before they run.',
-            'fields':fields,'footer':{'text':FOOTER+' · updated hourly'},'timestamp':now.isoformat()}]}
+            'fields':fields,'footer':{'text':FOOTER+' · updated hourly'},'timestamp':now.isoformat()}],
+            'components':list_button(len(ranked(w,'smart',flagged))+len(ranked(w,'watch',flagged)))}
 
 def update_board(s, p, post=None, edit=None):
     if not HOOK: print('[no webhook] board:',json.dumps(p,ensure_ascii=False)[:400]); return 'no_webhook'
@@ -255,6 +279,7 @@ def main():
     save(s,now)
     Path('out').mkdir(exist_ok=True)
     Path('out/smart.json').write_text(json.dumps(export(s,tally(s),flagged,now),indent=1))
+    Path('out/smart.md').write_text(list_md(tally(s),flagged,now))
     print(json.dumps(out),flush=True)
 
 if __name__=='__main__': main()
