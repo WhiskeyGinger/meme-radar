@@ -53,6 +53,10 @@ def buy(t, now, fetch=None):
 # --- 🛡️ skip rule (2026-12-07): the bot doesn't buy a coin with a Rug Intel flagged wallet among its top holders -----------------
 # radar.py puts t['bot_skip']={'reason':'flagged_wallet','wallets':[[address, % of supply], ...]} on the trade. The coin is still
 # quoted and its sell still tracked, so the channel shows what skipping saved or cost; skipped trades stay out of the bot's totals.
+def flagged(t):
+    """True for a trade the bot skips (or, before 2026-12-07, would have skipped: its 🎓 safety record shows a flagged wallet)."""
+    return bool((t.get('dry') or {}).get('skipped')) or 'flagged_wallet' in ((t.get('safety') or {}).get('would_block') or [])
+
 def mark_skip(t):
     """Copy the trade's skip reason onto its dry-run result (once). Returns the dry-run result."""
     d=t.get('dry'); sk=t.get('bot_skip')
@@ -77,8 +81,8 @@ def _avg(xs):
 def report(trades):
     """Bot dry run vs paper on the same trades (published in summary.json as 'bot_dry_run'). Skipped coins are counted apart."""
     every=[t for t in trades if t.get('dry')]
-    ts=[t for t in every if not t['dry'].get('skipped')]
-    sk=[t for t in every if t['dry'].get('skipped')]; sk_done=[t for t in sk if 'pnl' in t['dry']]
+    ts=[t for t in every if not flagged(t)]
+    sk=[t for t in every if flagged(t)]; sk_done=[t for t in sk if 'pnl' in t['dry']]
     done=[t for t in ts if 'pnl' in t['dry'] and t.get('pnl') is not None]
     dead=[t for t in ts if 'sell_error' in t['dry']]
     bot=sum(t['dry']['pnl'] for t in done); paper=sum(t['pnl'] for t in done)
@@ -93,6 +97,7 @@ def report(trades):
             'unsellable':len(dead),'slippage_limit_bps':SLIPPAGE_BPS,'network_fee_per_tx':NETWORK_FEE,
             'skipped_flagged':len(sk),'skipped_finished':len(sk_done)+sum(1 for t in sk if 'sell_error' in t['dry']),
             'skipped_would_have_pnl':round(sum(t['dry']['pnl'] for t in sk_done)-sum(STAKE+2*NETWORK_FEE for t in sk if 'sell_error' in t['dry']),2),
+            'bot_pnl_if_bought_flagged':round(bot+sum(t['dry']['pnl'] for t in sk_done)-sum(STAKE+2*NETWORK_FEE for t in sk if 'sell_error' in t['dry']),2),
             'dry_run_only':True}
 
 def board_rows(trades):
@@ -108,7 +113,10 @@ def board_rows(trades):
 
 def _skip_row(r):
     row='**Skipped (🛡️ Rug Intel flagged wallet):** %d'%r['skipped_flagged']
-    if r['skipped_finished']: row+=' · if bought: %s on %d finished'%(_money(r['skipped_would_have_pnl']),r['skipped_finished'])
+    if r['skipped_finished']:
+        saved=-r['skipped_would_have_pnl']
+        row+=('\n**Total profit skipping flagged wallets:** **%s** · if we\'d bought them too: %s → skipping %s **%s**'%(
+              _money(r['bot_pnl']),_money(r['bot_pnl_if_bought_flagged']),'saved' if saved>=0 else 'cost','$%.2f'%abs(saved)))
     return row
 
 def _short(a): return a[:4]+'…'+a[-4:] if len(a)>10 else a
