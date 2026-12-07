@@ -80,6 +80,14 @@ with the skip rule next to the total if the flagged coins had been bought too, a
 safety record has the `flagged_wallet` test filter count as skipped too (`skipped_flagged`, `skipped_would_have_pnl`,
 `bot_pnl_if_bought_flagged` in `bot_dry_run`; `bot_note` = `skipped: flagged_wallet` in `ledger.csv`). The 🟢 BUY alerts and paper trades are unchanged.
 
+**🧪 Strategy lab (`lab.py`, from 2026-12-07).** A silent test of seven sell strategies on the same coins: every v2 paper trade
+(posted and practice, 🐸 radar and 🎓 graduates) is also bought $10 by each strategy at the trade's own fill, fees included, and sold
+by that strategy's rules on the radar's price checks. The strategies are: current +50%/−30%/24h, +100%/−30%, +30%/−20%, +50%/−15%,
++50%/−30% within 1 h, half at +50% with the rest on a 30% trailing stop, and a 25% trailing stop. Shadows keep being priced after
+the real trade is sold. Each strategy is also scored on only the coins the rug test filters pass, and by daytime vs overnight.
+Results: a 🧪 Strategy lab board in the private radar channel (one message, edited in place), a 🧪 field on the 📊 scoreboard and
+`strategy_lab` in `summary.json`. It never posts an alert, changes a trade or buys anything. Strategies: `STRATEGIES` in `lab.py`.
+
 **🤖 Bot dry run channel (optional).** Set the secret `DISCORD_BOT_WEBHOOK` to a webhook in a private channel and the dry run
 posts there too: a 🤖 Would BUY card per signal (tokens, price impact, instant round-trip cost), a 🤖 Would SELL card when the
 paper trade sells (bot result vs paper result, or "couldn't sell" for a drained pool), and one 📊 scoreboard edited in place.
