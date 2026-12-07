@@ -85,4 +85,32 @@ class BotChannel(unittest.TestCase):
         t=dict(self.T); B.buy(t,NOW,jup({(B.USDC,'M'):1000},fail={('M',B.USDC)})); self.assertIn('No way to sell',B.buy_embed(t)['description'])
         B.sell(t,NOW,jup({},fail={('M',B.USDC)})); self.assertIn("couldn't sell",B.sell_embed(t)['title'])
 
+class FlaggedSkip(unittest.TestCase):
+    """2026-12-07: the 🤖 bot skips coins with a 🛡️ Rug Intel flagged wallet among the top holders, and says so."""
+    W='9R3m89gXeC6BWc2aN9CFqWDZA5WUJP3umQUerC7gjoFs'
+    def test_flagged_holders(self):
+        self.assertEqual(R.flagged_holders([[self.W,2.5,False],['OK',9.0,False]],{self.W}),[[self.W,2.5]])
+        self.assertEqual(R.flagged_holders(None,{self.W}),[])
+    def test_skip_is_listed_tracked_and_kept_out_of_totals(self):
+        t=dict(mint='M',symbol='FROG',pnl=-6.0,bot_skip={'reason':'flagged_wallet','wallets':[[self.W,2.5]]})
+        B.buy(t,NOW,jup({(B.USDC,'M'):1000,('M',B.USDC):0.00095}))
+        e=B.buy_embed(t); self.assertIn('SKIP',e['title']); self.assertIn('flagged',e['title'])
+        self.assertIn('Rug Intel flagged list',e['description']); self.assertIn('9R3m…joFs',e['description']); self.assertIn('2.5%',e['description'])
+        B.sell(t,NOW,jup({('M',B.USDC):0.0004}))                                   # price fell 60%
+        self.assertIn('Skipping saved',B.sell_embed(t)['description'])
+        ok=dict(mint='N',symbol='OK',pnl=4.0,dry={'tokens':1,'pnl':3.0})
+        r=B.report([t,ok]); self.assertEqual((r['finished'],r['bot_pnl'],r['skipped_flagged'],r['skipped_finished']),(1,3.0,1,1))
+        self.assertLess(r['skipped_would_have_pnl'],0)
+        self.assertIn('Skipped (🛡️ Rug Intel flagged wallet):** 1',B.board_embed([t,ok],NOW)['fields'][0]['value'])
+        self.assertIn('skipped: flagged_wallet',R.ledger_csv({'trades':[dict(t,opened=NOW.isoformat())]}))
+    def test_after_post_hook_marks_early_quote(self):
+        zero_costs(self); s={'trades':[]}; P={'mint':'M','pool':'P','symbol':'FROG','price':1.0}
+        q=jup({(B.USDC,'M'):1,('M',B.USDC):0.99})
+        f=lambda url: {'data':[pool('P','M','FROG',px=1.0)],'included':[tok('M','FROG')]} if 'pools/multi' in url else q(url)
+        quote=R.early_quote(P,f,lambda: NOW)
+        t=R.open_after_post(s,P,NOW,f,lambda: NOW,quote=quote,skip=[[self.W,1.0]])
+        self.assertEqual(t['dry']['skipped'],'flagged_wallet'); self.assertEqual(t['dry']['flagged'],[[self.W,1.0]])
+        t2=R.open_after_post(s,dict(P,mint='M'),NOW,f,lambda: NOW,quote=R.early_quote(P,f,lambda: NOW))
+        self.assertNotIn('skipped',t2['dry'])
+
 if __name__=='__main__': unittest.main()
