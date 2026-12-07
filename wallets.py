@@ -233,11 +233,11 @@ def flagged_export(s, w, now):
 def run(s, radar, now, fetch=R.get, send=None, post=None, edit=None, log=print):
     send=send or (lambda p: R.deliver(HOOK,p) if HOOK else print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:400]) or True)
     new=ingest(s,radar); done=resolve(s,radar,now,fetch,log)
-    w=tally(s); alerts=[]
+    w=tally(s); alerts=[]; n=len(ranked(w,'flagged'))+len(ranked(w,'watch'))
     for a,e in ranked(w,'flagged'):
         if a in s['flagged']: s['flagged'][a].update(rugs=e['rugs'],ok=e['ok']); continue
         if len(alerts)>=MAX_ALERTS: break                             # the rest are announced next run
-        if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[flag_embed(a,e,now)],'components':buttons(a,e['coins'][0][2])}):
+        if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[flag_embed(a,e,now)],'components':buttons(a,e['coins'][0][2])+list_button(n)}):
             s['flagged'][a]={'at':now.isoformat(),'rugs':e['rugs'],'ok':e['ok']}; alerts.append(a)
     s['last_run']=now.isoformat()
     board=update_board(s,board_payload(s,w,now),post,edit)

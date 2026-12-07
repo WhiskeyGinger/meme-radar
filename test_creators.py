@@ -42,6 +42,20 @@ class ProvenCreators(unittest.TestCase):
         self.assertEqual(again,[])                                       # no repeat cards; history not re-looked up for a week
         self.assertEqual(C.export(s,C.tally(s),NOW)['proven'],['DEV'])
 
+    def test_every_post_and_the_board_have_the_list_button(self):
+        s=self.state(); boards=[]
+        r={'wallet_obs':{'NEW':obs('FROG','P1',1,'DEV',[('OLD1',None),('OLD2',None),('OLD3',None)])}}
+        sent=[]
+        C.run(s,r,NOW,fetch=fetch({'P1':1.1},{'OLD1':3_000_000,'OLD2':1_500_000,'OLD3':5_000}),send=lambda p: sent.append(p) or True,
+              post=lambda p: boards.append(p) or 'MID',edit=lambda m,p:True,log=lambda *a:None)
+        for p in sent+boards:
+            urls=[b.get('url') for row in p['components'] for b in row['components']]
+            self.assertIn(C.LIST_URL,urls)
+            self.assertTrue(all(len(row['components'])<=5 for row in p['components']))
+        self.assertIn('📋 See all 1 creators',[b['label'] for row in boards[0]['components'] for b in row['components']])
+        md=C.list_md(C.tally(s),NOW)
+        self.assertIn('## 🏅 Proven · 1',md); self.assertIn('solscan.io/account/DEV',md); self.assertIn('## 🚩 Flagged · 0',md)
+
     def test_serial_dud_creator_is_flagged_not_proven(self):
         s=self.state()
         r={'wallet_obs':{'NEW':obs('DUD','P1',1,'RUGGER',[('A',None),('B',None),('C',None)])}}

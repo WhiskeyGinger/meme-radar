@@ -19,6 +19,10 @@ class Lists(unittest.TestCase):
         self.assertIn('**1 smart**',md); self.assertIn('3 of 4',md); self.assertIn('1 of 2',md); self.assertIn('$MOON (3.2x)',md)
     def test_smart_list_leaves_out_flagged(self):
         self.assertIn('**0 smart**',S.list_md({'C'*44:smart_e()},frozenset({'C'*44}),NOW))
+    def test_with_list_adds_to_existing_row(self):
+        rows=S.with_list(S.coin_buttons('M',{'pool':'P'}),4)
+        self.assertEqual(len(rows),1); self.assertEqual(rows[0]['components'][-1]['url'],S.LIST_URL)
+        self.assertEqual(len(S.coin_buttons('M',{'pool':'P'})[0]['components']),2)      # original left untouched
     def test_smart_button(self): self.assertTrue(S.list_button(3)[0]['components'][0]['url'].endswith('smart-data/smart.md'))
     def test_pipes_in_names_cant_break_the_table(self):
         e=rug_e(3); e['coins'][0]=(T,'A|B','z','rug',1.0); self.assertNotIn('A|B',W.list_md({'D'*44:e},NOW))

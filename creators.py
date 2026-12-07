@@ -167,7 +167,37 @@ def board_payload(s, t, now, radar=None):
                    MIN_HITS,usd(HIT_MCAP),round(100*MIN_RATE),round(100*MAX_DEAD_RATE)),'inline':False})
     return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'🏅 Proven Creators · Leaderboard','color':GOLD,
             'description':'Meme coin creators whose coins keep doing well. Practice test: nothing here is a pick.',
-            'fields':fields,'footer':{'text':'Proven Creators · research only · not advice · updated hourly'},'timestamp':now.isoformat()}]}
+            'fields':fields,'footer':{'text':'Proven Creators · research only · not advice · updated hourly'},'timestamp':now.isoformat()}],
+            'components':with_list([],len(pr)+len(fl))}
+
+LIST_URL='https://github.com/WhiskeyGinger/meme-radar/blob/smart-data/creators.md'   # full list, rewritten every run
+
+def list_button(n):
+    return {'type':2,'style':5,'label':'📋 See all %d creators'%n,'url':LIST_URL}
+
+def with_list(rows, n):
+    """Add the 📋 full-list button to a message's first button row (or a new row), so every post can open the list."""
+    rows=[dict(r,components=list(r['components'])) for r in rows or []]
+    if rows and len(rows[0]['components'])<5: rows[0]['components'].append(list_button(n))
+    else: rows.append({'type':1,'components':[list_button(n)]})
+    return rows
+
+def list_md(t, now):
+    """Every proven and flagged creator as a page (creators.md on the smart-data branch, opened by the 📋 button)."""
+    pr=ranked(t,'proven'); fl=ranked(t,'flagged')
+    def table(rows):
+        out=['| # | Creator | Did well | Worth %s+ now | Ran 2x after we saw it | Best | Dead or collapsed |'%usd(HIT_MCAP),'|---:|---|---:|---:|---:|---:|---:|']
+        for i,(cr,e) in enumerate(rows):
+            out.append('| %d | [`%s`](%s) | %d of %d | %d | %d | %s | %d%% |'%(i+1,short(cr),SOLSCAN%cr,e['good'],e['coins'],e['hits'],e['runs'],
+                       usd(e['best']) if e['best'] else '–',round(100*e['bad_rate'])))
+        return out
+    md=['# 🏅 Proven Creators · all creators','','Meme coin creators whose coins keep doing well (proven), and creators whose coins keep dying (flagged). '
+        'Tap a creator to open it on Solscan. Updated %s UTC (every hour).'%now.strftime('%b %d, %H:%M'),'',
+        '**%d proven** (%d+ coins that did well at a %d%%+ hit rate, under %d%% dead) · **%d flagged** (%d+ coins, none did well, %d%%+ dead)'%(
+        len(pr),MIN_HITS,round(100*MIN_RATE),round(100*MAX_DEAD_RATE),len(fl),FLAG_MIN,round(100*MAX_DEAD_RATE)),'',
+        '## 🏅 Proven · %d'%len(pr),'']+(table(pr) if pr else ['None yet.'])+['','## 🚩 Flagged · %d'%len(fl),'']+(table(fl) if fl else ['None yet.'])+\
+       ['','*Research only · not advice. A creator\'s past coins don\'t promise anything about the next one.*','']
+    return '\n'.join(md)
 
 def update_board(s, p, post=None, edit=None):
     if not HOOK: print('[no webhook] creators board:',json.dumps(p,ensure_ascii=False)[:300]); return 'no_webhook'
@@ -191,18 +221,18 @@ def export(s, t, now):
 def run(s, radar, now, fetch=R.get, send=None, post=None, edit=None, log=print):
     send=send or (lambda p: R.deliver(HOOK,p) if HOOK else print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:300]) or True)
     new=ingest(s,radar); looked=lookup_history(s,now,fetch,log); done=follow(s,now,fetch,log,radar)
-    t=tally(s); pr=ranked(t,'proven'); proven=dict(pr); new_proven=[]
+    t=tally(s); pr=ranked(t,'proven'); proven=dict(pr); new_proven=[]; n=len(pr)+len(ranked(t,'flagged'))
     for cr,e in pr:
         if cr in s['proven']: s['proven'][cr].update(good=e['good'],coins=e['coins']); continue
         if len(new_proven)>=MAX_ALERTS: break
         if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[creator_embed(cr,e,now)],
-                 'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Creator on Solscan','url':SOLSCAN%cr}]}]}):
+                 'components':with_list([{'type':1,'components':[{'type':2,'style':5,'label':'Creator on Solscan','url':SOLSCAN%cr}]}],n)}):
             s['proven'][cr]={'at':now.isoformat(),'good':e['good'],'coins':e['coins']}; new_proven.append(cr)
     coin_alerts=[]
     for m in sorted(new,key=lambda m: s['coins'][m]['at']):
         c=s['coins'][m]
         if c['creator'] not in proven or m in s['alerted'] or S.hours_since(c['at'],now)>2 or len(coin_alerts)>=MAX_ALERTS: continue
-        if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[coin_embed(m,c,proven[c['creator']],now)],'components':S.coin_buttons(m,c)}):
+        if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[coin_embed(m,c,proven[c['creator']],now)],'components':with_list(S.coin_buttons(m,c),n)}):
             s['alerted'][m]=now.isoformat(); coin_alerts.append(c['symbol'])
     s['last_run']=now.isoformat()
     board=update_board(s,board_payload(s,t,now,radar),post,edit)
@@ -215,6 +245,7 @@ def main():
     save(s,now)
     Path('out').mkdir(exist_ok=True)
     Path('out/creators.json').write_text(json.dumps(export(s,tally(s),now),indent=1))
+    Path('out/creators.md').write_text(list_md(tally(s),now))
     Path('out/creators-record.json').write_text(json.dumps(s,default=str))
     print(json.dumps(out),flush=True)
 
