@@ -101,8 +101,15 @@ class FlaggedSkip(unittest.TestCase):
         ok=dict(mint='N',symbol='OK',pnl=4.0,dry={'tokens':1,'pnl':3.0})
         r=B.report([t,ok]); self.assertEqual((r['finished'],r['bot_pnl'],r['skipped_flagged'],r['skipped_finished']),(1,3.0,1,1))
         self.assertLess(r['skipped_would_have_pnl'],0)
-        self.assertIn('Skipped (🛡️ Rug Intel flagged wallet):** 1',B.board_embed([t,ok],NOW)['fields'][0]['value'])
+        self.assertEqual(r['bot_pnl_if_bought_flagged'],round(3.0+t['dry']['pnl'],2))
+        v=B.board_embed([t,ok],NOW)['fields'][0]['value']
+        self.assertIn('Skipped (🛡️ Rug Intel flagged wallet):** 1',v); self.assertIn('Total profit skipping flagged wallets:** **+$3.00**',v)
+        self.assertIn('skipping saved',v)
         self.assertIn('skipped: flagged_wallet',R.ledger_csv({'trades':[dict(t,opened=NOW.isoformat())]}))
+    def test_older_trades_count_from_their_safety_record(self):
+        old=dict(mint='X',symbol='MRV',pnl=-9.0,safety={'would_block':['heavy_selling','flagged_wallet']},dry={'tokens':1,'pnl':-9.74})
+        ok=dict(mint='N',symbol='OK',pnl=4.0,dry={'tokens':1,'pnl':6.18})
+        r=B.report([old,ok]); self.assertEqual((r['bot_pnl'],r['bot_pnl_if_bought_flagged'],r['skipped_flagged']),(6.18,-3.56,1))
     def test_after_post_hook_marks_early_quote(self):
         zero_costs(self); s={'trades':[]}; P={'mint':'M','pool':'P','symbol':'FROG','price':1.0}
         q=jup({(B.USDC,'M'):1,('M',B.USDC):0.99})

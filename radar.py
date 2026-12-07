@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import census as CEN                                             # 📋 silent record of every coin the radar sees
 import missed as MS                                              # 🕳️ silent log of coins the safety checks turned down
+import lab as L                                                   # 🧪 strategy lab: silent side-by-side sell strategies, see lab.py
 import botsim as B                                               # bot dry run: read-only quotes, see botsim.py
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
@@ -756,7 +757,7 @@ def summary(s):
             'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),
             'practice_v2_scoreboard':scoreboard(s,practice=True,version='v2'),'graduate_practice_v2_scoreboard':scoreboard(s,practice=True,strategy='graduate',version='v2'),
             'creator_practice_scoreboard':scoreboard(s,practice=True,strategy='creator'),
-            'graduate_filters':filter_report(s),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
+            'graduate_filters':filter_report(s),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'strategy_lab':L.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
             'stake':STAKE,'cost_per_side':COST,'cost_per_side_mid':COST_MID,'cost_per_side_thin':COST_THIN,'text':rules_text()},'paper_only':True}
 
 LEDGER_COLS=('opened','closed','symbol','mint','strategy','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours',
@@ -844,6 +845,8 @@ def board_payload(s, now):
     if GRAD_ON or g['trades']: fields.append({'name':'🎓 Graduates (just left Pump.fun) · %s'%VERSION,'value':_board_rows(g),'inline':False})
     bot=B.board_rows(s['trades'])
     if bot: fields.append({'name':'🤖 Bot dry run (what a real buy bot would have got)','value':bot,'inline':False})
+    lab=L.board_rows(s['trades'])
+    if lab: fields.append({'name':'🧪 Strategy lab (silent test: every strategy on the same coins)','value':lab[:1024],'inline':False})
     notes=[]
     v1=[scoreboard(s,version='v1'),scoreboard(s,strategy='graduate',version='v1')]
     if sum(x['trades'] for x in v1):
@@ -995,6 +998,21 @@ def update_bot_board(s, now, hook=None, post=post_message, edit=edit_message):
     if mid: b['id']=mid; b['sig']=sig; return 'posted'
     return 'post_failed'
 
+def update_lab_board(s, now, hook=None, post=post_message, edit=edit_message):
+    """Keep the 🧪 strategy lab board (private radar channel) up to date; edits only when its numbers change."""
+    hook=HOOK if hook is None else hook
+    if not hook or not any(t.get('lab') for t in s['trades']): return 'no_webhook' if not hook else 'empty'
+    p={**WHO,'allowed_mentions':{'parse':[]},'embeds':[L.board_embed(s['trades'],now)]}
+    sig=json.dumps(p['embeds'][0]['fields'],sort_keys=True,ensure_ascii=False); b=s.setdefault('lab_board',{})
+    if b.get('id') and b.get('sig')==sig: return 'unchanged'
+    if b.get('id'):
+        r=edit(hook,b['id'],p)
+        if r is True: b['sig']=sig; return 'edited'
+        if r!='missing': return 'edit_failed'
+    mid=post(hook,p)
+    if mid: b['id']=mid; b['sig']=sig; return 'posted'
+    return 'post_failed'
+
 def _bot(fetch):
     """The bot dry run uses its own fetcher for quotes (it may need a header); tests pass a fake."""
     return None if fetch is get or getattr(fetch,'live',False) else fetch
@@ -1113,13 +1131,15 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
         try: MS.follow(s,now,fetch,pools,GT,inc)
         except Exception as e: log('missed follow error',type(e).__name__)
     # paper trades: refresh prices for open positions (up to 30 pools per call)
-    opens=[t for t in s['trades'] if t['status'] in ('open','buying','selling')]
+    opens=[t for t in s['trades'] if t['status'] in ('open','buying','selling') or L.is_open(t)]   # 🧪 shadows outlive their trade
     for i in range(0,len(opens),30):
         chunk=opens[i:i+30]
         try: px={q['pool']:q['price'] for q in pools(fetch(GT+'pools/multi/'+','.join(t['pool'] for t in chunk)+inc))}
         except Exception as e: log('price error',type(e).__name__); continue
         for t in chunk:
             q=px.get(t['pool'])
+            if t['status']!='buying': L.start(t,rate(t)); L.update(t,q,now)   # 🧪 never changes the trade itself
+            if t['status']=='closed': continue
             if t['status']=='buying':                                   # v2 buy whose after-post price couldn't be read
                 if q: _fill(t,q,now); B.buy(t,now,_bot(fetch)); bot_post(t,B.buy_embed); s['board_dirty']=True
                 continue
@@ -1184,6 +1204,7 @@ def main():
             if not dry: update_board(s,now,force=first)                # refresh once per run, then whenever a trade opens or closes
             if not dry and GRAD_HOOK: update_grad_board(s,now)
             if not dry and BOT_HOOK: update_bot_board(s,now)
+            if not dry: update_lab_board(s,now)                            # 🧪 private radar channel only
             first=False
             if dry: print(now.strftime('%H:%M'),'top:',[(sc,sym,parts) for sc,sym,parts in top[:5]])
             if (time.time()-start)/60>=minutes: break
