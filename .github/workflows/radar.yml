@@ -35,6 +35,11 @@ jobs:
           test -f .state/radar.json && exit 0
           mkdir -p .state
           git fetch -q --depth=1 origin radar-data && git show FETCH_HEAD:radar.json > .state/radar.json && echo "ledger restored" || rm -f .state/radar.json
+      - name: Restore the coin census from radar-data if the cache lost it
+        continue-on-error: true
+        run: |
+          test -f .state/census.json && exit 0
+          git fetch -q --depth=1 origin radar-data && git show FETCH_HEAD:census.json > .state/census.json && echo "census restored" || rm -f .state/census.json
       - name: Load the Rug Intel flagged wallets (log-only test filter)
         continue-on-error: true
         run: |
@@ -68,6 +73,7 @@ jobs:
         run: |
           test -f .state/radar.json || exit 0
           mkdir -p out && cp .state/radar.json out/radar.json
+          test -f .state/census.json && cp .state/census.json out/census.json || true
           python - <<'PY'
           import json, radar as R
           s=json.load(open('out/radar.json'))
