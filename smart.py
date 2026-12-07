@@ -80,8 +80,24 @@ def ingest(s, radar):
         new.append(m)
     return new
 
-def follow(s, now, fetch=R.get, log=print):
+def merge_radar(s, radar):
+    """Fold in the radar's 10-minute price samples (a spike between our hourly reads still counts) and its second wallet
+    snapshot about an hour after the check: wallets gone from the top holders by then are recorded as 'flippers'. Data only:
+    flippers don't change tiers yet."""
+    wf=(radar or {}).get('wallet_follow') or {}
+    for m,c in s['coins'].items():
+        if m not in wf: continue
+        if not c.get('outcome'):
+            pk=R.peak_since(radar,m,c['at'],WINDOW_HOURS)
+            if pk: c['peak']=max(c.get('peak') or 0,pk)
+        v=wf[m]
+        if 'flippers' not in c and v.get('wallets_1h') is not None and v.get('at_1h','')>c['at']:
+            still={w[0] for w in v['wallets_1h']}
+            c['flippers']=[w[0] for w in c.get('wallets') or [] if w[0] not in still]
+
+def follow(s, now, fetch=R.get, log=print, radar=None):
     """Update the peak price of every coin still in its window and decide the ones that ran or whose window ended."""
+    merge_radar(s,radar)
     live=[(m,c) for m,c in s['coins'].items() if not c.get('outcome')]
     done=[]
     for i in range(0,len(live),30):
@@ -108,8 +124,9 @@ def tally(s):
     for m,c in s['coins'].items():
         if c.get('outcome') not in ('win','rug','flat'): continue
         for a,pct,*_ in c.get('wallets') or []:
-            e=w.setdefault(a,{'wins':0,'rugs':0,'flat':0,'coins':[]})
+            e=w.setdefault(a,{'wins':0,'rugs':0,'flat':0,'coins':[],'flips':0,'flip_checked':0})
             e[{'win':'wins','rug':'rugs','flat':'flat'}[c['outcome']]]+=1
+            if 'flippers' in c: e['flip_checked']+=1; e['flips']+=a in c['flippers']
             e['coins'].append((c['at'],c['symbol'],m,c['outcome'],R.num(pct),round(c['peak']/c['price'],2)))
     for e in w.values():
         e['coins'].sort(reverse=True); n=e['wins']+e['rugs']+e['flat']
@@ -210,7 +227,7 @@ def export(s, w, flagged, now):
 # --- run ----------------------------------------------------------------------------------------------------------------------
 def run(s, radar, now, flagged=frozenset(), fetch=R.get, send=None, post=None, edit=None, log=print):
     send=send or (lambda p: R.deliver(HOOK,p) if HOOK else print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:400]) or True)
-    new=ingest(s,radar); done=follow(s,now,fetch,log)
+    new=ingest(s,radar); done=follow(s,now,fetch,log,radar)
     w=tally(s); sm=ranked(w,'smart',flagged); smart=dict(sm)
     new_smart=[]
     for a,e in sm:                                                    # 🧠 wallets that just became smart

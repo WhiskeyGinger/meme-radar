@@ -9,6 +9,7 @@ and no swap or order code, and must never get any. High risk, research only. Not
 import collections, datetime as dt, json, os, re, sys, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import missed as MS                                              # 🕳️ silent log of coins the safety checks turned down
 import botsim as B                                               # bot dry run: read-only quotes, see botsim.py
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
@@ -366,6 +367,43 @@ def observe_wallets(s, mint, p, cache, now):
     f=cache['facts']
     s.setdefault('wallet_obs',{})[mint]={'symbol':p['symbol'],'pool':p['pool'],'at':now.isoformat(),'price':p['price'],'liq':p['liq'],
                                          'ok':cache['ok'],'wallets':f['wallets'],'creator':f.get('creator'),'creator_coins':f.get('creator_coins') or []}
+
+WF_EVERY=10            # minutes between price samples of checked graduates (🧠 Smart Money / 🏅 creators read them)
+WF_HOURS=25            # how long each coin is sampled
+WF_RECHECK=(50,120)    # minutes after the first check when the second wallet snapshot is taken
+WF_RECHECKS=3          # RugCheck re-lookups per pass, so the radar's own checks keep their budget
+
+def follow_wallet_coins(s, now, fetch, log=print):
+    """Silent data for the wallet scanners (2026-12-07). For every graduate in wallet_obs:
+      * price every WF_EVERY minutes for WF_HOURS (wallet_follow[mint]['px'] = [[iso, price], ...]) so a spike shorter than an
+        hour still counts as a runner (their own scans read prices only once an hour);
+      * a second top-wallet snapshot WF_RECHECK minutes after the first check ('wallets_1h'), so wallets that sold right away
+        (flippers) can be told apart from wallets that kept holding.
+    Kept apart from wallet_obs because observe_wallets replaces that entry on every re-check. Never raises; posts nothing."""
+    last=s.get('wf_at')
+    if last and (now-dt.datetime.fromisoformat(last)).total_seconds()<WF_EVERY*60: return
+    s['wf_at']=now.isoformat(); wf=s.setdefault('wallet_follow',{})
+    for m,o in (s.get('wallet_obs') or {}).items():
+        if m not in wf and o.get('pool') and o.get('price'): wf[m]={'at':o['at'],'pool':o['pool'],'px':[]}
+    age=lambda v:(now-dt.datetime.fromisoformat(v['at'])).total_seconds()/60
+    live=[(m,v) for m,v in wf.items() if age(v)<=WF_HOURS*60]
+    for i in range(0,len(live),30):
+        chunk=live[i:i+30]
+        try: px={q['pool']:q['price'] for q in pools(fetch(GT+'pools/multi/'+','.join(v['pool'] for _,v in chunk)+'?include=base_token'))}
+        except Exception as e: log('wallet follow price error',type(e).__name__); continue
+        for m,v in chunk:
+            if px.get(v['pool']): v['px'].append([now.isoformat(),px[v['pool']]])
+    due=[(m,v) for m,v in wf.items() if 'wallets_1h' not in v and WF_RECHECK[0]<=age(v)<=WF_RECHECK[1]]
+    for m,v in sorted(due,key=lambda x:x[1]['at'])[:WF_RECHECKS]:
+        try: v['wallets_1h']=top_wallets(fetch(RC_FULL%m),v['pool']); v['at_1h']=now.isoformat()
+        except Exception as e: log('wallet recheck',m[:6],getattr(e,'code',type(e).__name__))
+        finally: sleep_between(1.5)
+
+def peak_since(radar, mint, since, hours):
+    """Highest 10-minute sample of a coin from `since` to `since`+hours (None if there are none)."""
+    t0=dt.datetime.fromisoformat(since); t1=(t0+dt.timedelta(hours=hours)).isoformat()
+    xs=[p for t,p in ((radar.get('wallet_follow') or {}).get(mint) or {}).get('px') or [] if since<=t<=t1 and p]
+    return max(xs) if xs else None
 
 def grad_deep(info, report, pool, now):
     """The cached result of a graduate's deep lookup: safety verdict, the numbers behind it, socials."""
@@ -890,7 +928,9 @@ def save(s, now, path=STATE_PATH):
     s['grads']={k:v for k,v in (s.get('grads') or {}).items() if v['born']>=cut}
     obs=(now-dt.timedelta(hours=WALLET_OBS_HOURS)).isoformat()      # 🛡️ Rug Intel copies these into its own record every hour
     s['wallet_obs']={k:v for k,v in (s.get('wallet_obs') or {}).items() if v['at']>=obs}
+    s['wallet_follow']={k:v for k,v in (s.get('wallet_follow') or {}).items() if v['at']>=obs}
     old=int((now-dt.timedelta(hours=6)).timestamp()); s['pumpborn']={k:v for k,v in (s.get('pumpborn') or {}).items() if v>=old}
+    MS.prune(s,now)
     keep=(now-dt.timedelta(days=30)).isoformat()                 # trades are the paper ledger: never pruned
     s['alerted']={k:v for k,v in s['alerted'].items() if v>=keep}
     Path(path).parent.mkdir(parents=True,exist_ok=True); Path(path).write_text(json.dumps(s,default=str))
@@ -1023,7 +1063,9 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
             except Exception: holders=0
         if holders: s['holders'].setdefault(p['mint'],[]).append((now.isoformat(),holders)); s['holders'][p['mint']]=s['holders'][p['mint']][-20:]
         if dry: log('CHECKED',p['symbol'],sc,'curve' if on_curve(p) else 'liq %d'%p['liq'],'PASS' if ok else 'FAIL',[t for t,good in checks if not good] or '')
-        if not ok: continue
+        if not ok:
+            if not dry: MS.record(s,p,sc,checks,now)                   # 🕳️ data only: never posted or traded
+            continue
         if sc<ALERT_AT or quiet:                                          # near miss (or overnight): practice trade, never posted
             if sc>=PRACTICE_AT and not any(t['mint']==p['mint'] and t.get('practice') for t in s['trades']):
                 open_practice(s,p,now,fetch,clock,score_=sc)
@@ -1033,6 +1075,12 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
         if send(HOOK,payload([alert(p,sc,parts,age,checks,holders,cluster(p)),buy_embed(p,now)],buy=p['mint'])):
             s['alerted'][p['mint']]=now.isoformat(); open_after_post(s,p,now,fetch,clock,score_=sc,quote=quote); posts+=1
     if GRAD_ON: posts+=check_graduates(s,now,fetch,send,log,dry,quiet,clock)
+    if not dry:
+        try: follow_wallet_coins(s,now,fetch,log)
+        except Exception as e: log('wallet follow error',type(e).__name__)
+    if not dry:
+        try: MS.follow(s,now,fetch,pools,GT,inc)
+        except Exception as e: log('missed follow error',type(e).__name__)
     # paper trades: refresh prices for open positions (up to 30 pools per call)
     opens=[t for t in s['trades'] if t['status'] in ('open','buying','selling')]
     for i in range(0,len(opens),30):
@@ -1111,5 +1159,5 @@ def main():
             keep(s,now); time.sleep(POLL)
     finally: keep(s,dt.datetime.now(dt.timezone.utc))
     print('speed: scan every %ds · GeckoTerminal pacing waited %.0fs · rate-limited (429) answers: %s'%(POLL,GT_PACE.waited,RATE_LIMITED or 'none'))
-    print(json.dumps({'alerts':total,'record':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s)}))
+    print(json.dumps({'alerts':total,'record':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s),'missed':MS.summary(s)}))
 if __name__=='__main__': main()
