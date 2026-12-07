@@ -186,6 +186,14 @@ LIST_URL='https://github.com/WhiskeyGinger/meme-radar/blob/smart-data/smart.md' 
 def list_button(n):
     return [{'type':1,'components':[{'type':2,'style':5,'label':'📋 See all %d wallets'%n,'url':LIST_URL}]}]
 
+def with_list(rows, n):
+    """Add the 📋 full-list button to a message's first button row (or a new row), so every post can open the list."""
+    rows=[dict(r,components=list(r['components'])) for r in rows or []]
+    btn=list_button(n)[0]['components'][0]
+    if rows and len(rows[0]['components'])<5: rows[0]['components'].append(btn)
+    else: rows.append({'type':1,'components':[btn]})
+    return rows
+
 def list_md(w, flagged, now):
     """Every smart and watched wallet as a page (smart.md on the smart-data branch, opened by the board's button)."""
     sm=ranked(w,'smart',flagged); wa=ranked(w,'watch',flagged)
@@ -252,13 +260,13 @@ def export(s, w, flagged, now):
 def run(s, radar, now, flagged=frozenset(), fetch=R.get, send=None, post=None, edit=None, log=print):
     send=send or (lambda p: R.deliver(HOOK,p) if HOOK else print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:400]) or True)
     new=ingest(s,radar); done=follow(s,now,fetch,log,radar)
-    w=tally(s); sm=ranked(w,'smart',flagged); smart=dict(sm)
+    w=tally(s); sm=ranked(w,'smart',flagged); smart=dict(sm); n=len(sm)+len(ranked(w,'watch',flagged))
     new_smart=[]
     for a,e in sm:                                                    # 🧠 wallets that just became smart
         if a in s['smart']: s['smart'][a].update(wins=e['wins'],n=e['n']); continue
         if len(new_smart)>=MAX_ALERTS: break                          # the rest are announced next run
         if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[wallet_embed(a,e,now)],
-                 'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Wallet on Solscan','url':SOLSCAN%a}]}]}):
+                 'components':with_list([{'type':1,'components':[{'type':2,'style':5,'label':'Wallet on Solscan','url':SOLSCAN%a}]}],n)}):
             s['smart'][a]={'at':now.isoformat(),'wins':e['wins'],'n':e['n']}; new_smart.append(a)
     coin_alerts=[]
     for m in sorted(new,key=lambda m: s['coins'][m]['at']):           # 💰 smart wallets in a coin the radar just checked
@@ -266,7 +274,7 @@ def run(s, radar, now, flagged=frozenset(), fetch=R.get, send=None, post=None, e
         if m in s['alerted'] or c.get('outcome') or hours_since(c['at'],now)>2: continue   # already ran / old snapshot: not news
         hits=[(a,R.num(pct),tr) for a,pct,*tr in c['wallets'] if a in smart]
         if not hits or len(coin_alerts)>=MAX_ALERTS: continue
-        if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[coin_embed(m,c,hits,w,now)],'components':coin_buttons(m,c)}):
+        if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[coin_embed(m,c,hits,w,now)],'components':with_list(coin_buttons(m,c),n)}):
             s['alerted'][m]=now.isoformat(); coin_alerts.append(c['symbol'])
     s['last_run']=now.isoformat()
     board=update_board(s,board_payload(s,w,flagged,now),post,edit)
