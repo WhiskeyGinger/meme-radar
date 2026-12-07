@@ -167,7 +167,7 @@ def board_payload(s, w, now):
     fields=[{'name':'📡 Coverage','value':'\n'.join(cov_lines),'inline':False}]
     if fl:
         lines=[row(i+1,a,e,now) for i,(a,e) in enumerate(fl[:BOARD_ROWS])]
-        if len(fl)>BOARD_ROWS: lines.append('…and %d more in flagged.json'%(len(fl)-BOARD_ROWS))
+        if len(fl)>BOARD_ROWS: lines.append('…and %d more · tap **📋 See all** below'%(len(fl)-BOARD_ROWS))
         fields.append({'name':'🚩 Flagged wallets · %d'%len(fl),'value':'\n'.join(lines)[:1024],'inline':False})
     else:
         fields.append({'name':'🚩 Flagged wallets · 0','value':'None yet. A wallet is flagged after %d+ collapsed coins with a %d%%+ collapse rate. '
@@ -178,7 +178,8 @@ def board_payload(s, w, now):
                    'Flagged = %d+ collapses at a %d%%+ rate; watch = 2. Pools, exchanges and programs are excluded.'%(round(100*COLLAPSE),MIN_RUGS,round(100*MIN_RATE)),'inline':False})
     return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'🛡️ Rug Intel · Wallet Watchlist','color':AMBER,
             'description':'Wallets that keep showing up in Solana meme coins that collapse. Check a coin\'s top holders against this list before you buy.',
-            'fields':fields,'footer':{'text':FOOTER+' · updated hourly'},'timestamp':now.isoformat()}]}
+            'fields':fields,'footer':{'text':FOOTER+' · updated hourly'},'timestamp':now.isoformat()}],
+            'components':list_button(len(fl)+len(wa))}
 
 def update_board(s, p, post=None, edit=None):
     if not HOOK: print('[no webhook] board:',json.dumps(p,ensure_ascii=False)[:400]); return 'no_webhook'
@@ -191,6 +192,33 @@ def update_board(s, p, post=None, edit=None):
     mid=post(p)
     if mid: b['id']=mid; return 'posted'
     return 'post_failed'
+
+LIST_URL='https://github.com/WhiskeyGinger/meme-radar/blob/wallets-data/flagged.md'   # full list, rewritten every run
+
+def list_button(n):
+    return [{'type':1,'components':[{'type':2,'style':5,'label':'📋 See all %d wallets'%n,'url':LIST_URL}]}]
+
+def names(syms):
+    """'$JESUS ×7, $WARREN ×4' – repeats counted, most first."""
+    c={}
+    for x in syms: x=(x or '?').replace('|','')[:14]; c[x]=c.get(x,0)+1
+    return ', '.join('$%s%s'%(k,' ×%d'%n if n>1 else '') for k,n in sorted(c.items(),key=lambda kv:-kv[1]))
+
+def list_md(w, now):
+    """Every flagged and watched wallet as a page (flagged.md on the wallets-data branch, opened by the board's button)."""
+    fl=ranked(w,'flagged'); wa=ranked(w,'watch')
+    def table(rows):
+        out=['| # | Wallet | Collapsed | Rate | Last seen | Coins that collapsed |','|---:|---|---:|---:|---|---|']
+        for i,(a,e) in enumerate(rows):
+            coins=names(sym for _,sym,_,o,_ in e['coins'] if o=='rug')
+            out.append('| %d | [`%s`](%s) | %d of %d | %d%% | %s | %s |'%(i+1,short(a),SOLSCAN%a,e['rugs'],e['rugs']+e['ok'],round(100*e['rate']),ago(e['last'],now),coins[:200] or '–'))
+        return out
+    md=['# 🛡️ Rug Intel · all wallets','',"Wallets that keep showing up in Solana meme coins that collapse. Tap a wallet to open it on Solscan. "
+        'Updated %s UTC (every hour).'%now.strftime('%b %d, %H:%M'),'',
+        '**%d flagged** (%d+ collapsed coins at a %d%%+ collapse rate) · **%d on watch** (2 collapses)'%(len(fl),MIN_RUGS,round(100*MIN_RATE),len(wa)),'',
+        '## 🚩 Flagged · %d'%len(fl),'']+(table(fl) if fl else ['None yet.'])+['','## 🔎 On watch · %d'%len(wa),'']+(table(wa) if wa else ['None yet.'])+\
+       ['','*Research only · not advice. A repeat pattern fits a rug crew\'s helper wallet, but can also be a bot.*','']
+    return '\n'.join(md)
 
 def flagged_export(s, w, now):
     """What the radar reads (flagged.json on the wallets-data branch)."""
@@ -222,6 +250,7 @@ def main():
     save(s,now)
     Path('out').mkdir(exist_ok=True)
     Path('out/flagged.json').write_text(json.dumps(flagged_export(s,tally(s),now),indent=1))
+    Path('out/flagged.md').write_text(list_md(tally(s),now))
     print(json.dumps(out),flush=True)
 
 if __name__=='__main__': main()
