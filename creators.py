@@ -89,8 +89,8 @@ def lookup_history(s, now, fetch=R.get, log=print, limit=LOOKUPS):
         c['history_at']=now.isoformat(); done.append(cr)
     return done
 
-def follow(s, now, fetch=R.get, log=print):
-    return S.follow(s,now,fetch,log)                                   # same 24 h rule as 🧠 Smart Money: 2x ran, ≤10% collapsed
+def follow(s, now, fetch=R.get, log=print, radar=None):
+    return S.follow(s,now,fetch,log,radar)                                   # same 24 h rule as 🧠 Smart Money: 2x ran, ≤10% collapsed
 
 def tally(s):
     """creator -> record over their other coins (history) and the graduates we followed (ours)."""
@@ -190,7 +190,7 @@ def export(s, t, now):
 
 def run(s, radar, now, fetch=R.get, send=None, post=None, edit=None, log=print):
     send=send or (lambda p: R.deliver(HOOK,p) if HOOK else print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:300]) or True)
-    new=ingest(s,radar); looked=lookup_history(s,now,fetch,log); done=follow(s,now,fetch,log)
+    new=ingest(s,radar); looked=lookup_history(s,now,fetch,log); done=follow(s,now,fetch,log,radar)
     t=tally(s); pr=ranked(t,'proven'); proven=dict(pr); new_proven=[]
     for cr,e in pr:
         if cr in s['proven']: s['proven'][cr].update(good=e['good'],coins=e['coins']); continue
