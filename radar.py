@@ -433,6 +433,12 @@ def socials_of(info):
     names=[n for n,k in (('X','twitter_handle'),('Telegram','telegram_handle'),('website','websites')) if info.get(k)]
     return pts, names
 
+def why_line(sc, checks):
+    """💡 Why: one plain-English line for beginners on graduate alerts (2026-12-07). Wording only."""
+    ok=sum(1 for _,good in checks if good)
+    return ('💡 **Why:** buyers kept coming after it left Pump.fun (score %d/100) and it passed %d of %d safety checks. '
+            'Most new coins still crash fast, so this is a $10 paper test with a stop loss, never advice.')%(sc,ok,len(checks))
+
 def grad_alert(p, sc, held, age_min, speed_min, checks, holders, names):
     lines=['Left Pump.fun **%dm ago**%s · Liquidity %s · MC %s'%(age_min,' (filled its curve in %s)'%_held(dt.timedelta(minutes=speed_min)) if speed_min is not None else '',usd(p['liq']),usd(p['mcap'])),
            'Last 15m: %d buyers · %d%% buys · volume %s'%(p['buyers15'],round(100*p['buys15']/max(1,p['buys15']+p['sells15'])),usd(p['vol15'])),
@@ -440,7 +446,7 @@ def grad_alert(p, sc, held, age_min, speed_min, checks, holders, names):
            ' · '.join(('✅ ' if ok else '⚠️ ')+t for t,ok in checks)]
     if holders: lines.append('👥 %s holders'%f'{holders:,}')
     lines.append('🔗 '+(', '.join(names) if names else 'no socials listed'))
-    lines+=['Score **%d**/100'%sc,
+    lines+=['Score **%d**/100'%sc,why_line(sc,checks),
             '[DexScreener](https://dexscreener.com/solana/%s) · [RugCheck](https://rugcheck.xyz/tokens/%s)'%(p['pool'],p['mint']),'`%s`'%p['mint']]
     return {'title':'🎓 GRADUATE · $%s'%p['symbol'][:20],'description':'\n'.join(lines),'color':3447003,
             'footer':{'text':'Just left Pump.fun · very high risk · paper trade only · not advice'}}
