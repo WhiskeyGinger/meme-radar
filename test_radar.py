@@ -408,7 +408,7 @@ class GraduatesMembersChannel(unittest.TestCase):
         self.assertEqual(n,1); self.assertEqual(len(sent),2)          # owner's channel, then the members channel
         own,mem=sent
         self.assertEqual(own['content'],'<@&123>'); self.assertEqual(mem['content'],'<@&777>')
-        self.assertEqual(mem['allowed_mentions'],{'parse':[],'roles':['777']}); self.assertEqual(mem['embeds'],own['embeds'])
+        self.assertEqual(mem['allowed_mentions'],{'parse':[],'roles':['777']}); self.assertEqual(mem['embeds'],[R.testing_label(e) for e in own['embeds']])
         self.assertEqual(mem['components'],own['components']); self.assertEqual(len(s['trades']),1)
     def test_no_members_role_means_no_ping(self):
         R.GRAD_PING_ROLE_ID=''

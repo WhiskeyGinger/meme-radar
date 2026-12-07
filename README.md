@@ -88,6 +88,16 @@ the real trade is sold. Each strategy is also scored on only the coins the rug t
 Results: a 🧪 Strategy lab board in the private radar channel (one message, edited in place), a 🧪 field on the 📊 scoreboard and
 `strategy_lab` in `summary.json`. It never posts an alert, changes a trade or buys anything. Strategies: `STRATEGIES` in `lab.py`.
 
+**🧪 Strategy lab replay (`replay.py`, workflow `replay.yml`, from 2026-12-07).** Runs every lab strategy over the 1-minute
+price history (GeckoTerminal candles) of each finished v2 trade from before the live lab started, so the strategies can be compared
+on hundreds of past coins right away. Within a minute the price is read open → low → high → close, so stops are checked before
+targets. Candles are cached on the `replay-data` branch (fetched once per coin, 15 calls/min). Posts one 🧪 replay board to the
+private radar channel, edited in place. Runs daily and on demand.
+
+**🧪 Testing label on members' Graduates (from 2026-12-07).** The members channel copy of each 🎓 BUY/SELL and its scoreboard
+carry a 🧪 TESTING label saying the signals are still being tested and are down on paper so far. The owner's channel is unchanged.
+`MEMBERS_TESTING=off` removes it.
+
 **🤖 Bot dry run channel (optional).** Set the secret `DISCORD_BOT_WEBHOOK` to a webhook in a private channel and the dry run
 posts there too: a 🤖 Would BUY card per signal (tokens, price impact, instant round-trip cost), a 🤖 Would SELL card when the
 paper trade sells (bot result vs paper result, or "couldn't sell" for a drained pool), and one 📊 scoreboard edited in place.
