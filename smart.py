@@ -37,9 +37,21 @@ GREEN=0x3DDC84; GOLD=0xF2C230
 def env(name, default): return float(os.environ.get(name,'') or default)
 WINDOW_HOURS=env('SMART_WINDOW_HOURS',24); GIVE_UP_HOURS=env('SMART_GIVE_UP_HOURS',30)
 WIN_X=env('SMART_WIN_X',2.0); COLLAPSE=env('SMART_COLLAPSE',0.10)
-MIN_WINS=int(env('SMART_MIN_WINS',3)); WATCH_WINS=2; MIN_RATE=env('SMART_MIN_RATE',0.40); MAX_RUG_RATE=env('SMART_MAX_RUG_RATE',0.25)
+MIN_WINS=int(env('SMART_MIN_WINS',5)); WATCH_WINS=int(env('SMART_WATCH_WINS',3)); MIN_RATE=env('SMART_MIN_RATE',0.40); MAX_RUG_RATE=env('SMART_MAX_RUG_RATE',0.25)
 MIN_PCT=env('SMART_MIN_PCT',0.3)                       # a wallet must hold at least this % of supply at the check to count
 MAX_ALERTS=3; BOARD_ROWS=12; WATCH_ROWS=6; KEEP_DAYS=60
+# 🤖 v2 screen (2026-12-08): bots, flippers, insiders, twins and losing wallets never count, however many runners they held.
+BOT_TX_DAY=int(env('SMART_BOT_TX_DAY',300))          # 300+ transactions in the last 24 h = a bot
+FLIP_RATE=env('SMART_FLIP_RATE',0.6); FLIP_MIN=3     # gone from the top holders ~1 h after the check in 60%+ of 3+ checked coins
+INSIDER_RATE=env('SMART_INSIDER_RATE',0.5)           # labelled insider by RugCheck in half or more of its coins (at least 2)
+TWIN_MIN=3                                           # same 3+ coins as an earlier wallet, nothing else = the same person
+PNL_MIN_CLOSED=5                                     # with HELIUS_API_KEY: 5+ sold-out coins and a loss after fees = loser
+SCREEN_HOURS=24; SCREEN_MAX=25                       # re-check a wallet once a day; at most 25 lookups per run
+RPC=os.environ.get('SOLANA_RPC','https://api.mainnet-beta.solana.com'); HELIUS_KEY=os.environ.get('HELIUS_API_KEY','').strip()
+REASONS={'bot':'🤖 bot (trades around the clock)','flipper':'⚡ flipper (sells within the hour)','insider':'🕵️ insider (launch-team wallet)',
+         'twin':'👯 twin of another wallet','loser':'📉 loses money after fees'}
+READY_TRADES=int(env('SMART_READY_TRADES',30)); READY_EDGE=env('SMART_READY_EDGE',0.10)
+SUMMARY_PATH=Path(os.environ.get('RADAR_SUMMARY','.state/radar-summary.json'))
 
 SOLSCAN='https://solscan.io/account/%s'; RUGCHECK='https://rugcheck.xyz/tokens/%s'; POOL='https://www.geckoterminal.com/solana/pools/%s'
 
@@ -53,7 +65,7 @@ def ago(iso, now):
 def load(path=STATE_PATH):
     try: s=json.loads(Path(path).read_text())
     except (OSError,ValueError): s={}
-    for k,v in (('coins',{}),('smart',{}),('alerted',{}),('board',{})): s.setdefault(k,v)
+    for k,v in (('coins',{}),('smart',{}),('alerted',{}),('board',{}),('screen',{})): s.setdefault(k,v)
     return s
 
 def save(s, now, path=STATE_PATH):
@@ -124,7 +136,8 @@ def tally(s):
     for m,c in s['coins'].items():
         if c.get('outcome') not in ('win','rug','flat'): continue
         for a,pct,*_ in c.get('wallets') or []:
-            e=w.setdefault(a,{'wins':0,'rugs':0,'flat':0,'coins':[],'flips':0,'flip_checked':0})
+            e=w.setdefault(a,{'wins':0,'rugs':0,'flat':0,'coins':[],'flips':0,'flip_checked':0,'insider':0})
+            e['insider']+=bool(_[0]) if _ else 0
             e[{'win':'wins','rug':'rugs','flat':'flat'}[c['outcome']]]+=1
             if 'flippers' in c: e['flip_checked']+=1; e['flips']+=a in c['flippers']
             e['coins'].append((c['at'],c['symbol'],m,c['outcome'],R.num(pct),round(c['peak']/c['price'],2)))
@@ -134,8 +147,90 @@ def tally(s):
     return w
 
 def tier(e, flagged=frozenset(), addr=None):
-    if addr in flagged or e['rate']<MIN_RATE or e['rug_rate']>MAX_RUG_RATE: return None
+    if addr in flagged or e.get('screened') or e['rate']<MIN_RATE or e['rug_rate']>MAX_RUG_RATE: return None
     return 'smart' if e['wins']>=MIN_WINS else ('watch' if e['wins']>=WATCH_WINS else None)
+
+# --- 🤖 v2 screen ---------------------------------------------------------------------------------------------------------------
+def _rpc(method, params, opener=None):
+    import urllib.request
+    opener=opener or urllib.request.urlopen
+    req=urllib.request.Request(RPC,data=json.dumps({'jsonrpc':'2.0','id':1,'method':method,'params':params}).encode(),
+                               headers={'Content-Type':'application/json','User-Agent':'SmartMoney/2.0'})
+    with opener(req,timeout=30) as r: return json.loads(r.read()).get('result')
+
+def tx_per_day(addr, now, rpc=_rpc):
+    """Transactions in the last 24 h (counted up to 1,000), or None if the RPC can't be read."""
+    try: sigs=rpc('getSignaturesForAddress',[addr,{'limit':1000}]) or []
+    except Exception: return None
+    cut=(now-dt.timedelta(hours=24)).timestamp()
+    return sum(1 for x in sigs if (x.get('blockTime') or 0)>=cut)
+
+def helius_pnl(addr, get=None, pages=3):
+    """(closed coins, realized SOL after fees) from Helius's parsed swaps, or None without HELIUS_API_KEY / on error.
+    Per coin: SOL paid to buy vs SOL received selling; a coin counts once 90%+ of what was bought is sold."""
+    if not HELIUS_KEY: return None
+    get=get or R.get; pos={}; before=''
+    try:
+        for _ in range(pages):
+            txs=get('https://api.helius.xyz/v0/addresses/%s/transactions?api-key=%s&type=SWAP&limit=100%s'%(addr,HELIUS_KEY,before))
+            if not txs: break
+            for t in txs:
+                sol=sum(a.get('nativeBalanceChange',0) for a in t.get('accountData') or [] if a.get('account')==addr)/1e9; tok={}
+                for a in t.get('accountData') or []:
+                    for b in a.get('tokenBalanceChanges') or []:
+                        if b.get('userAccount')!=addr: continue
+                        r=b.get('rawTokenAmount') or {}; amt=int(r.get('tokenAmount') or 0)/10**int(r.get('decimals') or 0)
+                        tok[b['mint']]=tok.get(b['mint'],0)+amt
+                sol+=tok.pop('So11111111111111111111111111111111111111112',0)
+                ch={k:v for k,v in tok.items() if abs(v)>1e-12}
+                if len(ch)!=1 or abs(sol)<0.001: continue
+                m,d=next(iter(ch.items())); p=pos.setdefault(m,[0.0,0.0,0.0,0.0])   # spent, got, bought, sold
+                if d>0 and sol<0: p[0]+=-sol; p[2]+=d
+                elif d<0 and sol>0: p[1]+=sol; p[3]+=-d
+            before='&before='+txs[-1]['signature']
+    except Exception: return None
+    closed=[p for p in pos.values() if p[2]>0 and p[3]>=0.9*p[2]]
+    return len(closed),round(sum(p[1]-p[0] for p in closed),3)
+
+def screen(s, w, now, rpc=_rpc, pnl=helius_pnl, log=print, lookup=True):
+    """Mark wallets that must never count as smart (e['screened'] = reason). Free checks from our own record (flipper, insider,
+    twin) run on every wallet; the RPC checks (bot, loser) run only on wallets with WATCH_WINS+ runners, cached SCREEN_HOURS."""
+    seen={}
+    for a,e in sorted(w.items(),key=lambda x:(x[1]['coins'][-1][0] if x[1]['coins'] else '',x[0])):   # oldest first keeps the original
+        if e.get('flip_checked',0)>=FLIP_MIN and e.get('flips',0)>=FLIP_RATE*e['flip_checked']: e['screened']='flipper'; continue
+        if e.get('insider',0)>=2 and e['insider']>=INSIDER_RATE*e['n']: e['screened']='insider'; continue
+        key=tuple(sorted(m for _,_,m,_,_,_ in e['coins']))
+        if len(key)>=TWIN_MIN:
+            if key in seen: e['screened']='twin'; e['twin_of']=seen[key]; continue
+            seen[key]=a
+    lookups=0
+    for a,e in w.items():
+        if e.get('screened') or e['wins']<WATCH_WINS: continue
+        c=s['screen'].get(a)
+        if not c or hours_since(c['at'],now)>=SCREEN_HOURS:
+            if not lookup or lookups>=SCREEN_MAX:
+                if not c: continue
+            else:
+                lookups+=1; c={'at':now.isoformat(),'tx24':tx_per_day(a,now,rpc),'pnl':pnl(a)}; s['screen'][a]=c
+        if c.get('tx24') is not None and c['tx24']>=BOT_TX_DAY: e['screened']='bot'
+        elif c.get('pnl') and c['pnl'][0]>=PNL_MIN_CLOSED and c['pnl'][1]<0: e['screened']='loser'
+        e['verified']=bool(c.get('pnl'))
+    keep=(now-dt.timedelta(days=7)).isoformat(); s['screen']={k:v for k,v in s['screen'].items() if v['at']>=keep}
+    return {r:sum(1 for e in w.values() if e.get('screened')==r) for r in REASONS}
+
+def ready_check(s, summary, now):
+    """✅ once, when graduates with smart holders have READY_TRADES+ finished trades and beat the rest by READY_EDGE in average
+    return with no more rugs per trade. Returns the embed to post, or None."""
+    sig=(summary or {}).get('smart_signal') or {}; a=sig.get('with_smart') or {}; b=sig.get('without') or {}
+    if s.get('ready_posted') or (a.get('trades') or 0)<READY_TRADES or not b.get('trades'): return None
+    ra,rb=a.get('avg_return'),b.get('avg_return')
+    if ra is None or rb is None or ra-rb<READY_EDGE or a['rugs']/a['trades']>b['rugs']/b['trades']: return None
+    s['ready_posted']=now.isoformat()
+    return {'title':'✅ Smart wallets ready for review','color':GREEN,
+            'description':'🎓 Graduates holding smart wallets: **%d trades, avg %+.0f%%**. Without: **%d trades, avg %+.0f%%**.\n'
+                          'That clears the bar (%d+ trades, %d+ points better, no more rugs). Claude will review the data and propose '
+                          'a score boost in a PR; nothing changes for members until you OK it.'%(a['trades'],100*ra,b['trades'],100*rb,READY_TRADES,round(100*READY_EDGE)),
+            'footer':{'text':FOOTER},'timestamp':now.isoformat()}
 
 def ranked(w, which, flagged=frozenset()):
     return sorted(((a,e) for a,e in w.items() if tier(e,flagged,a)==which),key=lambda x:(-x[1]['wins'],-x[1]['rate'],x[1]['rugs'],x[0]))
@@ -206,10 +301,10 @@ def list_md(w, flagged, now):
         return out
     md=['# 🧠 Smart Money · all wallets','','Wallets that keep holding Solana meme coins early, before they run. Tap a wallet to open it on Solscan. '
         'Updated %s UTC (every hour).'%now.strftime('%b %d, %H:%M'),'',
-        '**%d smart** (%d+ coins that ran %gx at a %d%%+ runner rate, ≤%d%% collapsed) · **%d on watch** (2 runners)'%(len(sm),MIN_WINS,WIN_X,round(100*MIN_RATE),round(100*MAX_RUG_RATE),len(wa)),'',
+        '**%d smart** (%d+ coins that ran %gx at a %d%%+ runner rate, ≤%d%% collapsed) · **%d on watch** (%d+ runners)'%(len(sm),MIN_WINS,WIN_X,round(100*MIN_RATE),round(100*MAX_RUG_RATE),len(wa),WATCH_WINS),'',
         '## 🧠 Smart · %d'%len(sm),'']+(table(sm) if sm else ['None yet.'])+['','## 👀 On watch · %d'%len(wa),'']+(table(wa) if wa else ['None yet.'])+\
        ['','*Quick sells = times the wallet was gone from the top holders about an hour after our check (a flipper sign).*',
-        '*Research only · not advice. Wallets on the 🛡️ Rug Intel flagged list are left out.*','']
+        '*Research only · not advice. Bots, flippers, insiders, twins, wallets that lose money after fees and the 🛡️ Rug Intel flagged list are left out.*','']
     return '\n'.join(md)
 
 def board_payload(s, w, flagged, now):
@@ -217,6 +312,8 @@ def board_payload(s, w, flagged, now):
     cov_lines=['**%d** graduates tracked · **%d** decided · **%d** still being followed'%(cov['coins'],cov['decided'],cov['following']),
                '**%d** ran %gx+ · **%d** collapsed · **%d** flat%s'%(cov['runners'],WIN_X,cov['collapsed'],cov['flat'],
                ' · base runner rate **%d%%**'%round(100*cov['runner_rate']) if cov['runner_rate'] is not None else '')]
+    dr=s.get('dropped') or {}
+    if any(dr.values()): cov_lines.append('🧹 Left out: '+' · '.join('%d %s'%(v,REASONS[k].split(' (')[0]) for k,v in dr.items() if v))
     fields=[{'name':'📡 Coverage','value':'\n'.join(cov_lines),'inline':False}]
     if sm:
         lines=[row(i+1,a,e,now) for i,(a,e) in enumerate(sm[:BOARD_ROWS])]
@@ -228,8 +325,9 @@ def board_payload(s, w, flagged, now):
     if wa: fields.append({'name':'👀 On watch · %d'%len(wa),'value':'\n'.join(row(i+1,a,e,now) for i,(a,e) in enumerate(wa[:WATCH_ROWS]))[:1024],'inline':False})
     fields.append({'name':'📘 Method','value':'Top wallets of each new Pump.fun graduate are recorded **when our scanner checks it**. '
                    'The price is then followed for %dh: %gx or more = ran, ≤%d%% left = collapsed, else flat. '
-                   'Smart = %d+ runners at a %d%%+ runner rate and ≤%d%% collapsed; watch = 2. Rug Intel\'s flagged wallets never count.'%(
-                   WINDOW_HOURS,WIN_X,round(100*COLLAPSE),MIN_WINS,round(100*MIN_RATE),round(100*MAX_RUG_RATE)),'inline':False})
+                   'Smart = %d+ runners at a %d%%+ runner rate and ≤%d%% collapsed; watch = %d. Bots, flippers, insiders, twins, losing wallets '
+                   'and Rug Intel\'s flagged wallets never count.'%(
+                   WINDOW_HOURS,WIN_X,round(100*COLLAPSE),MIN_WINS,round(100*MIN_RATE),round(100*MAX_RUG_RATE),WATCH_WINS),'inline':False})
     return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'🧠 Smart Money · Wallet Leaderboard','color':GREEN,
             'description':'Wallets that keep getting into Solana meme coins early, right before they run.',
             'fields':fields,'footer':{'text':FOOTER+' · updated hourly'},'timestamp':now.isoformat()}],
@@ -257,10 +355,11 @@ def export(s, w, flagged, now):
             'detail':{**{a:det(e,'watch') for a,e in wa},**{a:det(e,'smart') for a,e in sm}},'coverage':coverage(s,now)}
 
 # --- run ----------------------------------------------------------------------------------------------------------------------
-def run(s, radar, now, flagged=frozenset(), fetch=R.get, send=None, post=None, edit=None, log=print):
+def run(s, radar, now, flagged=frozenset(), fetch=R.get, send=None, post=None, edit=None, log=print, rpc=_rpc, pnl=helius_pnl, summary=None):
     send=send or (lambda p: R.deliver(HOOK,p) if HOOK else print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:400]) or True)
     new=ingest(s,radar); done=follow(s,now,fetch,log,radar)
-    w=tally(s); sm=ranked(w,'smart',flagged); smart=dict(sm); n=len(sm)+len(ranked(w,'watch',flagged))
+    w=tally(s); dropped=screen(s,w,now,rpc=rpc,pnl=pnl,log=log); sm=ranked(w,'smart',flagged); smart=dict(sm); n=len(sm)+len(ranked(w,'watch',flagged))
+    for a in [a for a in s['smart'] if a not in smart]: s['smart'].pop(a)          # a wallet that lost its place can earn a new card
     new_smart=[]
     for a,e in sm:                                                    # 🧠 wallets that just became smart
         if a in s['smart']: s['smart'][a].update(wins=e['wins'],n=e['n']); continue
@@ -276,18 +375,21 @@ def run(s, radar, now, flagged=frozenset(), fetch=R.get, send=None, post=None, e
         if not hits or len(coin_alerts)>=MAX_ALERTS: continue
         if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[coin_embed(m,c,hits,w,now)],'components':with_list(coin_buttons(m,c),n)}):
             s['alerted'][m]=now.isoformat(); coin_alerts.append(c['symbol'])
-    s['last_run']=now.isoformat()
+    rd=ready_check(s,summary,now)
+    if rd and not send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[rd]}): s.pop('ready_posted',None)
+    s['last_run']=now.isoformat(); s['dropped']=dropped
     board=update_board(s,board_payload(s,w,flagged,now),post,edit)
     return {'new_coins':len(new),'decided':len(done),'smart':len(sm),'watch':len(ranked(w,'watch',flagged)),
-            'new_smart':[short(a) for a in new_smart],'coin_alerts':coin_alerts,'board':board,'coverage':coverage(s,now)}
+            'new_smart':[short(a) for a in new_smart],'dropped':dropped,'ready':bool(rd),'coin_alerts':coin_alerts,'board':board,'coverage':coverage(s,now)}
 
 def main():
     now=dt.datetime.now(dt.timezone.utc); s=load(); flagged=load_flagged()
-    out=run(s,load_json(RADAR_PATH),now,flagged)
+    out=run(s,load_json(RADAR_PATH),now,flagged,summary=load_json(SUMMARY_PATH))
     save(s,now)
     Path('out').mkdir(exist_ok=True)
-    Path('out/smart.json').write_text(json.dumps(export(s,tally(s),flagged,now),indent=1))
-    Path('out/smart.md').write_text(list_md(tally(s),flagged,now))
+    w=tally(s); screen(s,w,now,lookup=False)          # re-apply the screen from the cache, no new lookups
+    Path('out/smart.json').write_text(json.dumps(export(s,w,flagged,now),indent=1))
+    Path('out/smart.md').write_text(list_md(w,flagged,now))
     print(json.dumps(out),flush=True)
 
 if __name__=='__main__': main()

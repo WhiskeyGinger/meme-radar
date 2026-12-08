@@ -43,6 +43,10 @@ jobs:
         run: |
           mkdir -p .state
           git fetch -q --depth=1 origin radar-data && git show FETCH_HEAD:radar.json > .state/radar-in.json || echo "radar-data not readable"
+      - name: Read the radar's summary (for the ✅ ready-for-review check)
+        continue-on-error: true
+        run: |
+          git fetch -q --depth=1 origin radar-data && git show FETCH_HEAD:summary.json > .state/radar-summary.json || rm -f .state/radar-summary.json
       - name: Load Rug Intel's flagged wallets (they never count as smart)
         continue-on-error: true
         run: |
@@ -50,6 +54,7 @@ jobs:
       - name: Tally and post
         env:
           DISCORD_SMART_WEBHOOK: ${{ secrets.DISCORD_SMART_WEBHOOK }}   # own channel; without it nothing is posted
+          HELIUS_API_KEY: ${{ secrets.HELIUS_API_KEY }}                 # optional, free plan: adds the profit-after-fees check
         run: python smart.py
       - name: 🏅 Proven creators (same data; never blocks Smart Money)
         continue-on-error: true

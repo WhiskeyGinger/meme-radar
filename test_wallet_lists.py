@@ -6,6 +6,8 @@ def smart_e(): return {'wins':3,'rugs':0,'flat':1,'n':4,'rate':0.75,'rug_rate':0
                        'coins':[(T,'MOON','m%d'%i,'win',1.0,3.2) for i in range(3)]+[(T,'MEH','x','flat',1.0,1.1)]}
 
 class Lists(unittest.TestCase):
+    def setUp(self):
+        for k,v in (('MIN_WINS',3),('WATCH_WINS',2)): old=getattr(S,k); setattr(S,k,v); self.addCleanup(setattr,S,k,old)   # v1 thresholds
     def test_rug_list_has_every_wallet_and_counts_repeats(self):
         w={'A'*44:rug_e(5),'B'*44:{**rug_e(2),'rate':1.0}}
         md=W.list_md(w,NOW)
