@@ -1,0 +1,99 @@
+"""🧠 Smart trades feed: every buy and sell by the wallets on the 🧠 Smart Money list, posted as they happen (added 2026-12-08).
+
+Runs inside the radar's loop (radar.py main), so it is live for as long as the radar runs (every POLL seconds, ~6 h per run,
+restarted hourly). Every FEED_EVERY seconds it asks the public Solana RPC for each listed wallet's newest transactions
+(getSignaturesForAddress), reads the new ones (getTransaction) and posts each swap: which wallet, BUY or SELL, which coin,
+how much SOL. Smart and on-watch wallets both count (on-watch ones are labelled). A wallet's history before it joined the list
+is never posted: the first look only records where to start. Private channel only (DISCORD_SMART_TRADES_WEBHOOK); without it
+nothing is fetched or posted. Read-only: nothing here can trade. Research only, not advice.
+"""
+import datetime as dt, json, os, time, urllib.request
+from pathlib import Path
+
+HOOK=os.environ.get('DISCORD_SMART_TRADES_WEBHOOK','').strip()
+RPC=os.environ.get('SOLANA_RPC','https://api.mainnet-beta.solana.com')
+LIST_PATH=Path(os.environ.get('SMART_PATH','.state/smart_wallets.json'))
+FEED_EVERY=int(os.environ.get('FEED_EVERY_SECONDS','60') or 60)
+MAX_NEW=8                       # transactions read per wallet per look (a burst beyond that is summarised, not posted one by one)
+MIN_SOL=0.05                    # swaps smaller than this are dust, not posted
+WSOL='So11111111111111111111111111111111111111112'
+STABLE={'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v','Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'}
+WHO={'username':'Odds & Ends · Smart Trades','avatar_url':'https://raw.githubusercontent.com/WhiskeyGinger/meme-radar/main/brand/smart-money.png'}
+GREEN=0x3DDC84; RED=0xFF5A5A
+SOLSCAN_TX='https://solscan.io/tx/%s'; SOLSCAN='https://solscan.io/account/%s'; DEX='https://dexscreener.com/solana/%s'
+
+def short(a): return a[:4]+'…'+a[-4:]
+
+def rpc(method, params, opener=urllib.request.urlopen):
+    req=urllib.request.Request(RPC,data=json.dumps({'jsonrpc':'2.0','id':1,'method':method,'params':params}).encode(),
+                               headers={'Content-Type':'application/json','User-Agent':'SmartTrades/1.0'})
+    with opener(req,timeout=20) as r: return json.loads(r.read()).get('result')
+
+def wallets(path=LIST_PATH):
+    """{address: 'smart' | 'watch'} from smart.json (the Smart Money list after its bot/insider screen)."""
+    try: d=json.loads(Path(path).read_text())
+    except (OSError,ValueError): return {}
+    out={a:'watch' for a in d.get('watch') or []}; out.update({a:'smart' for a in d.get('smart') or []})
+    return out
+
+def swap(tx, w):
+    """(side, mint, sol, tokens) when this transaction is one swap of a coin against SOL by wallet w, else None."""
+    if not tx or not tx.get('meta') or tx['meta'].get('err'): return None
+    keys=[k['pubkey'] if isinstance(k,dict) else k for k in tx['transaction']['message']['accountKeys']]
+    if w not in keys: return None
+    i=keys.index(w); m=tx['meta']; sol=(m['postBalances'][i]-m['preBalances'][i])/1e9; tok={}
+    for side,sign in (('preTokenBalances',-1),('postTokenBalances',1)):
+        for b in m.get(side) or []:
+            if b.get('owner')!=w: continue
+            tok[b['mint']]=tok.get(b['mint'],0)+sign*float(b['uiTokenAmount'].get('uiAmount') or 0)
+    sol+=tok.pop(WSOL,0)
+    ch={k:v for k,v in tok.items() if abs(v)>1e-12 and k not in STABLE}
+    if len(ch)!=1 or abs(sol)<MIN_SOL: return None
+    mint,d=next(iter(ch.items()))
+    if d>0 and sol<0: return ('BUY',mint,-sol,d)
+    if d<0 and sol>0: return ('SELL',mint,sol,-d)
+    return None
+
+def embed(w, tier, side, mint, sol, sig, symbol, at, detail=None):
+    buy=side=='BUY'; e=(detail or {}).get(w) or {}
+    rec='%d runners of %d coins'%(e.get('wins',0),e.get('wins',0)+e.get('rugs',0)+e.get('flat',0)) if e else ''
+    return {'title':'%s %s · $%s'%('🟢' if buy else '🔴',side,(symbol or short(mint))[:20]),'color':GREEN if buy else RED,'url':DEX%mint,
+            'description':'%s wallet [`%s`](%s) %s **%.2f SOL** of $%s.'%('🧠 Smart' if tier=='smart' else '👀 On-watch',short(w),SOLSCAN%w,
+                          'bought' if buy else 'sold',sol,(symbol or short(mint))[:20]),
+            'fields':[f for f in ([{'name':'Wallet record','value':rec,'inline':True}] if rec else [])]+[{'name':'Coin','value':'`%s`'%mint,'inline':False}],
+            'footer':{'text':'Smart Trades · copy at your own risk · research only, not advice'},'timestamp':at}
+
+def buttons(mint, sig):
+    return [{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%mint},
+                                    {'type':2,'style':5,'label':'Transaction','url':SOLSCAN_TX%sig}]}]
+
+def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=print, force=False):
+    """One look at every listed wallet. s['feed'] = {'last': {wallet: newest signature seen}, 'at': last look}. Returns posts sent."""
+    if not HOOK and not force: return 0
+    f=s.setdefault('feed',{'last':{},'at':None})
+    if f.get('at') and (now-dt.datetime.fromisoformat(f['at'])).total_seconds()<FEED_EVERY: return 0
+    f['at']=now.isoformat(); ws=wallets(path); sent=0
+    try: detail=json.loads(Path(path).read_text()).get('detail') or {}
+    except (OSError,ValueError): detail={}
+    f['last']={a:v for a,v in f['last'].items() if a in ws}                 # wallets that left the list stop being followed
+    for w,tier in ws.items():
+        try: sigs=[x for x in (call('getSignaturesForAddress',[w,{'limit':MAX_NEW*3}]) or []) if not x.get('err')]
+        except Exception as e: log('feed rpc error',type(e).__name__); continue
+        if not sigs: continue
+        last=f['last'].get(w); f['last'][w]=sigs[0]['signature']
+        if last is None: continue                                            # first look: start from now, never post old trades
+        new=[]
+        for x in sigs:
+            if x['signature']==last: break
+            new.append(x)
+        for x in reversed(new[:MAX_NEW]):                                    # oldest first
+            try: tx=call('getTransaction',[x['signature'],{'encoding':'jsonParsed','maxSupportedTransactionVersion':0}])
+            except Exception: continue
+            sw=swap(tx,w)
+            if not sw: continue
+            side,mint,sol,_=sw; at=dt.datetime.fromtimestamp(x.get('blockTime') or now.timestamp(),dt.timezone.utc).isoformat()
+            try: sym=symbol_of(mint)
+            except Exception: sym=None
+            if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[embed(w,tier,side,mint,sol,x['signature'],sym,at,detail)],'components':buttons(mint,x['signature'])}): sent+=1
+        if len(new)>MAX_NEW: log('feed: %s made %d transactions since the last look; posted the oldest %d'%(short(w),len(new),MAX_NEW))
+    return sent
