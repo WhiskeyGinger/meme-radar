@@ -35,6 +35,7 @@ def rpc(method, params, opener=urllib.request.urlopen):
 PINNED={
     '2fg5QD1eD7rzNNCsvnhmXFm5hqNgwTTG8p7kQ6f3rx6f':'Cupsey',
     '69z4qTgQ5DBRTJvnQzx2h8jZhNsv5UgADotEwwKUm2JS':'kryptokingg',   # Pump.fun profile @kryptokingg, address copied from it by the owner
+    '831yhv67QpKqLBJjbmw2xoDUeeFHGUx8RnuRj9imeoEs':'Watch 831y',    # owner's pick to keep an eye on (no name given yet)
 }
 
 def wallets(path=LIST_PATH):
