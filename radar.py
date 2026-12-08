@@ -1270,7 +1270,7 @@ def main():
             if not dry: update_lab_board(s,now)                            # 🧪 private radar channel only
             if not dry and SF.HOOK:                                         # 🧠 smart trades feed (private channel)
                 if CALLS.HOOK:                                              # 🤖 top Pump.fun callers, refreshed daily
-                    try: SF.AUTO=CALLS.refresh_auto(s,now,CALLS.pump_get,keep=set(SF.PINNED))
+                    try: SF.AUTO=CALLS.refresh_auto(s,now,CALLS.pump_get,keep=set(SF.PINNED)); SF.GRAD=dict(CALLS.state(s)['grad'])
                     except Exception as e: print('leaderboard error',type(e).__name__)
                 call_send=(lambda p: deliver(CALLS.HOOK,p)) if CALLS.HOOK else None
                 pinned=(lambda w,n,side,m,sol,at,sym,sig,toks=None: CALLS.on_swap(s,w,n,side,m,sol,at,sym,sig,call_send,toks)) if call_send else None

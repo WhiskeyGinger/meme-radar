@@ -117,3 +117,29 @@ class FeedAuto(unittest.TestCase):
             F.tick(s,T0+dt.timedelta(minutes=5),lambda p: sent.append(p) or True,call=call,path=path,log=lambda *a:None,force=True,on_pinned=lambda *a: got.append(a))
             self.assertEqual(sent,[]); self.assertEqual(len(got),1); self.assertEqual(got[0][1],'slingoor'); self.assertEqual(got[0][2],'BUY')
         finally: F.AUTO={}
+
+class Graduation(unittest.TestCase):
+    def fill(self, c, w, up, n=10, farm=0, profit=1.0):
+        c['since'][w]=(T0-dt.timedelta(days=20)).isoformat()
+        c['called'][w]={'M%d'%i:{'at':at(-i),'px0':1.0,'px1h':1.0,'px24h':2.0 if i<up else 0.9} for i in range(n)}
+        c['sells'][w]=[{'at':at(-1),'mint':'M0','held':30,'quick':True,'profit':profit,'after_call':10,'farm':i<farm} for i in range(n)]
+    def test_auto_caller_graduates_then_drops(self):
+        c=C.state({}); sent=[]; send=lambda p: sent.append(p) or True
+        self.fill(c,W,up=7)
+        C.graduate(c,T0,{W:'slingoor'},send,hand_picked=set())
+        self.assertEqual(c['grad'],{W:'slingoor'}); self.assertIn('ready for Smart Money',sent[0]['embeds'][0]['title'])
+        C.graduate(c,T0,{W:'slingoor'},send,hand_picked=set()); self.assertEqual(len(sent),1)        # one card only
+        self.fill(c,W,up=3)
+        C.graduate(c,T0,{},send,hand_picked=set())                                                    # off the leaderboard: still judged
+        self.assertEqual(c['grad'],{}); self.assertIn('dropped below',sent[1]['embeds'][0]['title'])
+    def test_hand_picked_gets_card_but_no_promotion(self):
+        c=C.state({}); sent=[]
+        self.fill(c,W,up=8); C.graduate(c,T0,{W:'Trey'},lambda p: sent.append(p) or True,hand_picked={W})
+        self.assertEqual(c['grad'],{}); self.assertEqual(len(sent),1)
+    def test_bar(self):
+        c=C.state({})
+        self.fill(c,W,up=4); self.assertFalse(C.meets_bar(c,W,T0)[0])
+        self.fill(c,W,up=8,farm=3); self.assertIn('bought before',C.meets_bar(c,W,T0)[1])
+        self.fill(c,W,up=8,profit=-1); self.assertIn('profit',C.meets_bar(c,W,T0)[1])
+        self.fill(c,W,up=8,n=5); self.assertIn('scored calls',C.meets_bar(c,W,T0)[1])
+        self.fill(c,W,up=8); c['since'][W]=T0.isoformat(); self.assertIn('days',C.meets_bar(c,W,T0)[1])
