@@ -31,6 +31,17 @@ MIN_LIQ=float(os.environ.get('MIN_LIQUIDITY','40000') or 40000)
 MIN_CURVE_MC=float(os.environ.get('MIN_CURVE_MCAP','60000') or 60000)   # Pump.fun curve coins show $0 liquidity
 # Speed (2026-12-05): scan every POLL seconds (was 60), paced to GeckoTerminal's free limit (30 calls/min) by paced().
 POLL=int(os.environ.get('POLL_SECONDS','20') or 20); MAX_MINUTES=int(os.environ.get('MAX_MINUTES','345') or 345)
+PUBLISH_CMD=os.environ.get('PUBLISH_CMD','')                     # hand radar-data to Rug Intel / Smart Money mid-watch (they start hourly)
+PUBLISH_MINUTES=int(os.environ.get('PUBLISH_MINUTES','50') or 50)
+
+def publish_due(last, now_ts, every=None):
+    """True when it's time to hand the saved state to radar-data again."""
+    return bool(PUBLISH_CMD) and now_ts-last>=60*(every or PUBLISH_MINUTES)
+
+def publish():
+    import subprocess
+    try: subprocess.run(PUBLISH_CMD,shell=True,timeout=120)
+    except Exception as e: print('publish error',type(e).__name__)
 STAKE=10.0
 # Sell rules (owner, 2026-11-29). Each trade stores the rules it was opened with, so changing these later never rewrites old trades.
 TAKE_PROFIT=float(os.environ.get('TAKE_PROFIT','0.5') or 0.5)   # sell at +50%
@@ -1258,7 +1269,7 @@ def main():
     mode=os.environ.get('MODE','run'); dry=mode=='probe'
     if mode=='diagnose': diagnose(); return
     minutes=int(os.environ.get('PROBE_MINUTES','12')) if dry else MAX_MINUTES
-    s=load(); start=time.time(); total=0; first=True
+    s=load(); start=time.time(); total=0; first=True; last_pub=start
     if not dry and not s.get('probe_marks_released'): print('released probe marks:',len(release_probe_marks(s)))
     keep=(lambda s_,t_: None) if dry else save    # probe = look only: never writes state (no alerted marks, no trades)
     try:
@@ -1288,7 +1299,9 @@ def main():
             first=False
             if dry: print(now.strftime('%H:%M'),'top:',[(sc,sym,parts) for sc,sym,parts in top[:5]])
             if (time.time()-start)/60>=minutes: break
-            keep(s,now); time.sleep(POLL)
+            keep(s,now)
+            if not dry and publish_due(last_pub,time.time()): publish(); last_pub=time.time()
+            time.sleep(POLL)
     finally: keep(s,dt.datetime.now(dt.timezone.utc))
     print('speed: scan every %ds · GeckoTerminal pacing waited %.0fs · rate-limited (429) answers: %s'%(POLL,GT_PACE.waited,RATE_LIMITED or 'none'))
     print(json.dumps({'alerts':total,'record':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s),'missed':MS.summary(s),'census':CEN.summary(_CENSUS) if _CENSUS else None}))

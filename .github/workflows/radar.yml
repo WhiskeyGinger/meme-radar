@@ -65,6 +65,8 @@ jobs:
           DISCORD_PUMP_FEED_WEBHOOK: ${{ secrets.DISCORD_PUMP_FEED_WEBHOOK }}         # optional: 📰 followed callers' Pump.fun posts (private)
           DISCORD_PICK_IMAGES: ${{ vars.DISCORD_PICK_IMAGES || 'on' }}   # Odds & Ends picture card on BUY alerts (off: text only)
           JUP_API_KEY: ${{ secrets.JUP_API_KEY }}                # optional: free quote-API key from portal.jup.ag (not a wallet key)
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_CMD: ./publish_radar.sh                        # hourly hand-off so Rug Intel / Smart Money see new coins every hour, not every ~6h
         run: python radar.py
       - uses: actions/cache/save@v4
         if: always()
@@ -74,19 +76,6 @@ jobs:
       - name: Publish paper record to the radar-data branch
         if: always()
         continue-on-error: true
-        run: |
-          test -f .state/radar.json || exit 0
-          mkdir -p out && cp .state/radar.json out/radar.json
-          test -f .state/census.json && cp .state/census.json out/census.json || true
-          python - <<'PY'
-          import json, radar as R
-          s=json.load(open('out/radar.json'))
-          json.dump(R.summary(s),open('out/summary.json','w'),indent=1)
-          open('out/ledger.csv','w').write(R.ledger_csv(s))
-          PY
-          cd out
-          git init -q -b radar-data
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A && git commit -q -m "Radar paper record (run ${{ github.run_id }})"
-          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" radar-data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./publish_radar.sh
