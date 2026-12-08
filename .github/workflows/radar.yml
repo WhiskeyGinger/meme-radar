@@ -62,8 +62,10 @@ jobs:
           DISCORD_BOT_WEBHOOK: ${{ secrets.DISCORD_BOT_WEBHOOK }}   # optional: private 🤖 bot dry run channel
           DISCORD_SHOEN_WEBHOOK: ${{ secrets.DISCORD_SHOEN_WEBHOOK }}   # optional: 🥃 Grads + Shoen practice channel (test lab)
           DISCORD_SMART_TRADES_WEBHOOK: ${{ secrets.DISCORD_SMART_TRADES_WEBHOOK }}   # optional: 🧠 smart trades feed (private); without it the feed is off
-          DISCORD_CALL_CHECK_WEBHOOK: ${{ secrets.DISCORD_CALL_CHECK_WEBHOOK }}       # optional: 📣 call check on pinned wallets (private); needs the feed on too
-          DISCORD_PUMP_FEED_WEBHOOK: ${{ secrets.DISCORD_PUMP_FEED_WEBHOOK }}         # optional: 📰 followed callers' Pump.fun posts (private)
+          # Paused 2026-12-08: Pump.fun refuses requests from GitHub ("Client not allowed" / 404), so 📣 call check (callouts,
+          # top-10 callers) and 📰 pump feed could never get data. Owner chose to pause them and remove their channels.
+          # DISCORD_CALL_CHECK_WEBHOOK: ${{ secrets.DISCORD_CALL_CHECK_WEBHOOK }}
+          # DISCORD_PUMP_FEED_WEBHOOK: ${{ secrets.DISCORD_PUMP_FEED_WEBHOOK }}
           DISCORD_PICK_IMAGES: ${{ vars.DISCORD_PICK_IMAGES || 'on' }}   # Odds & Ends picture card on BUY alerts (off: text only)
           JUP_API_KEY: ${{ secrets.JUP_API_KEY }}                # optional: free quote-API key from portal.jup.ag (not a wallet key)
         run: python radar.py
