@@ -13,7 +13,17 @@ class Trades(unittest.TestCase):
         self.assertFalse(self.swap('BUY',1.0,0)); self.assertEqual(self.sent,[])
         self.assertTrue(self.swap('SELL',2.5,22))
         d=self.sent[0]['embeds'][0]['description']
-        self.assertIn('22 min',d); self.assertIn('quick flip',d); self.assertIn('+150%',d)
+        self.assertIn('22 min',d); self.assertIn('quick flip',d); self.assertIn('+1.50 SOL profit',d)
+    def test_partial_sells_use_average_cost(self):
+        s=self.s; send=lambda p: self.sent.append(p) or True
+        C.on_swap(s,W,'k','BUY',M,1.0,at(0),'U','a',send,tokens=1000)
+        C.on_swap(s,W,'k','BUY',M,1.0,at(1),'U','b',send,tokens=1000)        # avg cost 0.001 SOL per token
+        C.on_swap(s,W,'k','SELL',M,1.5,at(10),'U','c',send,tokens=1000)      # cost 1.0 -> +0.5
+        C.on_swap(s,W,'k','SELL',M,0.4,at(20),'U','d',send,tokens=1000)      # cost 1.0 -> -0.6
+        sells=s['calls']['sells'][W]
+        self.assertAlmostEqual(sells[0]['profit'],0.5); self.assertAlmostEqual(sells[1]['profit'],-0.6)
+        st=C.stats(s['calls'],W); self.assertAlmostEqual(st['profit'],-0.1); self.assertEqual((st['priced'],st['wins']),(2,1))
+        self.assertIn('realized **-0.10 SOL** on 2 sells (1 in profit)',C.board_payload(s['calls'],T0,{W:'k'})['embeds'][0]['description'])
     def test_sell_without_tracked_buy_says_unknown(self):
         self.swap('SELL',1.0,5); self.assertIn('profit is unknown',self.sent[0]['embeds'][0]['description'])
     def test_slow_sell_is_not_quick(self):
