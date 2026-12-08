@@ -524,6 +524,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
         if dry: log('WOULD ALERT GRADUATE',p['symbol'],sc); s['alerted'][m]=now.isoformat(); continue
         age=int((now-b).total_seconds()//60)
         msg=payload([grad_alert(p,sc,held,age,speed,cache['checks'],cache['holders'],cache['names']),buy_embed(p,now,'graduate')],buy=p['mint'])
+        msg['_card']={'p':p,'sc':sc,'strategy':'graduate'}
         quote=early_quote(p,fetch,clock)                                # 🤖 quoted before the post, like a real bot would buy
         if send(HOOK,msg):
             if GRAD_HOOK: send(GRAD_HOOK,for_members(msg))             # members channel: same card, its own ping; never blocks the trade
@@ -592,6 +593,7 @@ def for_members(p):
     """The same message for the 🎓 Graduates members channel: the owner's role ping is swapped for GRAD_PING_ROLE_ID (or dropped)."""
     q={k:v for k,v in p.items() if k!='content'}; q['allowed_mentions']={'parse':[]}
     if MEMBERS_TESTING: q['embeds']=[testing_label(e) for e in q.get('embeds') or []]
+    if MEMBERS_TESTING and q.get('_card'): q['_card']=dict(q['_card'],testing=True)
     if p.get('content') and GRAD_PING_ROLE_ID.isdigit(): q['content']='<@&%s>'%GRAD_PING_ROLE_ID; q['allowed_mentions']={'parse':[],'roles':[GRAD_PING_ROLE_ID]}
     return q
 
@@ -608,8 +610,26 @@ def _post(url, p, opener, sleep):
         sleep(2**a)
     return False
 
+def with_picture(hook, p, opener, sleep, render=None):
+    """Send p with its Odds & Ends picture card (p['_card'] = meme_card arguments). True when Discord took it, else False
+    (no Chrome, render failed, upload refused): the caller then sends the normal message. Never raises."""
+    import cardkit as K
+    try:
+        c=p['_card']; path=(render or K.render)(meme_card(c['p'],c['sc'],c.get('strategy','radar'),c.get('testing',False)),'meme.png')
+        if not path: return False
+        q={k:v for k,v in p.items() if k!='_card'}; es=[dict(e) for e in q.get('embeds') or []]
+        if not es: return False
+        es[0]['image']={'url':'attachment://meme.png'}; q['embeds']=es
+        if q.get('components') and K.post_files(hook+('&' if '?' in hook else '?')+'with_components=true',q,[('meme.png',path)],opener,sleep,3,'MemeRadar/1.0'): return True
+        return bool(K.post_files(hook,without_button(q) if q.get('components') else q,[('meme.png',path)],opener,sleep,3,'MemeRadar/1.0'))
+    except Exception: return False
+
 def deliver(hook, p, opener=urllib.request.urlopen, sleep=time.sleep):
+    card=p.get('_card'); p={k:v for k,v in p.items() if k!='_card'}
     if not hook: print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:600]); return True
+    if card:
+        import cardkit as K
+        if K.enabled() and with_picture(hook,dict(p,_card=card),opener,sleep): return True
     url=hook+('&' if '?' in hook else '?')+'wait=true'
     if p.get('components'):                                          # webhooks only send components with with_components=true
         r=_post(url+'&with_components=true',p,opener,sleep)
@@ -819,6 +839,17 @@ def buy_embed(p, now, strategy='radar'):
             'description':'Spotted at **%s**. Simulated **$10** buy at the price right after this post (plus %.1f%% fees/slippage); '
                           'the 🔴 SELL post shows it.\nSell rules, whichever comes first, timed from this post: %s\n'
                           '_Paper only: no real coins are bought._'%(price(p["price"]),cost_for(p)*100,rules_text()),'timestamp':now.isoformat()}
+
+def meme_card(p, sc, strategy='radar', testing=False):
+    """Odds & Ends picture card for a BUY alert (cardkit). Plain text only: no emoji (the runner may lack the font)."""
+    import cardkit as K
+    grad=strategy=='graduate'
+    tag='MEME RADAR' if not grad else 'GRADUATES'
+    pill='TESTING' if testing else 'PAPER BUY'
+    ctx=('JUST LEFT PUMP.FUN' if grad else 'SOLANA MEME COIN')+' · PAPER TRADE '+VERSION
+    tiles=[('SCORE','%d/100'%sc,'up' if sc>=TOP_AT else ''),('MARKET CAP',usd(p.get('mcap') or 0),''),('LIQUIDITY',usd(p.get('liq') or 0),'')]
+    return K.standard(tag,ctx,'$'+str(p['symbol'])[:20],'Spotted at %s · simulated $10 buy right after this post'%price(p['price']),tiles,
+                      pill=pill,foot_left='Very high risk · most go to zero',foot_right='Paper only · not advice')
 
 def sell_embed(t, now, s):
     win=t['pnl']>0; label=REASONS.get(t.get('reason'),t.get('reason') or 'Sold')
@@ -1138,7 +1169,7 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
             continue
         if dry: log('WOULD ALERT',p['symbol'],sc,parts,checks); s['alerted'][p['mint']]=now.isoformat(); continue
         quote=early_quote(p,fetch,clock)                                # 🤖 quoted before the post, like a real bot would buy
-        if send(HOOK,payload([alert(p,sc,parts,age,checks,holders,cluster(p)),buy_embed(p,now)],buy=p['mint'])):
+        if send(HOOK,dict(payload([alert(p,sc,parts,age,checks,holders,cluster(p)),buy_embed(p,now)],buy=p['mint']),_card={'p':p,'sc':sc})):
             s['alerted'][p['mint']]=now.isoformat(); open_after_post(s,p,now,fetch,clock,score_=sc,quote=quote,
                                                                          skip=flagged_holders(top_wallets(rep,p['pool']))); posts+=1
     if GRAD_ON: posts+=check_graduates(s,now,fetch,send,log,dry,quiet,clock)
