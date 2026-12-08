@@ -61,6 +61,7 @@ jobs:
           BOT_DRYRUN: ${{ vars.BOT_DRYRUN || 'on' }}             # 🤖 bot dry run: read-only quotes on every BUY/SELL (botsim.py)
           DISCORD_BOT_WEBHOOK: ${{ secrets.DISCORD_BOT_WEBHOOK }}   # optional: private 🤖 bot dry run channel
           DISCORD_SMART_TRADES_WEBHOOK: ${{ secrets.DISCORD_SMART_TRADES_WEBHOOK }}   # optional: 🧠 smart trades feed (private); without it the feed is off
+          DISCORD_CALL_CHECK_WEBHOOK: ${{ secrets.DISCORD_CALL_CHECK_WEBHOOK }}       # optional: 📣 call check on pinned wallets (private); needs the feed on too
           DISCORD_PICK_IMAGES: ${{ vars.DISCORD_PICK_IMAGES || 'on' }}   # Odds & Ends picture card on BUY alerts (off: text only)
           JUP_API_KEY: ${{ secrets.JUP_API_KEY }}                # optional: free quote-API key from portal.jup.ag (not a wallet key)
         run: python radar.py

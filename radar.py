@@ -14,6 +14,7 @@ import missed as MS                                              # 🕳️ silen
 import lab as L                                                   # 🧪 strategy lab: silent side-by-side sell strategies, see lab.py
 import botsim as B                                               # bot dry run: read-only quotes, see botsim.py
 import smart_feed as SF                                         # 🧠 smart trades feed: listed wallets' buys/sells, see smart_feed.py
+import calls as CALLS                                           # 📣 call check: pinned wallets' sells and Pump.fun callouts, see calls.py
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
 RC='https://api.rugcheck.xyz/v1/tokens/%s/report/summary'
@@ -1264,8 +1265,13 @@ def main():
             if not dry and BOT_HOOK: update_bot_board(s,now)
             if not dry: update_lab_board(s,now)                            # 🧪 private radar channel only
             if not dry and SF.HOOK:                                         # 🧠 smart trades feed (private channel)
-                try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol)
+                call_send=(lambda p: deliver(CALLS.HOOK,p)) if CALLS.HOOK else None
+                pinned=(lambda w,n,side,m,sol,at,sym,sig: CALLS.on_swap(s,w,n,side,m,sol,at,sym,sig,call_send)) if call_send else None
+                try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol,on_pinned=pinned)
                 except Exception as e: print('smart feed error',type(e).__name__)
+                if call_send:
+                    try: CALLS.check_calls(s,now,SF.PINNED,CALLS.pump_get,call_send,symbol_of=feed_symbol)
+                    except Exception as e: print('call check error',type(e).__name__)
             first=False
             if dry: print(now.strftime('%H:%M'),'top:',[(sc,sym,parts) for sc,sym,parts in top[:5]])
             if (time.time()-start)/60>=minutes: break
