@@ -29,12 +29,24 @@ def rpc(method, params, opener=urllib.request.urlopen):
                                headers={'Content-Type':'application/json','User-Agent':'SmartTrades/1.0'})
     with opener(req,timeout=20) as r: return json.loads(r.read()).get('result')
 
+# 📌 Pinned wallets: hand-picked by the owner and followed by name, on top of the wallets that earn a spot on the list.
+# They don't count toward the Smart Money stats. Cupsey: well-known Solana memecoin trader (@Cupseyy); address from a
+# copy-trading site's blog, not yet confirmed. Bubblemaps (Nov 2026) alleges side wallets sell into his followers' buys.
+PINNED={
+    '2fg5QD1eD7rzNNCsvnhmXFm5hqNgwTTG8p7kQ6f3rx6f':'Cupsey',
+}
+
 def wallets(path=LIST_PATH):
-    """{address: 'smart' | 'watch'} from smart.json (the Smart Money list after its bot/insider screen)."""
+    """{address: 'smart' | 'watch' | 'pinned'} from smart.json (the Smart Money list after its bot/insider screen) plus PINNED."""
+    out={a:'pinned' for a in PINNED}
     try: d=json.loads(Path(path).read_text())
-    except (OSError,ValueError): return {}
-    out={a:'watch' for a in d.get('watch') or []}; out.update({a:'smart' for a in d.get('smart') or []})
+    except (OSError,ValueError): return out
+    out.update({a:'watch' for a in d.get('watch') or []}); out.update({a:'smart' for a in d.get('smart') or []})
     return out
+
+def who(w, tier):
+    if w in PINNED: return '📌 **%s**'%PINNED[w]
+    return '🧠 Smart' if tier=='smart' else '👀 On-watch'
 
 def swap(tx, w):
     """(side, mint, sol, tokens) when this transaction is one swap of a coin against SOL by wallet w, else None."""
@@ -57,8 +69,8 @@ def swap(tx, w):
 def embed(w, tier, side, mint, sol, sig, symbol, at, detail=None):
     buy=side=='BUY'; e=(detail or {}).get(w) or {}
     rec='%d runners of %d coins'%(e.get('wins',0),e.get('wins',0)+e.get('rugs',0)+e.get('flat',0)) if e else ''
-    return {'title':'%s %s · $%s'%('🟢' if buy else '🔴',side,(symbol or short(mint))[:20]),'color':GREEN if buy else RED,'url':DEX%mint,
-            'description':'%s wallet [`%s`](%s) %s **%.2f SOL** of $%s.'%('🧠 Smart' if tier=='smart' else '👀 On-watch',short(w),SOLSCAN%w,
+    return {'title':'%s%s %s · $%s'%('📌 %s · '%PINNED[w] if w in PINNED else '','🟢' if buy else '🔴',side,(symbol or short(mint))[:20]),'color':GREEN if buy else RED,'url':DEX%mint,
+            'description':'%s wallet [`%s`](%s) %s **%.2f SOL** of $%s.'%(who(w,tier),short(w),SOLSCAN%w,
                           'bought' if buy else 'sold',sol,(symbol or short(mint))[:20]),
             'fields':[f for f in ([{'name':'Wallet record','value':rec,'inline':True}] if rec else [])]+[{'name':'Coin','value':'`%s`'%mint,'inline':False}],
             'footer':{'text':'Smart Trades · copy at your own risk · research only, not advice'},'timestamp':at}
