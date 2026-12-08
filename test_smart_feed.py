@@ -1,0 +1,53 @@
+import unittest, json, tempfile, datetime as dt
+from pathlib import Path
+import smart_feed as F
+
+NOW=dt.datetime(2026,12,8,9,0,tzinfo=dt.timezone.utc)
+W='SMARTwallet1111111111111111111111111111111'
+
+def tx(sol, mint, amt, w=W):
+    """A parsed swap: wallet's SOL changes by sol, its balance of mint by amt."""
+    pre,post=(0.0,amt) if amt>0 else (-amt,0.0)
+    return {'meta':{'err':None,'preBalances':[10_000_000_000],'postBalances':[int(10_000_000_000+sol*1e9)],
+                    'preTokenBalances':[{'owner':w,'mint':mint,'uiTokenAmount':{'uiAmount':pre}}],
+                    'postTokenBalances':[{'owner':w,'mint':mint,'uiTokenAmount':{'uiAmount':post}}]},
+            'transaction':{'message':{'accountKeys':[{'pubkey':w}]}}}
+
+class Feed(unittest.TestCase):
+    def setUp(self):
+        self.path=Path(tempfile.mkdtemp(),'smart.json')
+        self.path.write_text(json.dumps({'smart':[W],'watch':['WATCH'],'detail':{W:{'wins':6,'rugs':1,'flat':2}}}))
+        self.sigs={W:[],'WATCH':[]}; self.txs={}
+    def call(self, m, p):
+        return self.sigs[p[0]] if m=='getSignaturesForAddress' else self.txs.get(p[0])
+    def run_(self, s, now):
+        sent=[]; F.tick(s,now,lambda p: sent.append(p) or True,symbol_of=lambda m: 'FROG',call=self.call,path=self.path,log=lambda *a: None,force=True)
+        return sent
+
+    def test_swap_parsing(self):
+        self.assertEqual(F.swap(tx(-1.5,'M',1000),W)[:3],('BUY','M',1.5))
+        self.assertEqual(F.swap(tx(2.0,'M',-1000),W)[:3],('SELL','M',2.0))
+        self.assertIsNone(F.swap(tx(-0.01,'M',5),W))                     # dust
+        self.assertIsNone(F.swap(tx(-1.0,'M',5,w='OTHER'),W))             # not this wallet's tokens
+
+    def test_first_look_posts_nothing_then_new_trades_in_order(self):
+        s={}; self.sigs[W]=[{'signature':'old','blockTime':NOW.timestamp()-600}]
+        self.assertEqual(self.run_(s,NOW),[])
+        self.sigs[W]=[{'signature':'s2','blockTime':NOW.timestamp()},{'signature':'s1','blockTime':NOW.timestamp()-30}]+self.sigs[W]
+        self.txs={'s1':tx(-1.0,'M',100),'s2':tx(1.8,'M',-100)}
+        sent=self.run_(s,NOW+dt.timedelta(minutes=2))
+        self.assertEqual([p['embeds'][0]['title'] for p in sent],['🟢 BUY · $FROG','🔴 SELL · $FROG'])
+        self.assertIn('6 runners of 9',json.dumps(sent[0])); self.assertIn('🧠 Smart',sent[0]['embeds'][0]['description'])
+        self.assertEqual(self.run_(s,NOW+dt.timedelta(minutes=4)),[])     # nothing new: nothing posted
+
+    def test_waits_between_looks_and_drops_removed_wallets(self):
+        s={}; self.sigs[W]=[{'signature':'a'}]; self.run_(s,NOW)
+        self.sigs[W]=[{'signature':'b'},{'signature':'a'}]; self.txs={'b':tx(-1.0,'M',10)}
+        self.assertEqual(self.run_(s,NOW+dt.timedelta(seconds=10)),[])      # too soon
+        self.path.write_text(json.dumps({'smart':[],'watch':[]})); self.run_(s,NOW+dt.timedelta(minutes=5))
+        self.assertEqual(s['feed']['last'],{})
+
+    def test_off_without_webhook(self):
+        s={}; self.assertEqual(F.tick(s,NOW,lambda p: True,call=lambda *a: 1/0,path=self.path),0); self.assertNotIn('feed',s)
+
+if __name__=='__main__': unittest.main()

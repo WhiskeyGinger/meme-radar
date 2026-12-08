@@ -13,6 +13,7 @@ import census as CEN                                             # 📋 silent r
 import missed as MS                                              # 🕳️ silent log of coins the safety checks turned down
 import lab as L                                                   # 🧪 strategy lab: silent side-by-side sell strategies, see lab.py
 import botsim as B                                               # bot dry run: read-only quotes, see botsim.py
+import smart_feed as SF                                         # 🧠 smart trades feed: listed wallets' buys/sells, see smart_feed.py
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
 RC='https://api.rugcheck.xyz/v1/tokens/%s/report/summary'
@@ -1239,6 +1240,14 @@ def release_probe_marks(s, since=PROBE_FIX_FROM):
     s['probe_marks_released']=True
     return gone
 
+_SYMBOLS={}
+def feed_symbol(mint):
+    """The coin's ticker for the smart trades feed (GeckoTerminal, cached; None if it can't be read)."""
+    if mint not in _SYMBOLS:
+        try: _SYMBOLS[mint]=(get(GT+'tokens/%s'%mint).get('data') or {}).get('attributes',{}).get('symbol')
+        except Exception: _SYMBOLS[mint]=None
+    return _SYMBOLS[mint]
+
 def main():
     mode=os.environ.get('MODE','run'); dry=mode=='probe'
     if mode=='diagnose': diagnose(); return
@@ -1254,6 +1263,9 @@ def main():
             if not dry and GRAD_HOOK: update_grad_board(s,now)
             if not dry and BOT_HOOK: update_bot_board(s,now)
             if not dry: update_lab_board(s,now)                            # 🧪 private radar channel only
+            if not dry and SF.HOOK:                                         # 🧠 smart trades feed (private channel)
+                try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol)
+                except Exception as e: print('smart feed error',type(e).__name__)
             first=False
             if dry: print(now.strftime('%H:%M'),'top:',[(sc,sym,parts) for sc,sym,parts in top[:5]])
             if (time.time()-start)/60>=minutes: break
