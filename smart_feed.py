@@ -38,16 +38,23 @@ PINNED={
     '831yhv67QpKqLBJjbmw2xoDUeeFHGUx8RnuRj9imeoEs':'Trey',          # owner's pick to keep an eye on
 }
 
+AUTO={}                         # 🤖 auto-pinned callers from Pump.fun's leaderboard (calls.refresh_auto fills it each run)
+
+def pinned():
+    """Hand-picked PINNED wallets plus the auto-pinned callers; a hand-picked name always wins."""
+    return {**AUTO,**PINNED}
+
 def wallets(path=LIST_PATH):
     """{address: 'smart' | 'watch' | 'pinned'} from smart.json (the Smart Money list after its bot/insider screen) plus PINNED."""
-    out={a:'pinned' for a in PINNED}
+    out={a:'pinned' for a in pinned()}
     try: d=json.loads(Path(path).read_text())
     except (OSError,ValueError): return out
     out.update({a:'watch' for a in d.get('watch') or []}); out.update({a:'smart' for a in d.get('smart') or []})
     return out
 
 def who(w, tier):
-    if w in PINNED: return '📌 **%s**'%PINNED[w]
+    pn=pinned()
+    if w in pn: return ('📌 **%s**' if w in PINNED else '🤖 **%s**')%pn[w]
     return '🧠 Smart' if tier=='smart' else '👀 On-watch'
 
 def swap(tx, w):
@@ -71,7 +78,8 @@ def swap(tx, w):
 def embed(w, tier, side, mint, sol, sig, symbol, at, detail=None):
     buy=side=='BUY'; e=(detail or {}).get(w) or {}
     rec='%d runners of %d coins'%(e.get('wins',0),e.get('wins',0)+e.get('rugs',0)+e.get('flat',0)) if e else ''
-    return {'title':'%s%s %s · $%s'%('📌 %s · '%PINNED[w] if w in PINNED else '','🟢' if buy else '🔴',side,(symbol or short(mint))[:20]),'color':GREEN if buy else RED,'url':DEX%mint,
+    pn=pinned()
+    return {'title':'%s%s %s · $%s'%(('📌 %s · ' if w in PINNED else '🤖 %s · ')%pn[w] if w in pn else '','🟢' if buy else '🔴',side,(symbol or short(mint))[:20]),'color':GREEN if buy else RED,'url':DEX%mint,
             'description':'%s wallet [`%s`](%s) %s **%.2f SOL** of $%s.'%(who(w,tier),short(w),SOLSCAN%w,
                           'bought' if buy else 'sold',sol,(symbol or short(mint))[:20]),
             'fields':[f for f in ([{'name':'Wallet record','value':rec,'inline':True}] if rec else [])]+[{'name':'Coin','value':'`%s`'%mint,'inline':False}],
@@ -87,6 +95,7 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
     f=s.setdefault('feed',{'last':{},'at':None})
     if f.get('at') and (now-dt.datetime.fromisoformat(f['at'])).total_seconds()<FEED_EVERY: return 0
     f['at']=now.isoformat(); ws=wallets(path); sent=0
+    listed={a for a,tier in ws.items() if tier!='pinned'}
     try: detail=json.loads(Path(path).read_text()).get('detail') or {}
     except (OSError,ValueError): detail={}
     f['last']={a:v for a,v in f['last'].items() if a in ws}                 # wallets that left the list stop being followed
@@ -108,9 +117,10 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
             side,mint,sol,toks=sw; at=dt.datetime.fromtimestamp(x.get('blockTime') or now.timestamp(),dt.timezone.utc).isoformat()
             try: sym=symbol_of(mint)
             except Exception: sym=None
-            if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[embed(w,tier,side,mint,sol,x['signature'],sym,at,detail)],'components':buttons(mint,x['signature'])}): sent+=1
-            if on_pinned and w in PINNED:                                    # 📣 call check (calls.py): pinned wallets' trades
-                try: on_pinned(w,PINNED[w],side,mint,sol,at,sym,x['signature'],toks)
+            quiet=w in AUTO and w not in PINNED and w not in listed                # 🤖 auto-pinned callers only feed 📣 call check
+            if not quiet and send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[embed(w,tier,side,mint,sol,x['signature'],sym,at,detail)],'components':buttons(mint,x['signature'])}): sent+=1
+            if on_pinned and w in pinned():                                    # 📣 call check (calls.py): pinned wallets' trades
+                try: on_pinned(w,pinned()[w],side,mint,sol,at,sym,x['signature'],toks)
                 except Exception as e: log('call check error',type(e).__name__)
         if len(new)>MAX_NEW: log('feed: %s made %d transactions since the last look; posted the oldest %d'%(short(w),len(new),MAX_NEW))
     return sent

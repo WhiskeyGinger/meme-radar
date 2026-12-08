@@ -13,6 +13,9 @@ site's own (unofficial) endpoints, read defensively; if they stop answering the 
   * 🏆 a caller scoreboard (one message, edited in place every BOARD_EVERY seconds): per pinned wallet over the last
     KEEP_DAYS days, how its calls did 1 hour and 24 hours after we saw them, how often it bought before calling, how many
     quick flips, and how fast it sold after calling. Call prices are taken when we first see the call (within CALL_EVERY).
+  * 🤖 auto-pinned callers: once a day the top AUTO_TOP callers on Pump.fun's caller leaderboard (LEADERBOARD_URLS, unofficial,
+    read defensively) are followed by username, on top of the owner's hand-picked PINNED wallets; callers who drop off the
+    leaderboard stop being followed. If the leaderboard can't be read, the last list is kept (log: 'leaderboard: no data').
 Read-only: nothing here can trade. Research only, not advice.
 """
 import datetime as dt, json, os, re, urllib.request
@@ -26,6 +29,13 @@ BOARD_EVERY=int(os.environ.get('CALL_BOARD_EVERY_SECONDS','3600') or 3600)
 CALLOUT_URLS=[u for u in (os.environ.get('CALLOUT_URLS') or
     'https://advanced-api-v2.pump.fun/callout/list/{w}?limit=20&sortBy=createdAt&sortOrder=desc,'
     'https://frontend-api-v3.pump.fun/callouts/user/{w}?limit=20').split(',') if u.strip()]
+AUTO_TOP=int(os.environ.get('CALL_AUTO_TOP','10') or 10)
+AUTO_EVERY=int(os.environ.get('CALL_AUTO_EVERY_SECONDS','86400') or 86400)
+LEADERBOARD_URLS=[u for u in (os.environ.get('LEADERBOARD_URLS') or
+    'https://advanced-api-v2.pump.fun/callout/leaderboard?limit=50,'
+    'https://advanced-api-v2.pump.fun/callouts/leaderboard').split(',') if u.strip()]
+ADDR_KEYS=('address','wallet','walletAddress','wallet_address','userAddress','user_address','owner','publicKey','userId','user_id')
+NAME_KEYS=('username','userName','name','handle','displayName')
 WHO={'username':'Odds & Ends · Call Check','avatar_url':'https://raw.githubusercontent.com/WhiskeyGinger/meme-radar/main/brand/smart-money.png'}
 GREEN=0x3DDC84; RED=0xFF5A5A; GOLD=0xF5C542
 DEX='https://dexscreener.com/solana/%s'; SOLSCAN_TX='https://solscan.io/tx/%s'
@@ -94,6 +104,39 @@ def sell_embed(name, mint, sym, sol, at, p, call=None, profit=None):
         if call.get('bought_before'): lines.append('⚠️ It bought **before** the call, then sold after it: the follower-farming pattern.')
     return {'title':'🔴 %s sold $%s'%(name,sym),'color':RED if quick or (call or {}).get('bought_before') else GOLD,'url':DEX%mint,
             'description':'\n'.join(lines),'footer':{'text':'Call Check · research only, not advice'},'timestamp':at}
+
+def find_callers(data):
+    """[(address, username)] in leaderboard order from any JSON: every object with a wallet address and a name."""
+    out=[]; seen=set()
+    def walk(o):
+        if isinstance(o,dict):
+            for src in (o,o.get('user') if isinstance(o.get('user'),dict) else None):
+                if not src: continue
+                a=next((src[k] for k in ADDR_KEYS if isinstance(src.get(k),str) and MINT.match(src[k])),None)
+                n=next((src[k] for k in NAME_KEYS if isinstance(src.get(k),str) and src[k].strip()),None)
+                if a and n:
+                    if a not in seen: seen.add(a); out.append((a,n.strip()[:32]))
+                    return
+            for v in o.values(): walk(v)
+        elif isinstance(o,list):
+            for v in o: walk(v)
+    walk(data); return out
+
+def refresh_auto(s, now, fetch, keep=(), log=print):
+    """Once every AUTO_EVERY seconds, set s['calls']['auto'] = {address: username} for the leaderboard's top AUTO_TOP
+    callers (hand-picked wallets in keep are left out, they are followed anyway). Returns the current auto list."""
+    c=state(s); auto=c.setdefault('auto',{})
+    if c['at'].get('auto') and (now-dt.datetime.fromisoformat(c['at']['auto'])).total_seconds()<AUTO_EVERY: return auto
+    c['at']['auto']=now.isoformat()
+    for u in LEADERBOARD_URLS:
+        try: got=find_callers(fetch(u.strip()))
+        except Exception as e: log('leaderboard: %s %s'%(u.split('/')[2],type(e).__name__)); continue
+        got=[(a,n) for a,n in got if a not in keep][:AUTO_TOP]
+        if got:
+            new={a:n for a,n in got}
+            log('leaderboard: following %d callers (%s)'%(len(new),', '.join(new.values())))
+            c['auto']=new; return new
+    log('leaderboard: no data, keeping the last list (%d callers)'%len(auto)); return auto
 
 def pump_get(url, opener=urllib.request.urlopen):
     """GET a Pump.fun endpoint the way the site itself asks for it (its API checks the Origin)."""

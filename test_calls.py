@@ -85,3 +85,35 @@ class Scoreboard(unittest.TestCase):
         C.update_board(c,T0,{W:'k'},post,edit); C.update_board(c,T0+dt.timedelta(minutes=10),{W:'k'},post,edit)
         C.update_board(c,T0+dt.timedelta(minutes=61),{W:'k'},post,edit)
         self.assertEqual(calls,['post','edit'])
+
+class AutoCallers(unittest.TestCase):
+    def test_leaderboard_top_n_and_keep_last(self):
+        A=lambda i: 'Ca'+'2'*30+'ABCDEFGHJKMNPQRSTUVWXYZ'[i]
+        board={'data':[{'rank':i,'user':{'username':'c%d'%i,'address':A(i)}} for i in range(1,15)]}
+        s={}; n=C.AUTO_TOP
+        auto=C.refresh_auto(s,T0,lambda u: board,keep={A(2)},log=lambda *a:None)
+        self.assertEqual(len(auto),n); self.assertNotIn(A(2),auto); self.assertEqual(auto[A(1)],'c1')
+        self.assertEqual(C.refresh_auto(s,T0+dt.timedelta(hours=1),lambda u: {},log=lambda *a:None),auto)   # waits a day
+        def boom(u): raise OSError('down')
+        self.assertEqual(C.refresh_auto(s,T0+dt.timedelta(days=2),boom,log=lambda *a:None),auto)          # keeps last list
+
+class FeedAuto(unittest.TestCase):
+    def test_auto_caller_feeds_call_check_not_smart_trades(self):
+        import json, tempfile, smart_feed as F
+        from pathlib import Path
+        path=Path(tempfile.mkdtemp(),'s.json'); path.write_text(json.dumps({'smart':[],'watch':[]}))
+        AW='AutoCaLLer1111111111111111111111111111111'.replace('L','k')
+        F.AUTO={AW:'slingoor'}
+        try:
+            sigs=[[{'signature':'s0'}]]; tx=lambda: {'meta':{'err':None,'preBalances':[10_000_000_000],'postBalances':[9_000_000_000],
+                 'preTokenBalances':[],'postTokenBalances':[{'owner':AW,'mint':M,'uiTokenAmount':{'uiAmount':500}}]},
+                 'transaction':{'message':{'accountKeys':[{'pubkey':AW}]}}}
+            def call(m,p):
+                if m=='getSignaturesForAddress': return sigs[0] if p[0]==AW else []
+                return tx()
+            s={}; sent=[]; got=[]
+            F.tick(s,T0,lambda p: sent.append(p) or True,call=call,path=path,log=lambda *a:None,force=True,on_pinned=lambda *a: got.append(a))
+            sigs[0]=[{'signature':'s1'},{'signature':'s0'}]
+            F.tick(s,T0+dt.timedelta(minutes=5),lambda p: sent.append(p) or True,call=call,path=path,log=lambda *a:None,force=True,on_pinned=lambda *a: got.append(a))
+            self.assertEqual(sent,[]); self.assertEqual(len(got),1); self.assertEqual(got[0][1],'slingoor'); self.assertEqual(got[0][2],'BUY')
+        finally: F.AUTO={}
