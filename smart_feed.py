@@ -34,6 +34,7 @@ def rpc(method, params, opener=urllib.request.urlopen):
 # copy-trading site's blog, not yet confirmed. Bubblemaps (Nov 2026) alleges side wallets sell into his followers' buys.
 PINNED={
     '2fg5QD1eD7rzNNCsvnhmXFm5hqNgwTTG8p7kQ6f3rx6f':'Cupsey',
+    '69z4qTgQ5DBRTJvnQzx2h8jZhNsv5UgADotEwwKUm2JS':'kryptokingg',   # Pump.fun profile @kryptokingg, address copied from it by the owner
 }
 
 def wallets(path=LIST_PATH):
