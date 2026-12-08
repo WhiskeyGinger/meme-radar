@@ -19,6 +19,11 @@ RUG=-0.9                                    # a shadow that lost 90%+ counts as 
 NO_PRICE_GRACE=dt.timedelta(hours=1)
 
 # id: name, take profit, stop loss, hours, trailing stop (fraction below the highest price), half = sell half at take profit
+# ladder = [(multiple, share of the original position)] sold step by step; enter = a delayed buy instead of buying at the
+# trade's fill: {'dip': 0.3, 'within': 60} waits up to 60 min for a 30% drop, {'confirm': 0.0, 'after': 10} buys after 10 min
+# only if the price is still at or above the radar's entry. A delayed buy that never triggers is 'skipped' (not scored).
+# Added 2026-12-07 from research on how experienced Pump.fun traders exit (money back at 2x, ladders, trailing the rest,
+# wide stops) and enter (buying the post-migration dip, waiting for the coin to prove it holds bids).
 STRATEGIES=[
     {'id':'now','name':'Current: +50% / −30% / 24h','tp':0.5,'sl':0.3,'hours':24},
     {'id':'tp100','name':'Bigger target: +100% / −30% / 24h','tp':1.0,'sl':0.3,'hours':24},
@@ -27,6 +32,14 @@ STRATEGIES=[
     {'id':'fast','name':'Fast: +50% / −30% / 1h','tp':0.5,'sl':0.3,'hours':1},
     {'id':'half_trail','name':'Half at +50%, rest trails 30% / 24h','tp':0.5,'sl':0.3,'hours':24,'half':True,'trail':0.3},
     {'id':'trail','name':'Trailing 25% from the high / 24h','tp':None,'sl':0.3,'hours':24,'trail':0.25},
+    {'id':'money_back','name':'Money back at 2x, rest trails 30% / 24h','tp':1.0,'sl':0.3,'hours':24,'half':True,'trail':0.3},
+    {'id':'ladder','name':'Ladder: ½ at 2x, ¼ at 5x, rest trails 30% / 7 days','tp':None,'sl':0.5,'hours':168,
+     'ladder':[(2.0,0.5),(5.0,0.25)],'trail':0.3},
+    {'id':'wide','name':'Wide stop: +100% / −50% / 24h','tp':1.0,'sl':0.5,'hours':24},
+    {'id':'dip_buy','name':'Buy the dip (−30% within 1h), then +50% / −30% / 24h','tp':0.5,'sl':0.3,'hours':24,
+     'enter':{'dip':0.3,'within':60}},
+    {'id':'confirm','name':'Wait 10 min, buy only if still up, then +50% / −30% / 24h','tp':0.5,'sl':0.3,'hours':24,
+     'enter':{'confirm':0.0,'after':10}},
 ]
 BY_ID={x['id']:x for x in STRATEGIES}
 
@@ -38,10 +51,35 @@ def start(t, cost, since=None):
     if 'lab' in t or not eligible(t,since) or not t.get('fill') or not t.get('entry'): return
     units=STAKE/t['fill']
     t['lab']={'at':t.get('entry_at') or t['opened'],'entry':t['entry'],'cost':cost,
-              'pos':{x['id']:{'units':units,'cash':0.0,'high':t['entry'],'half':False} for x in STRATEGIES}}
+              'pos':{x['id']:({'units':0.0,'cash':0.0,'high':t['entry'],'half':False,'pending':True} if x.get('enter') else
+                              {'units':units,'cash':0.0,'high':t['entry'],'half':False}) for x in STRATEGIES}}
+
+def add_new(t):
+    """Give a still-open trade's lab the strategies added after it started (they begin at the next price check)."""
+    lab=t.get('lab')
+    if not lab: return
+    for x in STRATEGIES:
+        if x['id'] not in lab['pos']:
+            lab['pos'][x['id']]={'units':0.0,'cash':0.0,'high':lab['entry'],'half':False,'pending':True,'late':True}
 
 def is_open(t):
-    return any('pnl' not in p for p in ((t.get('lab') or {}).get('pos') or {}).values())
+    return any('pnl' not in p and not p.get('skipped') for p in ((t.get('lab') or {}).get('pos') or {}).values())
+
+def _enter(p, x, px, e, c, now, age):
+    """Delayed buy. True once bought; False while still waiting; marks 'skipped' when the chance is gone."""
+    if p.get('late'):                                  # added to a trade already running: buy now at this price
+        p['units']=STAKE/(px*(1+c)); p['entry']=px; p['high']=px; p['at']=now.isoformat(); p.pop('pending',None); return True
+    rule=x.get('enter') or {}
+    if 'dip' in rule:
+        if px<=e*(1-rule['dip']):
+            p['units']=STAKE/(px*(1+c)); p['entry']=px; p['high']=px; p['at']=now.isoformat(); p.pop('pending',None); return True
+        if age>=dt.timedelta(minutes=rule['within']): p['skipped']='no_dip'; p.pop('pending',None)
+        return False
+    if 'confirm' in rule and age>=dt.timedelta(minutes=rule['after']):
+        if px>=e*(1+rule['confirm']):
+            p['units']=STAKE/(px*(1+c)); p['entry']=px; p['high']=px; p['at']=now.isoformat(); p.pop('pending',None); return True
+        p['skipped']='not_holding'; p.pop('pending',None)
+    return False
 
 def _close(p, px, cost, now, reason):
     p['cash']+=p['units']*px*(1-cost); p['units']=0
@@ -53,21 +91,38 @@ def update(t, px, now):
     if not lab: return
     age=now-dt.datetime.fromisoformat(lab['at']); e=lab['entry']; c=lab['cost']
     for sid,p in lab['pos'].items():
-        if 'pnl' in p: continue
+        if 'pnl' in p or p.get('skipped'): continue
         x=BY_ID.get(sid)
         if not x: continue
+        if p.get('pending'):
+            if not px:
+                if age>=dt.timedelta(hours=x['hours'])+NO_PRICE_GRACE: p['skipped']='no_price'; p.pop('pending',None)
+                continue
+            if not _enter(p,x,px,e,c,now,age): continue
+            continue                                       # bought this check; its rules apply from the next one
+        pe=p.get('entry') or e
+        page=now-dt.datetime.fromisoformat(p['at']) if p.get('at') else age
         limit=dt.timedelta(hours=x['hours'])
         if not px:
-            if age>=limit+NO_PRICE_GRACE: _close(p,p.get('last') or 0.0,c,now,'no_price')
+            if page>=limit+NO_PRICE_GRACE: _close(p,p.get('last') or 0.0,c,now,'no_price')
             continue
-        p['last']=px; p['high']=max(p['high'],px); m=px/e
-        if m<=1-x['sl'] and not p['half']: _close(p,px,c,now,'stop_loss'); continue
+        p['last']=px; p['high']=max(p['high'],px); m=px/pe
+        if m<=1-x['sl'] and not p['half'] and not p.get('steps'): _close(p,px,c,now,'stop_loss'); continue
+        if x.get('ladder'):
+            done=p.setdefault('steps',0); start_units=STAKE/(pe*(1+c))
+            while done<len(x['ladder']) and m>=x['ladder'][done][0]:
+                sell=min(p['units'],start_units*x['ladder'][done][1]); p['cash']+=sell*px*(1-c); p['units']-=sell
+                done+=1; p['steps']=done; p['high']=px
+            if p['steps'] and px<=p['high']*(1-x['trail']): _close(p,px,c,now,'trailing_stop'); continue
+            if p['steps'] and m<=1-x['sl']: _close(p,px,c,now,'stop_loss'); continue
+            if page>=limit: _close(p,px,c,now,'time_limit')
+            continue
         if x.get('half') and not p['half'] and m>=1+x['tp']:
             sell=p['units']/2; p['cash']+=sell*px*(1-c); p['units']-=sell; p['half']=True; p['high']=px; continue
-        if x.get('trail') and (p['half'] or not x.get('half')) and px<=p['high']*(1-x['trail']) and p['high']>e:
+        if x.get('trail') and (p['half'] or not x.get('half')) and px<=p['high']*(1-x['trail']) and p['high']>pe:
             _close(p,px,c,now,'trailing_stop'); continue
         if x.get('tp') and not x.get('half') and m>=1+x['tp']: _close(p,px,c,now,'take_profit'); continue
-        if age>=limit: _close(p,px,c,now,'time_limit')
+        if page>=limit: _close(p,px,c,now,'time_limit')
 
 def _night(t):
     """Overnight = 11 PM-7 AM Central (the radar's quiet hours, when trades are practice only)."""
@@ -84,6 +139,13 @@ def _score(rows):
     return {'finished':n,'win_rate':round(sum(1 for r in rows if r['pnl']>0)/n,3),'pnl':round(pnl,2),
             'avg_return':round(pnl/n/STAKE,4),'rugs':sum(1 for r in rows if r['pnl']/STAKE<=RUG)}
 
+BANDS=[('score 55–69 (near misses)',55,70),('score 70–79',70,80),('score 80+',80,1000)]
+
+def _band(t, lo, hi):
+    try: sc=float(t.get('score'))
+    except (TypeError, ValueError): return False
+    return lo<=sc<hi
+
 def report(trades):
     """Each sell strategy on all finished shadows, and on the buy-side slices (published as summary.json 'strategy_lab')."""
     ts=[t for t in trades if t.get('lab')]
@@ -92,7 +154,9 @@ def report(trades):
         rows=[(t,t['lab']['pos'][x['id']]) for t in ts if 'pnl' in t['lab']['pos'].get(x['id'],{})]
         out['strategies'][x['id']]={'name':x['name'],'all':_score([p for _,p in rows]),
             'filters_pass':_score([p for t,p in rows if not _filtered(t)]),
-            'day':_score([p for t,p in rows if not _night(t)]),'night':_score([p for t,p in rows if _night(t)])}
+            'day':_score([p for t,p in rows if not _night(t)]),'night':_score([p for t,p in rows if _night(t)]),
+            'bands':{name:_score([p for t,p in rows if _band(t,lo,hi)]) for name,lo,hi in BANDS},
+            'skipped':sum(1 for t in ts if t['lab']['pos'].get(x['id'],{}).get('skipped'))}
     return out
 
 def _money(x): return ('+' if x>=0 else '−')+'$%.2f'%abs(x)
@@ -122,9 +186,11 @@ def board_embed(trades, now, title='🧪 Strategy lab · every strategy on the s
     fields=[]
     for i,v in enumerate(ss):
         medal='🥇 ' if i==0 and v['all']['finished'] else ''
+        bands=[_line(n,b) for n,b in (v.get('bands') or {}).items() if b['finished']]
         fields.append({'name':medal+v['name'],'inline':False,'value':'\n'.join([
             _line('All coins',v['all']),_line('Only coins the rug filters pass',v['filters_pass']),
-            _line('Daytime (7 AM-11 PM)',v['day']),_line('Overnight',v['night'])])[:1024]})
+            _line('Daytime (7 AM-11 PM)',v['day']),_line('Overnight',v['night'])]+bands+(
+            ['Never bought: %d (the entry rule didn\'t trigger)'%v['skipped']] if v.get('skipped') else []))[:1024]})
     small=min((v['all']['finished'] for v in ss),default=0)<30
     return {'title':title,'color':10181046,
             'description':(intro%r['coins'] if intro else 'Each coin the radar buys (posted and practice) is also bought $10 by every strategy below, fees included, '
