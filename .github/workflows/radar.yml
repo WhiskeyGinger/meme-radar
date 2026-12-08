@@ -52,6 +52,7 @@ jobs:
       - name: Watch
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          OWNER_PINGS: ${{ vars.OWNER_PINGS }}   # off = stop @mentioning the owner in the private channels
           PING_ROLE_ID: ${{ vars.PING_ROLE_ID || '' }}
           DISCORD_GRADUATES_WEBHOOK: ${{ secrets.DISCORD_GRADUATES_WEBHOOK }}   # optional: members channel for 🎓 Graduates only
           GRAD_PING_ROLE_ID: ${{ vars.GRAD_PING_ROLE_ID || '' }}
