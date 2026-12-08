@@ -14,6 +14,7 @@ import missed as MS                                              # 🕳️ silen
 import lab as L                                                   # 🧪 strategy lab: silent side-by-side sell strategies, see lab.py
 import botsim as B                                               # bot dry run: read-only quotes, see botsim.py
 import smart_feed as SF                                         # 🧠 smart trades feed: listed wallets' buys/sells, see smart_feed.py
+import pumpfeed as PF                                          # 📰 pump feed: followed callers' Pump.fun posts, see pumpfeed.py
 import calls as CALLS                                           # 📣 call check: pinned wallets' sells and Pump.fun callouts, see calls.py
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
@@ -1276,6 +1277,10 @@ def main():
                 pinned=(lambda w,n,side,m,sol,at,sym,sig,toks=None: CALLS.on_swap(s,w,n,side,m,sol,at,sym,sig,call_send,toks)) if call_send else None
                 try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol,on_pinned=pinned)
                 except Exception as e: print('smart feed error',type(e).__name__)
+                if PF.HOOK:                                                 # 📰 followed callers' Pump.fun posts (private)
+                    try: PF.tick(s,now,SF.pinned(),CALLS.pump_get,lambda p: deliver(PF.HOOK,p),symbol_of=feed_symbol,
+                                 tag_of=lambda w: '📌' if w in SF.PINNED else '🎓' if w in SF.GRAD else '🤖')
+                    except Exception as e: print('pump feed error',type(e).__name__)
                 if call_send:
                     try: CALLS.check_calls(s,now,SF.pinned(),CALLS.pump_get,call_send,symbol_of=feed_symbol,price_of=feed_price,
                                       post=lambda p: post_message(CALLS.HOOK,p),edit=lambda mid,p: edit_message(CALLS.HOOK,mid,p))
