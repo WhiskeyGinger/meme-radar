@@ -15,6 +15,7 @@ RPC=os.environ.get('SOLANA_RPC','https://api.mainnet-beta.solana.com')
 LIST_PATH=Path(os.environ.get('SMART_PATH','.state/smart_wallets.json'))
 FEED_EVERY=int(os.environ.get('FEED_EVERY_SECONDS','60') or 60)
 MAX_NEW=8                       # transactions read per wallet per look (a burst beyond that is summarised, not posted one by one)
+RETRIES=5                       # looks a transaction the RPC can't return yet is retried before it is dropped
 MIN_SOL=0.05                    # swaps smaller than this are dust, not posted
 WSOL='So11111111111111111111111111111111111111112'
 STABLE={'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v','Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'}
@@ -36,6 +37,7 @@ PINNED={
     '2fg5QD1eD7rzNNCsvnhmXFm5hqNgwTTG8p7kQ6f3rx6f':'Cupsey',
     '69z4qTgQ5DBRTJvnQzx2h8jZhNsv5UgADotEwwKUm2JS':'kryptokingg',   # Pump.fun profile @kryptokingg, address copied from it by the owner
     '831yhv67QpKqLBJjbmw2xoDUeeFHGUx8RnuRj9imeoEs':'Trey',          # owner's pick to keep an eye on
+    '5hAgYC8TJCcEZV7LTXAzkTrm7YL29YXyQQJPCNrG84zM':'Shoen',         # owner's pick (added 2026-12-08)
 }
 
 AUTO={}                         # 🤖 auto-pinned callers from Pump.fun's leaderboard (calls.refresh_auto fills it each run)
@@ -104,15 +106,25 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
         try: sigs=[x for x in (call('getSignaturesForAddress',[w,{'limit':MAX_NEW*3}]) or []) if not x.get('err')]
         except Exception as e: log('feed rpc error',type(e).__name__); continue
         if not sigs: continue
-        last=f['last'].get(w); f['last'][w]=sigs[0]['signature']
-        if last is None: continue                                            # first look: start from now, never post old trades
+        last=f['last'].get(w)
+        if last is None: f['last'][w]=sigs[0]['signature']; continue         # first look: start from now, never post old trades
         new=[]
         for x in sigs:
             if x['signature']==last: break
             new.append(x)
-        for x in reversed(new[:MAX_NEW]):                                    # oldest first
+        todo=list(reversed(new[:MAX_NEW]))                                   # oldest first
+        if len(new)>MAX_NEW: f['last'][w]=new[MAX_NEW]['signature']          # a burst: skip what's beyond the oldest MAX_NEW
+        tries=f.setdefault('tries',{})
+        for x in todo:
+            # A transaction the RPC can't return yet (rate limit, or too fresh: it answers null) is retried on the next look
+            # instead of being skipped for good (Dec 8: a 📌 pinned trade never posted). After RETRIES looks it is dropped.
             try: tx=call('getTransaction',[x['signature'],{'encoding':'jsonParsed','maxSupportedTransactionVersion':0}])
-            except Exception: continue
+            except Exception: tx=None
+            if tx is None:
+                n=tries[x['signature']]=tries.get(x['signature'],0)+1
+                if n<RETRIES: log('feed: %s transaction not readable yet, retrying next look'%short(w)); break
+                tries.pop(x['signature'],None); f['last'][w]=x['signature']; continue
+            tries.pop(x['signature'],None); f['last'][w]=x['signature']
             sw=swap(tx,w)
             if not sw: continue
             side,mint,sol,toks=sw; at=dt.datetime.fromtimestamp(x.get('blockTime') or now.timestamp(),dt.timezone.utc).isoformat()
