@@ -39,10 +39,11 @@ PINNED={
 }
 
 AUTO={}                         # 🤖 auto-pinned callers from Pump.fun's leaderboard (calls.refresh_auto fills it each run)
+GRAD={}                         # 🎓 auto callers that cleared the call-check bar: they post in smart-trades and stay followed
 
 def pinned():
     """Hand-picked PINNED wallets plus the auto-pinned callers; a hand-picked name always wins."""
-    return {**AUTO,**PINNED}
+    return {**AUTO,**GRAD,**PINNED}
 
 def wallets(path=LIST_PATH):
     """{address: 'smart' | 'watch' | 'pinned'} from smart.json (the Smart Money list after its bot/insider screen) plus PINNED."""
@@ -54,7 +55,7 @@ def wallets(path=LIST_PATH):
 
 def who(w, tier):
     pn=pinned()
-    if w in pn: return ('📌 **%s**' if w in PINNED else '🤖 **%s**')%pn[w]
+    if w in pn: return ('📌 **%s**' if w in PINNED else '🎓 **%s**' if w in GRAD else '🤖 **%s**')%pn[w]
     return '🧠 Smart' if tier=='smart' else '👀 On-watch'
 
 def swap(tx, w):
@@ -79,7 +80,7 @@ def embed(w, tier, side, mint, sol, sig, symbol, at, detail=None):
     buy=side=='BUY'; e=(detail or {}).get(w) or {}
     rec='%d runners of %d coins'%(e.get('wins',0),e.get('wins',0)+e.get('rugs',0)+e.get('flat',0)) if e else ''
     pn=pinned()
-    return {'title':'%s%s %s · $%s'%(('📌 %s · ' if w in PINNED else '🤖 %s · ')%pn[w] if w in pn else '','🟢' if buy else '🔴',side,(symbol or short(mint))[:20]),'color':GREEN if buy else RED,'url':DEX%mint,
+    return {'title':'%s%s %s · $%s'%(('📌 %s · ' if w in PINNED else '🎓 %s · ' if w in GRAD else '🤖 %s · ')%pn[w] if w in pn else '','🟢' if buy else '🔴',side,(symbol or short(mint))[:20]),'color':GREEN if buy else RED,'url':DEX%mint,
             'description':'%s wallet [`%s`](%s) %s **%.2f SOL** of $%s.'%(who(w,tier),short(w),SOLSCAN%w,
                           'bought' if buy else 'sold',sol,(symbol or short(mint))[:20]),
             'fields':[f for f in ([{'name':'Wallet record','value':rec,'inline':True}] if rec else [])]+[{'name':'Coin','value':'`%s`'%mint,'inline':False}],
@@ -117,7 +118,7 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
             side,mint,sol,toks=sw; at=dt.datetime.fromtimestamp(x.get('blockTime') or now.timestamp(),dt.timezone.utc).isoformat()
             try: sym=symbol_of(mint)
             except Exception: sym=None
-            quiet=w in AUTO and w not in PINNED and w not in listed                # 🤖 auto-pinned callers only feed 📣 call check
+            quiet=w in AUTO and w not in PINNED and w not in GRAD and w not in listed                # 🤖 auto-pinned callers only feed 📣 call check
             if not quiet and send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[embed(w,tier,side,mint,sol,x['signature'],sym,at,detail)],'components':buttons(mint,x['signature'])}): sent+=1
             if on_pinned and w in pinned():                                    # 📣 call check (calls.py): pinned wallets' trades
                 try: on_pinned(w,pinned()[w],side,mint,sol,at,sym,x['signature'],toks)

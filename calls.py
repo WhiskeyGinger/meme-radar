@@ -16,6 +16,11 @@ site's own (unofficial) endpoints, read defensively; if they stop answering the 
   * 🤖 auto-pinned callers: once a day the top AUTO_TOP callers on Pump.fun's caller leaderboard (LEADERBOARD_URLS, unofficial,
     read defensively) are followed by username, on top of the owner's hand-picked PINNED wallets; callers who drop off the
     leaderboard stop being followed. If the leaderboard can't be read, the last list is kept (log: 'leaderboard: no data').
+  * 🎓 graduation: a caller followed for GRAD_DAYS+ with GRAD_CALLS+ scored calls whose calls are up on average 24 h later,
+    with GRAD_UP_RATE+ of them up, positive realized profit and at most GRAD_FARM_RATE bought-before-then-sold, graduates:
+    an 🤖 auto caller starts posting in 🧠 smart-trades (and stays followed even off the leaderboard), and every caller who
+    meets the bar gets one 🎓 "ready for Smart Money" card. Adding a caller to the public 🧠 Smart Money list needs the owner's
+    OK. A graduate that falls below the bar again drops back (⬇️ card).
 Read-only: nothing here can trade. Research only, not advice.
 """
 import datetime as dt, json, os, re, urllib.request
@@ -36,6 +41,10 @@ LEADERBOARD_URLS=[u for u in (os.environ.get('LEADERBOARD_URLS') or
     'https://advanced-api-v2.pump.fun/callouts/leaderboard').split(',') if u.strip()]
 ADDR_KEYS=('address','wallet','walletAddress','wallet_address','userAddress','user_address','owner','publicKey','userId','user_id')
 NAME_KEYS=('username','userName','name','handle','displayName')
+GRAD_DAYS=int(os.environ.get('CALL_GRAD_DAYS','14') or 14)
+GRAD_CALLS=int(os.environ.get('CALL_GRAD_CALLS','10') or 10)
+GRAD_UP_RATE=float(os.environ.get('CALL_GRAD_UP_RATE','0.55') or 0.55)
+GRAD_FARM_RATE=float(os.environ.get('CALL_GRAD_FARM_RATE','0.1') or 0.1)
 WHO={'username':'Odds & Ends · Call Check','avatar_url':'https://raw.githubusercontent.com/WhiskeyGinger/meme-radar/main/brand/smart-money.png'}
 GREEN=0x3DDC84; RED=0xFF5A5A; GOLD=0xF5C542
 DEX='https://dexscreener.com/solana/%s'; SOLSCAN_TX='https://solscan.io/tx/%s'
@@ -60,7 +69,7 @@ def _span(m):
 
 def state(s):
     c=s.setdefault('calls',{'pos':{},'called':{},'at':{}})
-    c.setdefault('sells',{}); c.setdefault('board',{}); return c
+    c.setdefault('sells',{}); c.setdefault('board',{}); c.setdefault('since',{}); c.setdefault('grad',{}); c.setdefault('ready',{}); return c
 
 # ── trades ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -191,6 +200,7 @@ def check_calls(s, now, pinned, fetch, send, symbol_of=lambda m: None, log=print
     for w,name in pinned.items():
         got=callouts(w,fetch,log)
         if got is None: log('callouts: no data for %s'%name); continue
+        c['since'].setdefault(w,now.isoformat())
         mine=c['called'].get(w); first=mine is None; mine=c['called'].setdefault(w,{})
         for mint,at in sorted(got,key=lambda x:x[1]):
             if mint in mine: continue
@@ -206,8 +216,46 @@ def check_calls(s, now, pinned, fetch, send, symbol_of=lambda m: None, log=print
                      'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%mint}]}]}): sent+=1
     if price_of: fill_prices(c,now,price_of)
     prune(c,now)
+    sent+=graduate(c,now,pinned,send)
     if post and edit: update_board(c,now,pinned,post,edit)
     return sent
+
+def meets_bar(c, w, now):
+    """(True/False, why) for the 🎓 graduation bar."""
+    since=c['since'].get(w)
+    if not since or _mins(since,now.isoformat())<GRAD_DAYS*1440: return False,'followed under %d days'%GRAD_DAYS
+    st=stats(c,w)
+    if st['n24']<GRAD_CALLS: return False,'%d of %d scored calls'%(st['n24'],GRAD_CALLS)
+    if not st['r24'] or st['r24']<=0: return False,'calls not up on average after 24h'
+    if st['up24']/st['n24']<GRAD_UP_RATE: return False,'only %d/%d calls up after 24h'%(st['up24'],st['n24'])
+    if not st['priced'] or st['profit']<=0: return False,'no realized profit'
+    if st['farm']>GRAD_FARM_RATE*st['calls']: return False,'bought before calling and sold after %d times'%st['farm']
+    return True,'%d calls, 24h %s (%d/%d up), realized %+.2f SOL'%(st['calls'],_pct(st['r24']),st['up24'],st['n24'],st['profit'])
+
+def graduate(c, now, pinned, send, hand_picked=None):
+    """Promote / demote 🤖 auto callers and post 🎓 ready cards. c['grad'] = {wallet: name} of graduated auto callers."""
+    sent=0; hand=set(hand_picked if hand_picked is not None else pinned_hand())
+    for w,name in list(pinned.items())+[(w,n) for w,n in c['grad'].items() if w not in pinned]:
+        ok,why=meets_bar(c,w,now)
+        if ok and w not in c['ready']:
+            c['ready'][w]={'at':now.isoformat(),'name':name}
+            promo='' if w in hand else '\nIts trades now post in 🧠 smart-trades too.'
+            if w not in hand: c['grad'][w]=name
+            if send(card('🎓 %s is ready for Smart Money'%name,GREEN,'**%s** cleared the bar: %s.%s\nTo add it to the public 🧠 Smart Money list, '
+                         'tell Claude "approve %s".'%(name,why,promo,name))): sent+=1
+        elif not ok and w in c['ready'] and not why.startswith('followed'):
+            c['ready'].pop(w,None); was=c['grad'].pop(w,None)
+            if send(card('⬇️ %s dropped below the bar'%name,RED,'**%s**: %s.%s'%(name,why,'\nIt no longer posts in 🧠 smart-trades.' if was else ''))): sent+=1
+    return sent
+
+def pinned_hand():
+    try:
+        import smart_feed; return set(smart_feed.PINNED)
+    except Exception: return set()
+
+def card(title, color, text):
+    return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':title,'color':color,'description':text,
+            'footer':{'text':'Call Check · research only, not advice'}}]}
 
 def fill_prices(c, now, price_of):
     """Price each scored call again 1 hour and 24 hours after it was made."""
