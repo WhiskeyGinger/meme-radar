@@ -854,6 +854,52 @@ def meme_card(p, sc, strategy='radar', testing=False):
     return K.standard(tag,ctx,'$'+str(p['symbol'])[:20],'Spotted at %s · simulated $10 buy right after this post'%price(p['price']),tiles,
                       pill=pill,foot_left='Very high risk · most go to zero',foot_right='Paper only · not advice')
 
+def sell_card(t, testing=False):
+    """Odds & Ends picture card for a v2 🔴 SELL signal (cardkit): the coin, why it's selling and the move since the buy.
+    Drawn before the sale, so it shows the signal; the embed under it is edited with the final result. No emoji."""
+    import cardkit as K
+    sig=t['signal']; grad=strategy_of(t)=='graduate'
+    reason=REASONS.get(sig.get('reason'),sig.get('reason') or 'Sell signal')
+    reason=''.join(ch for ch in reason if ord(ch)<0x2000).strip()             # drop the emoji: the runner may lack the font
+    move=sig['price']/t['entry']-1 if t.get('entry') else None
+    held=_held(dt.datetime.fromisoformat(sig['at'])-dt.datetime.fromisoformat(t['opened'])) if t.get('opened') else '—'
+    tiles=[('SINCE BUY',_pct(move),'up' if (move or 0)>0 else 'down' if (move or 0)<0 else ''),('BOUGHT AT',price(t['entry']),''),('HELD',held,'')]
+    return K.standard('GRADUATES' if grad else 'MEME RADAR',('SELL SIGNAL · '+reason).upper(),'$'+str(t['symbol'])[:20],
+                      'Signal at %s · selling the $10 paper trade right after this post'%price(sig['price']),tiles,
+                      pill='TESTING' if testing else 'PAPER SELL',foot_left='Very high risk · most go to zero',foot_right='Paper only · not advice')
+
+def post_card(hook, p, card_html, name='sell.png', opener=urllib.request.urlopen, render=None):
+    """POST p with its picture card attached. (message id, attachment id) when Discord took it, else None: the caller
+    then posts the plain message. Never raises."""
+    import cardkit as K
+    try:
+        if not hook or not K.enabled(): return None
+        path=(render or K.render)(card_html,name)
+        if not path: return None
+        q=dict(p); es=[dict(e) for e in q.get('embeds') or []]
+        if not es: return None
+        es[0]['image']={'url':'attachment://'+name}; q['embeds']=es
+        base,qs=_split(hook); url=base+'?wait=true'+('&'+qs if qs else '')
+        for body,u in ((q,url+'&with_components=true'),(without_button(q),url)) if q.get('components') else ((q,url),):
+            data,ctype=K.multipart(body,[(name,path)])
+            req=urllib.request.Request(u,data=data,headers={'Content-Type':ctype,'User-Agent':'MemeRadar/1.0'},method='POST')
+            try:
+                with opener(req,timeout=60) as r: m=json.loads(r.read().decode())
+                att=(m.get('attachments') or [{}])[0].get('id')
+                return (m.get('id'),att) if m.get('id') and att else None
+            except urllib.error.HTTPError as e:
+                if e.code==429 or e.code>=500: return None
+        return None
+    except Exception: return None
+
+def with_sell_card(p, att, name='sell.png'):
+    """An edit payload that keeps the SELL card: the attachment is kept by id and shown in the first embed."""
+    if not att: return p
+    q=dict(p); es=[dict(e) for e in q.get('embeds') or []]
+    if es: es[0]['image']={'url':'attachment://'+name}
+    q['embeds']=es; q['attachments']=[{'id':att}]
+    return q
+
 def sell_embed(t, now, s):
     win=t['pnl']>0; label=REASONS.get(t.get('reason'),t.get('reason') or 'Sold')
     move=(t['exit']/t['entry']-1) if t.get('exit') and t['entry'] else 0
@@ -1011,9 +1057,14 @@ def sell_after_post(s, t, px, now, fetch, clock, post, edit):
     if fetch:                                                          # 🤖 a real bot sells the moment the rule hits, before the post
         try: B.sell(t,clock(),_bot(fetch))
         except Exception: pass
-    msg=payload([signal_embed(t)],sell=t['mint']); mid=post(msg)       # pings the role, like a BUY: it's the cue to sell
+    msg=payload([signal_embed(t)],sell=t['mint'])                     # pings the role, like a BUY: it's the cue to sell
+    got=post_card(HOOK,msg,sell_card(t)) if post is _post_id else None   # 🖼️ picture card (tests pass their own post)
+    if got: mid,t['signal']['card']=got
+    else: mid=post(msg)
     if GRAD_HOOK and strategy_of(t)=='graduate':                       # members channel gets the same cue
-        gmid=post_message(GRAD_HOOK,for_members(msg))
+        gm=for_members(msg); got=post_card(GRAD_HOOK,gm,sell_card(t,MEMBERS_TESTING)) if post is _post_id else None
+        if got: gmid,t['signal']['gcard']=got
+        else: gmid=post_message(GRAD_HOOK,gm)
         if isinstance(gmid,str): t['signal']['gmsg']=gmid
     t['signal']['posted_at']=clock().isoformat()
     if mid: t['signal']['msg']=mid if isinstance(mid,str) else None
@@ -1076,9 +1127,13 @@ def complete_sell(s, t, px, at, edit, fetch=None):
         if 'sell_lead_s' not in d: d['sell_lead_s']=_secs(d['sold_at'],at.isoformat())
         bot_post(t,B.sell_embed)
     mid=t['signal'].get('msg')
-    if mid: edit(mid,payload([sell_embed(t,at,s)],ping=False,sell=t['mint']))   # no content key: the ping isn't sent again
+    if mid:                                                            # no content key: the ping isn't sent again
+        p=payload([sell_embed(t,at,s)],ping=False,sell=t['mint'])
+        if edit(mid,with_sell_card(p,t['signal'].get('card'))) is False and t['signal'].get('card'): edit(mid,p)   # card refused: result still lands
     gmid=t['signal'].get('gmsg')
-    if gmid and GRAD_HOOK: edit_message(GRAD_HOOK,gmid,for_members(payload([sell_embed(t,at,s)],ping=False,sell=t['mint'])))
+    if gmid and GRAD_HOOK:
+        p=for_members(payload([sell_embed(t,at,s)],ping=False,sell=t['mint']))
+        if edit_message(GRAD_HOOK,gmid,with_sell_card(p,t['signal'].get('gcard'))) is False and t['signal'].get('gcard'): edit_message(GRAD_HOOK,gmid,p)
 
 def _post_id(p):
     if not HOOK: print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:600]); return True
