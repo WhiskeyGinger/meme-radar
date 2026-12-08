@@ -29,7 +29,7 @@ class Feed(unittest.TestCase):
         self.assertEqual(ws[P],'pinned'); self.assertEqual(ws[W],'smart')
         e=F.embed(P,'pinned','BUY','M',1.0,'sig','FROG',NOW.isoformat())
         self.assertIn(F.PINNED[P],e['title']); self.assertIn(F.PINNED[P],e['description'])
-        self.assertEqual(F.wallets(Path('/nonexistent.json')),{P:'pinned'})
+        self.assertEqual(F.wallets(Path('/nonexistent.json')),{a:'pinned' for a in F.PINNED})
     def test_swap_parsing(self):
         self.assertEqual(F.swap(tx(-1.5,'M',1000),W)[:3],('BUY','M',1.5))
         self.assertEqual(F.swap(tx(2.0,'M',-1000),W)[:3],('SELL','M',2.0))
