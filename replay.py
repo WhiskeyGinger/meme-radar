@@ -20,7 +20,7 @@ HOOK=os.environ.get('DISCORD_WEBHOOK_URL','').strip()
 PER_MIN=int(os.environ.get('REPLAY_CALLS_PER_MIN','15') or 15)      # GeckoTerminal's free limit is 30/min: stay well under it
 MAX_CALLS=int(os.environ.get('REPLAY_MAX_CALLS','600') or 600)
 COST=0.015
-HOURS=max(x['hours'] for x in L.STRATEGIES)+1
+HOURS=25            # 24h of candles + 1: strategies that hold longer (the ladder) are closed at the window's last price
 WHO={'username':'Odds & Ends · Meme Radar','avatar_url':'https://raw.githubusercontent.com/WhiskeyGinger/prediction-contest/main/brand/avatars/frog.png'}
 
 def ts(iso): return int(dt.datetime.fromisoformat(iso).timestamp())

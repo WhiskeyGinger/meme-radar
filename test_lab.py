@@ -13,6 +13,29 @@ def run(t, prices, cost=0.0):
     for h,px in prices: L.update(t,px,at(h))
     return {k:(p.get('pnl'),p.get('reason')) for k,p in t['lab']['pos'].items()}
 
+class NewStrategies(unittest.TestCase):
+    def test_money_back_ladder_and_wide(self):
+        r=run(trade(),[(0.1,2.0),(0.2,5.5),(0.3,3.5)])
+        self.assertEqual(r['money_back'],(round(10+5*3.5-10,2),'trailing_stop'))   # half at 2x ($10 back), rest at 3.5 after the 30% trail from 5.5
+        self.assertEqual(r['ladder'],(round(5*2.0+2.5*5.5+2.5*3.5-10,2),'trailing_stop'))
+        self.assertEqual(r['wide'],(10.0,'take_profit'))
+    def test_dip_buy(self):
+        r=run(trade(),[(0.2,0.65),(0.4,1.0)])                              # dropped 35% within the hour: bought at 0.65
+        self.assertEqual(r['dip_buy'],(round(10/0.65*1.0-10,2),'take_profit'))
+        t=trade(); run(t,[(0.5,0.9),(1.2,0.95)])
+        self.assertEqual(t['lab']['pos']['dip_buy'].get('skipped'),'no_dip')
+    def test_confirm(self):
+        t=trade(); run(t,[(0.1,1.1),(0.2,1.05),(0.3,1.6)])                 # still up after 10 minutes: bought at 1.05
+        self.assertEqual(t['lab']['pos']['confirm']['entry'],1.05)
+        t=trade(); run(t,[(0.2,0.9)])
+        self.assertEqual(t['lab']['pos']['confirm'].get('skipped'),'not_holding')
+    def test_score_bands_and_late_strategies(self):
+        a=trade(score=62); run(a,[(0.1,1.6)]); b=trade(score=85,mint='N'); run(b,[(0.1,0.5)])
+        bands=L.report([a,b])['strategies']['now']['bands']
+        self.assertEqual((bands['score 55–69 (near misses)']['finished'],bands['score 80+']['finished']),(1,1))
+        t=trade(); L.start(t,0); del t['lab']['pos']['wide']; L.add_new(t); L.update(t,1.2,at(0.1))
+        self.assertEqual(t['lab']['pos']['wide']['entry'],1.2)
+
 class Lab(unittest.TestCase):
     def test_only_new_v2_trades(self):
         t=trade(entry_at='2026-12-01T00:00:00+00:00',opened='2026-12-01T00:00:00+00:00'); L.start(t,0); self.assertNotIn('lab',t)
@@ -20,7 +43,7 @@ class Lab(unittest.TestCase):
         t=trade(fill=None); L.start(t,0); self.assertNotIn('lab',t)
     def test_rug_hits_every_stop(self):
         r=run(trade(),[(0.1,0.05)])
-        self.assertTrue(all(v==(-9.5,'stop_loss') for v in r.values()))
+        self.assertTrue(all(v==(-9.5,'stop_loss') for k,v in r.items() if not L.BY_ID[k].get('enter')))
     def test_runner(self):
         r=run(trade(),[(0.1,1.35),(0.2,1.6),(0.3,2.2),(0.5,3.0),(0.7,2.05),(30,2.0)])
         self.assertEqual(r['now'],(6.0,'take_profit')); self.assertEqual(r['scalp'],(3.5,'take_profit'))
@@ -32,7 +55,9 @@ class Lab(unittest.TestCase):
         self.assertEqual(r['fast'],(2.0,'time_limit'))
         self.assertEqual(r['now'],(None,None))   # 24.9h without a price: still within the grace hour
         t=trade(); run(t,[(0.5,1.1),(24.5,None)]); self.assertTrue(L.is_open(t))
-        L.update(t,None,at(25.1)); self.assertFalse(L.is_open(t)); self.assertEqual(t['lab']['pos']['now']['reason'],'no_price')
+        L.update(t,None,at(25.1)); self.assertEqual(t['lab']['pos']['now']['reason'],'no_price')
+        self.assertTrue(L.is_open(t))                                     # the 7-day ladder is still open
+        L.update(t,None,at(169.1)); self.assertFalse(L.is_open(t))
     def test_costs(self):
         r=run(trade(fill=1.03),[(0.1,1.6)],cost=0.03)
         self.assertEqual(r['now'][0],round(10/1.03*1.6*0.97-10,2))
