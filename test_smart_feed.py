@@ -24,6 +24,12 @@ class Feed(unittest.TestCase):
         sent=[]; F.tick(s,now,lambda p: sent.append(p) or True,symbol_of=lambda m: 'FROG',call=self.call,path=self.path,log=lambda *a: None,force=True)
         return sent
 
+    def test_pinned_wallet_followed_by_name(self):
+        ws=F.wallets(self.path); P=next(iter(F.PINNED))
+        self.assertEqual(ws[P],'pinned'); self.assertEqual(ws[W],'smart')
+        e=F.embed(P,'pinned','BUY','M',1.0,'sig','FROG',NOW.isoformat())
+        self.assertIn(F.PINNED[P],e['title']); self.assertIn(F.PINNED[P],e['description'])
+        self.assertEqual(F.wallets(Path('/nonexistent.json')),{P:'pinned'})
     def test_swap_parsing(self):
         self.assertEqual(F.swap(tx(-1.5,'M',1000),W)[:3],('BUY','M',1.5))
         self.assertEqual(F.swap(tx(2.0,'M',-1000),W)[:3],('SELL','M',2.0))
