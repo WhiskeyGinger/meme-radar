@@ -1,0 +1,11 @@
+name: Probe Pump.fun feed (temporary)
+on:
+  push:
+    branches: [probe-pump-feed]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 probe_pump.py
