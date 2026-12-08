@@ -22,6 +22,22 @@ PING_ROLE_ID=os.environ.get('PING_ROLE_ID','').strip()
 GRAD_HOOK=os.environ.get('DISCORD_GRADUATES_WEBHOOK','').strip()   # optional members channel: 🎓 Graduates only (BUY, SELL, own scoreboard)
 GRAD_PING_ROLE_ID=os.environ.get('GRAD_PING_ROLE_ID','').strip()
 BOT_HOOK=os.environ.get('DISCORD_BOT_WEBHOOK','').strip()            # optional private 🤖 bot dry run channel (botsim.py)   # role pinged in that channel (none if unset)
+# 🔔 Owner pings (2026-12-07): every new post in the owner's private 🧪 TEST LAB channels (the radar's own channel and the 🤖
+# bot dry run) @mentions the owner, so the server can sit on "Only @mentions". Edits never ping; members' channels
+# (🎓 graduates etc.) never do. OWNER_PINGS=off turns it off; OWNER_DISCORD_ID overrides the id.
+OWNER_ID='' if os.environ.get('OWNER_PINGS','').strip().lower()=='off' else (os.environ.get('OWNER_DISCORD_ID','').strip() or '1575909164377575586')
+
+def owner_ping(hook, p, owner=None, private=None):
+    """p with '<@owner>' at the start of its text when hook is one of the owner's private channels; else p unchanged."""
+    owner=OWNER_ID if owner is None else owner
+    private={h for h in (HOOK,BOT_HOOK) if h} if private is None else private
+    if not owner or not hook or hook not in private or hook==GRAD_HOOK: return p
+    p=dict(p); tag='<@%s>'%owner; text=p.get('content') or ''
+    if tag not in text: p['content']=(tag+' '+text).rstrip()[:2000]
+    am=dict(p.get('allowed_mentions') or {}); users=list(am.get('users') or [])
+    if owner not in users: users.append(owner)
+    am['parse']=[x for x in am.get('parse') or [] if x!='users']; am['users']=users; p['allowed_mentions']=am
+    return p
 ALERT_AT=int(os.environ.get('ALERT_SCORE','70') or 70)
 TOP_AT=int(os.environ.get('TOP_SCORE','85') or 85)          # 🔴 TOP SIGNAL: this score or more AND every safety check passed
 MIN_LIQ=float(os.environ.get('MIN_LIQUIDITY','40000') or 40000)
@@ -609,6 +625,7 @@ def _post(url, p, opener, sleep):
     return False
 
 def deliver(hook, p, opener=urllib.request.urlopen, sleep=time.sleep):
+    p=owner_ping(hook,p)
     if not hook: print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:600]); return True
     url=hook+('&' if '?' in hook else '?')+'wait=true'
     if p.get('components'):                                          # webhooks only send components with with_components=true
@@ -882,7 +899,7 @@ def _split(hook):
 def post_message(hook, p, opener=urllib.request.urlopen):
     """POST and return the new message id (None on failure). A message with a button is sent with with_components=true;
     if Discord refuses the button (4xx other than 429), it is posted again with a plain link instead."""
-    base,q=_split(hook); url=base+'?wait=true'+('&'+q if q else '')
+    p=owner_ping(hook,p); base,q=_split(hook); url=base+'?wait=true'+('&'+q if q else '')
     def send(u, body):
         req=urllib.request.Request(u,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','User-Agent':'MemeRadar/1.0'},method='POST')
         with opener(req,timeout=20) as r: return json.loads(r.read().decode()).get('id')
