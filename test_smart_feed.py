@@ -36,6 +36,21 @@ class Feed(unittest.TestCase):
         self.assertIsNone(F.swap(tx(-0.01,'M',5),W))                     # dust
         self.assertIsNone(F.swap(tx(-1.0,'M',5,w='OTHER'),W))             # not this wallet's tokens
 
+    def test_unreadable_transaction_is_retried_not_lost(self):
+        s={}; self.sigs[W]=[{'signature':'old','blockTime':NOW.timestamp()-600}]
+        self.run_(s,NOW)
+        self.sigs[W]=[{'signature':'t2','blockTime':NOW.timestamp()},{'signature':'t1','blockTime':NOW.timestamp()},self.sigs[W][0]]
+        self.txs={'t1':tx(-1.0,'M1',500)}                                   # t2 not readable yet (RPC answers null)
+        sent=self.run_(s,NOW+dt.timedelta(minutes=2))
+        self.assertEqual(len(sent),1); self.assertEqual(s['feed']['last'][W],'t1')
+        self.txs['t2']=tx(2.0,'M1',-500)
+        sent=self.run_(s,NOW+dt.timedelta(minutes=4))
+        self.assertEqual(len(sent),1); self.assertIn('SELL',sent[0]['embeds'][0]['title']); self.assertEqual(s['feed']['last'][W],'t2')
+        self.sigs[W].insert(0,{'signature':'t3','blockTime':NOW.timestamp()})   # never readable: dropped after RETRIES looks
+        for i in range(F.RETRIES): self.run_(s,NOW+dt.timedelta(minutes=6+2*i))
+        self.assertEqual(s['feed']['last'][W],'t3'); self.assertEqual(s['feed']['tries'],{})
+        self.assertIn('5hAgYC8TJCcEZV7LTXAzkTrm7YL29YXyQQJPCNrG84zM',F.PINNED)
+
     def test_first_look_posts_nothing_then_new_trades_in_order(self):
         s={}; self.sigs[W]=[{'signature':'old','blockTime':NOW.timestamp()-600}]
         self.assertEqual(self.run_(s,NOW),[])
