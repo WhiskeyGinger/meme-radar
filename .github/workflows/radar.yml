@@ -60,6 +60,7 @@ jobs:
           TEST_MINT: ${{ inputs.mint || '' }}
           BOT_DRYRUN: ${{ vars.BOT_DRYRUN || 'on' }}             # 🤖 bot dry run: read-only quotes on every BUY/SELL (botsim.py)
           DISCORD_BOT_WEBHOOK: ${{ secrets.DISCORD_BOT_WEBHOOK }}   # optional: private 🤖 bot dry run channel
+          DISCORD_SHOEN_WEBHOOK: ${{ secrets.DISCORD_SHOEN_WEBHOOK }}   # optional: 🥃 Grads + Shoen practice channel (test lab)
           DISCORD_SMART_TRADES_WEBHOOK: ${{ secrets.DISCORD_SMART_TRADES_WEBHOOK }}   # optional: 🧠 smart trades feed (private); without it the feed is off
           DISCORD_CALL_CHECK_WEBHOOK: ${{ secrets.DISCORD_CALL_CHECK_WEBHOOK }}       # optional: 📣 call check on pinned wallets (private); needs the feed on too
           DISCORD_PUMP_FEED_WEBHOOK: ${{ secrets.DISCORD_PUMP_FEED_WEBHOOK }}         # optional: 📰 followed callers' Pump.fun posts (private)
