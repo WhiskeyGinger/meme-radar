@@ -10,6 +10,9 @@ Positions are built only from trades the 🧠 Smart Trades feed sees (smart_feed
 before tracking started says so instead of guessing a profit. Pump.fun has no official callout API: CALLOUT_URLS are the
 site's own (unofficial) endpoints, read defensively; if they stop answering the trade side keeps working and the run log says
 'callouts: no data'. The first look at a wallet's callouts only records them (old calls are never posted).
+  * 🏆 a caller scoreboard (one message, edited in place every BOARD_EVERY seconds): per pinned wallet over the last
+    KEEP_DAYS days, how its calls did 1 hour and 24 hours after we saw them, how often it bought before calling, how many
+    quick flips, and how fast it sold after calling. Call prices are taken when we first see the call (within CALL_EVERY).
 Read-only: nothing here can trade. Research only, not advice.
 """
 import datetime as dt, json, os, re, urllib.request
@@ -17,7 +20,9 @@ import datetime as dt, json, os, re, urllib.request
 HOOK=os.environ.get('DISCORD_CALL_CHECK_WEBHOOK','').strip()
 QUICK_MINUTES=int(os.environ.get('CALL_QUICK_MINUTES','60') or 60)
 CALL_EVERY=int(os.environ.get('CALL_EVERY_SECONDS','600') or 600)
-KEEP_DAYS=7
+KEEP_DAYS=30
+POS_DAYS=7
+BOARD_EVERY=int(os.environ.get('CALL_BOARD_EVERY_SECONDS','3600') or 3600)
 CALLOUT_URLS=[u for u in (os.environ.get('CALLOUT_URLS') or
     'https://advanced-api-v2.pump.fun/callout/list/{w}?limit=20&sortBy=createdAt&sortOrder=desc,'
     'https://frontend-api-v3.pump.fun/callouts/user/{w}?limit=20').split(',') if u.strip()]
@@ -43,7 +48,9 @@ def _span(m):
     m=max(0,round(m))
     return '%d min'%m if m<120 else '%.1f h'%(m/60) if m<48*60 else '%.1f days'%(m/1440)
 
-def state(s): return s.setdefault('calls',{'pos':{},'called':{},'at':{}})
+def state(s):
+    c=s.setdefault('calls',{'pos':{},'called':{},'at':{}})
+    c.setdefault('sells',{}); c.setdefault('board',{}); return c
 
 # ── trades ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -56,6 +63,9 @@ def on_swap(s, w, name, side, mint, sol, at, sym, sig, send):
         p['in']+=sol; return False
     p['out']+=sol
     call=(c['called'].get(w) or {}).get(mint)
+    held=_mins(p['first'],at) if p['first'] else None
+    c['sells'].setdefault(w,[]).append({'at':at,'mint':mint,'held':held,'quick':held is not None and held<QUICK_MINUTES,
+        'after_call':_mins(call['at'],at) if call and call.get('at') else None,'farm':bool(call and call.get('bought_before'))})
     return bool(send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[sell_embed(name,mint,sym,sol,at,p,call)],
                       'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%mint},
                                                             {'type':2,'style':5,'label':'Transaction','url':SOLSCAN_TX%sig}]}]}))
@@ -119,7 +129,7 @@ def call_embed(name, mint, sym, at, p):
             'fields':[{'name':'Coin','value':'`%s`'%mint,'inline':False}],
             'footer':{'text':'Call Check · research only, not advice'},'timestamp':at}
 
-def check_calls(s, now, pinned, fetch, send, symbol_of=lambda m: None, log=print):
+def check_calls(s, now, pinned, fetch, send, symbol_of=lambda m: None, log=print, price_of=None, post=None, edit=None):
     """Look at each pinned wallet's callouts every CALL_EVERY seconds; post new ones. Returns cards sent."""
     c=state(s); sent=0
     if c['at'].get('_') and (now-dt.datetime.fromisoformat(c['at']['_'])).total_seconds()<CALL_EVERY: return 0
@@ -132,16 +142,76 @@ def check_calls(s, now, pinned, fetch, send, symbol_of=lambda m: None, log=print
             if mint in mine: continue
             p=(c['pos'].get(w) or {}).get(mint)
             mine[mint]={'at':at,'bought_before':bool(p and p.get('first') and p['first']<=at)}
-            if first: continue                                            # first look: record, never post old calls
+            if first: mine[mint]['old']=True; continue                    # first look: record, never post or score old calls
+            if price_of:
+                try: mine[mint]['px0']=price_of(mint)
+                except Exception: pass
             try: sym=symbol_of(mint)
             except Exception: sym=None
             if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[call_embed(name,mint,sym,at,p)],
                      'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%mint}]}]}): sent+=1
-    prune(c,now); return sent
+    if price_of: fill_prices(c,now,price_of)
+    prune(c,now)
+    if post and edit: update_board(c,now,pinned,post,edit)
+    return sent
+
+def fill_prices(c, now, price_of):
+    """Price each scored call again 1 hour and 24 hours after it was made."""
+    for w,calls in c['called'].items():
+        for m,v in calls.items():
+            if v.get('old') or not v.get('px0'): continue
+            age=_mins(v['at'],now.isoformat())
+            for key,mins in (('px1h',60),('px24h',1440)):
+                if v.get(key) is None and age>=mins:
+                    try: v[key]=price_of(m)
+                    except Exception: pass
+
+def _ret(v, key): return (v[key]/v['px0']-1)*100 if v.get(key) and v.get('px0') else None
+
+def stats(c, w):
+    calls=[v for v in (c['called'].get(w) or {}).values() if not v.get('old')]
+    r1=[x for x in (_ret(v,'px1h') for v in calls) if x is not None]; r24=[x for x in (_ret(v,'px24h') for v in calls) if x is not None]
+    sells=c['sells'].get(w) or []; after=sorted(x['after_call'] for x in sells if x.get('after_call') is not None)
+    return {'calls':len(calls),'r1':sum(r1)/len(r1) if r1 else None,'r24':sum(r24)/len(r24) if r24 else None,
+            'up24':sum(1 for x in r24 if x>0),'n24':len(r24),'before':sum(1 for v in calls if v.get('bought_before')),
+            'sells':len(sells),'quick':sum(1 for x in sells if x.get('quick')),'farm':sum(1 for x in sells if x.get('farm')),
+            'after':after[len(after)//2] if after else None}
+
+def _pct(x): return '—' if x is None else '%+.0f%%'%x
+
+def board_payload(c, now, pinned):
+    rows=sorted(((name,stats(c,w)) for w,name in pinned.items()),key=lambda r:(r[1]['r24'] is None,-(r[1]['r24'] or 0),-r[1]['calls']))
+    lines=[]
+    for i,(name,st) in enumerate(rows,1):
+        lines.append('**%d. %s** · %d calls · 1h %s · 24h %s%s'%(i,name,st['calls'],_pct(st['r1']),_pct(st['r24']),
+                     ' (%d/%d up)'%(st['up24'],st['n24']) if st['n24'] else ''))
+        lines.append('   bought before calling %d/%d · sells %d · ⚡ quick flips %d · ⚠️ bought-before-then-sold %d%s'%(
+                     st['before'],st['calls'],st['sells'],st['quick'],st['farm'],
+                     ' · median sell %s after a call'%_span(st['after']) if st['after'] is not None else ''))
+    return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'🏆 Caller scoreboard · last %d days'%KEEP_DAYS,'color':GOLD,
+            'description':'\n'.join(lines)[:4000] or 'No callers pinned yet.',
+            'fields':[{'name':'How to read it','value':'1h / 24h = average price change of their calls, measured from when we first saw '
+                       'each call. Ranked by 24h. Buying before calling and selling fast after it is how callers farm followers. '
+                       'Calls made before a caller was pinned are not scored.','inline':False}],
+            'footer':{'text':'Call Check · updated hourly · research only, not advice'},'timestamp':now.isoformat()}]}
+
+def update_board(c, now, pinned, post, edit):
+    b=c['board']
+    if b.get('at') and (now-dt.datetime.fromisoformat(b['at'])).total_seconds()<BOARD_EVERY: return 'waiting'
+    b['at']=now.isoformat(); p=board_payload(c,now,pinned)
+    if b.get('id'):
+        r=edit(b['id'],p)
+        if r is True: return 'edited'
+        if r!='missing': return 'edit_failed'
+    mid=post(p)
+    if mid: b['id']=mid; return 'posted'
+    return 'post_failed'
 
 def prune(c, now):
-    cut=(now-dt.timedelta(days=KEEP_DAYS)).isoformat()
+    cut=(now-dt.timedelta(days=KEEP_DAYS)).isoformat(); pcut=(now-dt.timedelta(days=POS_DAYS)).isoformat()
     for w in list(c['pos']):
-        c['pos'][w]={m:p for m,p in c['pos'][w].items() if (p.get('last') or '')>=cut}
+        c['pos'][w]={m:p for m,p in c['pos'][w].items() if (p.get('last') or '')>=pcut}
+    for w in list(c.get('sells') or {}):
+        c['sells'][w]=[x for x in c['sells'][w] if x['at']>=cut]
     for w in list(c['called']):
         c['called'][w]={m:v for m,v in c['called'][w].items() if (v.get('at') or '')>=cut}

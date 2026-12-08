@@ -50,3 +50,28 @@ class Callouts(unittest.TestCase):
         self.assertEqual(n[0],k)
 
 if __name__=='__main__': unittest.main()
+
+class Scoreboard(unittest.TestCase):
+    def test_prices_returns_and_board(self):
+        s={}; sent=[]; data=[{'items':[]}]; px={'p':1.0}; boards=[]
+        send=lambda p: sent.append(p) or True
+        kw=dict(log=lambda *a:None,price_of=lambda m: px['p'],post=lambda p: boards.append(p) or 'MID',edit=lambda mid,p: boards.append(p) or True)
+        C.check_calls(s,T0,{W:'kryptokingg'},lambda u: data[0],send,**kw)
+        C.on_swap(s,W,'kryptokingg','BUY',M,1.0,at(5),'URANUS','sig',send)
+        data[0]={'items':[{'mint':M,'createdAt':at(8)}]}
+        C.check_calls(s,T0+dt.timedelta(minutes=10),{W:'kryptokingg'},lambda u: data[0],send,**kw)
+        C.on_swap(s,W,'kryptokingg','SELL',M,2.0,at(20),'URANUS','sig',send)
+        px['p']=1.5; C.check_calls(s,T0+dt.timedelta(minutes=80),{W:'kryptokingg'},lambda u: data[0],send,**kw)
+        px['p']=0.5; C.check_calls(s,T0+dt.timedelta(hours=25),{W:'kryptokingg'},lambda u: data[0],send,**kw)
+        st=C.stats(s['calls'],W)
+        self.assertEqual(st['calls'],1); self.assertAlmostEqual(st['r1'],50); self.assertAlmostEqual(st['r24'],-50)
+        self.assertEqual((st['before'],st['quick'],st['farm']),(1,1,1)); self.assertAlmostEqual(st['after'],12)
+        d=boards[-1]['embeds'][0]['description']
+        self.assertIn('1. kryptokingg',d); self.assertIn('24h -50%',d); self.assertIn('bought before calling 1/1',d)
+        self.assertEqual(s['calls']['board']['id'],'MID')
+    def test_board_edits_hourly_only(self):
+        c=C.state({}); calls=[]
+        post=lambda p: calls.append('post') or 'ID'; edit=lambda mid,p: calls.append('edit') or True
+        C.update_board(c,T0,{W:'k'},post,edit); C.update_board(c,T0+dt.timedelta(minutes=10),{W:'k'},post,edit)
+        C.update_board(c,T0+dt.timedelta(minutes=61),{W:'k'},post,edit)
+        self.assertEqual(calls,['post','edit'])

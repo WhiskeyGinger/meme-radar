@@ -1242,6 +1242,10 @@ def release_probe_marks(s, since=PROBE_FIX_FROM):
     return gone
 
 _SYMBOLS={}
+def feed_price(mint):
+    """The coin's USD price now (GeckoTerminal; raises when it can't be read) for the 📣 call-check scoreboard."""
+    return float(get(GT+'tokens/%s'%mint)['data']['attributes']['price_usd'])
+
 def feed_symbol(mint):
     """The coin's ticker for the smart trades feed (GeckoTerminal, cached; None if it can't be read)."""
     if mint not in _SYMBOLS:
@@ -1270,7 +1274,8 @@ def main():
                 try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol,on_pinned=pinned)
                 except Exception as e: print('smart feed error',type(e).__name__)
                 if call_send:
-                    try: CALLS.check_calls(s,now,SF.PINNED,CALLS.pump_get,call_send,symbol_of=feed_symbol)
+                    try: CALLS.check_calls(s,now,SF.PINNED,CALLS.pump_get,call_send,symbol_of=feed_symbol,price_of=feed_price,
+                                      post=lambda p: post_message(CALLS.HOOK,p),edit=lambda mid,p: edit_message(CALLS.HOOK,mid,p))
                     except Exception as e: print('call check error',type(e).__name__)
             first=False
             if dry: print(now.strftime('%H:%M'),'top:',[(sc,sym,parts) for sc,sym,parts in top[:5]])
