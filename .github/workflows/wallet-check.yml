@@ -6,9 +6,16 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        who: ["Watch J6Zu", "Watch 7zyo", "Mitch", "gr3g", "Chairman", "Killua", "LJC", "Iced", "Dior", "trunoest", "Orange", "Wugi", "Trey"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
       - run: python wallet_check.py
+        env:
+          ONLY: ${{ matrix.who }}
+          MAXTX: '400'

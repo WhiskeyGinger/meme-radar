@@ -5,6 +5,7 @@ RPC=os.environ.get('RPC','https://api.mainnet-beta.solana.com'); DAYS=int(os.env
 WSOL='So11111111111111111111111111111111111111112'
 STABLE={'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v','Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'}
 WALLETS=json.loads(open('wallets.json').read())
+if os.environ.get('ONLY'): WALLETS=[x for x in WALLETS if x[0]==os.environ['ONLY']]
 def rpc(m,p):
     for a in range(8):
         try:
