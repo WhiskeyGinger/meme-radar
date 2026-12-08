@@ -54,29 +54,40 @@ def state(s):
 
 # ── trades ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-def on_swap(s, w, name, side, mint, sol, at, sym, sig, send):
-    """Record one pinned-wallet swap; on a SELL post the call-check card. Returns True when a card was sent."""
+def on_swap(s, w, name, side, mint, sol, at, sym, sig, send, tokens=None):
+    """Record one pinned-wallet swap; on a SELL post the call-check card. Returns True when a card was sent.
+    Profit uses the average cost of the coins bought while tracked: realized = SOL received - tokens sold x average cost."""
     c=state(s); p=c['pos'].setdefault(w,{}).setdefault(mint,{'first':None,'in':0.0,'out':0.0,'last':at})
-    p['last']=at
+    p.setdefault('tin',0.0); p.setdefault('tout',0.0); p.setdefault('profit',0.0); p['last']=at
     if side=='BUY':
         if not p['first']: p['first']=at
-        p['in']+=sol; return False
+        p['in']+=sol; p['tin']+=tokens or 0; return False
     p['out']+=sol
+    profit=None
+    if p['first'] and p['in']:
+        if tokens and p['tin']:
+            sold=min(tokens,max(p['tin']-p['tout'],0)); cost=p['in']/p['tin']*sold
+            profit=sol-cost if sold>=tokens*0.999 else None                # sold more than we saw it buy: can't price the rest
+            p['tout']+=tokens
+        elif not tokens: profit=p['out']-p['in'] if p['out']>=p['in'] else None
+    if profit is not None: p['profit']+=profit
     call=(c['called'].get(w) or {}).get(mint)
     held=_mins(p['first'],at) if p['first'] else None
-    c['sells'].setdefault(w,[]).append({'at':at,'mint':mint,'held':held,'quick':held is not None and held<QUICK_MINUTES,
+    c['sells'].setdefault(w,[]).append({'at':at,'mint':mint,'held':held,'quick':held is not None and held<QUICK_MINUTES,'profit':profit,
         'after_call':_mins(call['at'],at) if call and call.get('at') else None,'farm':bool(call and call.get('bought_before'))})
-    return bool(send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[sell_embed(name,mint,sym,sol,at,p,call)],
+    return bool(send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[sell_embed(name,mint,sym,sol,at,p,call,profit)],
                       'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%mint},
                                                             {'type':2,'style':5,'label':'Transaction','url':SOLSCAN_TX%sig}]}]}))
 
-def sell_embed(name, mint, sym, sol, at, p, call=None):
+def sell_embed(name, mint, sym, sol, at, p, call=None, profit=None):
     sym=(sym or mint[:4]+'…')[:20]; lines=['**%s** sold **%.2f SOL** of $%s.'%(name,sol,sym)]; quick=False
     if p['first']:
         held=_mins(p['first'],at); quick=held<QUICK_MINUTES
         lines.append('🕒 First buy %s before this sell%s'%(_span(held),' · ⚡ **quick flip**' if quick else ''))
         pnl=(p['out']-p['in'])/p['in']*100 if p['in'] else 0
-        lines.append('💰 In %.2f SOL · out so far %.2f SOL · **%+.0f%%**'%(p['in'],p['out'],pnl))
+        if profit is not None:
+            lines.append('💰 **%+.2f SOL profit on this sell** · this coin so far: %+.2f SOL (bought %.2f, sold %.2f)'%(profit,p['profit'],p['in'],p['out']))
+        else: lines.append('💰 In %.2f SOL · out so far %.2f SOL · **%+.0f%%**'%(p['in'],p['out'],pnl))
     else: lines.append('💰 Bought before tracking started, so the profit is unknown.')
     if call and call.get('at'):
         lines.append('📣 Sold **%s after calling it** on Pump.fun'%_span(_mins(call['at'],at)))
@@ -174,7 +185,8 @@ def stats(c, w):
     sells=c['sells'].get(w) or []; after=sorted(x['after_call'] for x in sells if x.get('after_call') is not None)
     return {'calls':len(calls),'r1':sum(r1)/len(r1) if r1 else None,'r24':sum(r24)/len(r24) if r24 else None,
             'up24':sum(1 for x in r24 if x>0),'n24':len(r24),'before':sum(1 for v in calls if v.get('bought_before')),
-            'sells':len(sells),'quick':sum(1 for x in sells if x.get('quick')),'farm':sum(1 for x in sells if x.get('farm')),
+            'sells':len(sells),'profit':sum(x['profit'] for x in sells if x.get('profit') is not None),
+            'priced':sum(1 for x in sells if x.get('profit') is not None),'wins':sum(1 for x in sells if (x.get('profit') or 0)>0),'quick':sum(1 for x in sells if x.get('quick')),'farm':sum(1 for x in sells if x.get('farm')),
             'after':after[len(after)//2] if after else None}
 
 def _pct(x): return '—' if x is None else '%+.0f%%'%x
@@ -185,6 +197,7 @@ def board_payload(c, now, pinned):
     for i,(name,st) in enumerate(rows,1):
         lines.append('**%d. %s** · %d calls · 1h %s · 24h %s%s'%(i,name,st['calls'],_pct(st['r1']),_pct(st['r24']),
                      ' (%d/%d up)'%(st['up24'],st['n24']) if st['n24'] else ''))
+        if st['priced']: lines.append('   💰 realized **%+.2f SOL** on %d sells (%d in profit)'%(st['profit'],st['priced'],st['wins']))
         lines.append('   bought before calling %d/%d · sells %d · ⚡ quick flips %d · ⚠️ bought-before-then-sold %d%s'%(
                      st['before'],st['calls'],st['sells'],st['quick'],st['farm'],
                      ' · median sell %s after a call'%_span(st['after']) if st['after'] is not None else ''))
@@ -192,7 +205,7 @@ def board_payload(c, now, pinned):
             'description':'\n'.join(lines)[:4000] or 'No callers pinned yet.',
             'fields':[{'name':'How to read it','value':'1h / 24h = average price change of their calls, measured from when we first saw '
                        'each call. Ranked by 24h. Buying before calling and selling fast after it is how callers farm followers. '
-                       'Calls made before a caller was pinned are not scored.','inline':False}],
+                       '💰 = their own profit in SOL on sells of coins we saw them buy. Calls and buys from before a caller was pinned are not counted.','inline':False}],
             'footer':{'text':'Call Check · updated hourly · research only, not advice'},'timestamp':now.isoformat()}]}
 
 def update_board(c, now, pinned, post, edit):

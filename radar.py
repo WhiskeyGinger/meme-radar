@@ -1270,7 +1270,7 @@ def main():
             if not dry: update_lab_board(s,now)                            # 🧪 private radar channel only
             if not dry and SF.HOOK:                                         # 🧠 smart trades feed (private channel)
                 call_send=(lambda p: deliver(CALLS.HOOK,p)) if CALLS.HOOK else None
-                pinned=(lambda w,n,side,m,sol,at,sym,sig: CALLS.on_swap(s,w,n,side,m,sol,at,sym,sig,call_send)) if call_send else None
+                pinned=(lambda w,n,side,m,sol,at,sym,sig,toks=None: CALLS.on_swap(s,w,n,side,m,sol,at,sym,sig,call_send,toks)) if call_send else None
                 try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol,on_pinned=pinned)
                 except Exception as e: print('smart feed error',type(e).__name__)
                 if call_send:

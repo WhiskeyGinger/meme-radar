@@ -82,7 +82,7 @@ def buttons(mint, sig):
                                     {'type':2,'style':5,'label':'Transaction','url':SOLSCAN_TX%sig}]}]
 
 def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=print, force=False, on_pinned=None):
-    """One look at every listed wallet (on_pinned(w, name, side, mint, sol, at, symbol, sig) also gets 📌 pinned wallets' swaps). s['feed'] = {'last': {wallet: newest signature seen}, 'at': last look}. Returns posts sent."""
+    """One look at every listed wallet (on_pinned(w, name, side, mint, sol, at, symbol, sig, tokens) also gets 📌 pinned wallets' swaps). s['feed'] = {'last': {wallet: newest signature seen}, 'at': last look}. Returns posts sent."""
     if not HOOK and not force: return 0
     f=s.setdefault('feed',{'last':{},'at':None})
     if f.get('at') and (now-dt.datetime.fromisoformat(f['at'])).total_seconds()<FEED_EVERY: return 0
@@ -105,12 +105,12 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
             except Exception: continue
             sw=swap(tx,w)
             if not sw: continue
-            side,mint,sol,_=sw; at=dt.datetime.fromtimestamp(x.get('blockTime') or now.timestamp(),dt.timezone.utc).isoformat()
+            side,mint,sol,toks=sw; at=dt.datetime.fromtimestamp(x.get('blockTime') or now.timestamp(),dt.timezone.utc).isoformat()
             try: sym=symbol_of(mint)
             except Exception: sym=None
             if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[embed(w,tier,side,mint,sol,x['signature'],sym,at,detail)],'components':buttons(mint,x['signature'])}): sent+=1
             if on_pinned and w in PINNED:                                    # 📣 call check (calls.py): pinned wallets' trades
-                try: on_pinned(w,PINNED[w],side,mint,sol,at,sym,x['signature'])
+                try: on_pinned(w,PINNED[w],side,mint,sol,at,sym,x['signature'],toks)
                 except Exception as e: log('call check error',type(e).__name__)
         if len(new)>MAX_NEW: log('feed: %s made %d transactions since the last look; posted the oldest %d'%(short(w),len(new),MAX_NEW))
     return sent
