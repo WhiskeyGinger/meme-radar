@@ -16,6 +16,7 @@ import botsim as B                                               # bot dry run: 
 import smart_feed as SF                                         # 🧠 smart trades feed: listed wallets' buys/sells, see smart_feed.py
 import pumpfeed as PF                                          # 📰 pump feed: followed callers' Pump.fun posts, see pumpfeed.py
 import calls as CALLS                                           # 📣 call check: pinned wallets' sells and Pump.fun callouts, see calls.py
+import shoen as SH                                              # 🥃 Grads + Shoen: Graduates + Shoen's copycat rules (practice), see shoen.py
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
 RC='https://api.rugcheck.xyz/v1/tokens/%s/report/summary'
@@ -24,6 +25,7 @@ HOOK=os.environ.get('DISCORD_WEBHOOK_URL','').strip()
 PING_ROLE_ID=os.environ.get('PING_ROLE_ID','').strip()
 GRAD_HOOK=os.environ.get('DISCORD_GRADUATES_WEBHOOK','').strip()   # optional members channel: 🎓 Graduates only (BUY, SELL, own scoreboard)
 GRAD_PING_ROLE_ID=os.environ.get('GRAD_PING_ROLE_ID','').strip()
+SHOEN_HOOK=os.environ.get('DISCORD_SHOEN_WEBHOOK','').strip()      # optional private 🧪 test-lab channel: 🥃 Grads + Shoen (shoen.py)
 BOT_HOOK=os.environ.get('DISCORD_BOT_WEBHOOK','').strip()            # optional private 🤖 bot dry run channel (botsim.py)   # role pinged in that channel (none if unset)
 ALERT_AT=int(os.environ.get('ALERT_SCORE','70') or 70)
 TOP_AT=int(os.environ.get('TOP_SCORE','85') or 85)          # 🔴 TOP SIGNAL: this score or more AND every safety check passed
@@ -523,7 +525,8 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
         if safety['would_block']: log('graduate test filters would block',p['symbol'],safety['would_block'])
         v['done']='traded'
         if quiet:                                                   # overnight: practice trade, not posted
-            t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety); continue
+            t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety)
+            shoen_open(s,t,p,cache,v,sc,fetch,now,True,log); continue
         if dry: log('WOULD ALERT GRADUATE',p['symbol'],sc); s['alerted'][m]=now.isoformat(); continue
         age=int((now-b).total_seconds()//60)
         msg=payload([grad_alert(p,sc,held,age,speed,cache['checks'],cache['holders'],cache['names']),buy_embed(p,now,'graduate')],buy=p['mint'])
@@ -533,9 +536,54 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
             if GRAD_HOOK: send(GRAD_HOOK,for_members(msg))             # members channel: same card, its own ping; never blocks the trade
             s['alerted'][m]=now.isoformat(); t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate',quote=quote,
                                                                      skip=flagged_holders(cache['facts'].get('wallets'))); posts+=1
-            t.update(checks=cache['checks'],safety=safety)
+            t.update(checks=cache['checks'],safety=safety); shoen_open(s,t,p,cache,v,sc,fetch,now,False,log)
         else: v['done']=None
     return posts
+
+# --- 🥃 Grads + Shoen (practice, shoen.py) -------------------------------------------------------------------------------------
+SHOEN_WHO={'username':'Odds & Ends · Grads + Shoen','avatar_url':WHO['avatar_url']}
+
+def shoen_open(s, t, p, cache, v, sc, fetch, now, quiet, log=print):
+    """Label a just-opened graduate trade with Shoen's copycat check; post a 🟢 practice BUY to the test-lab channel when it's
+    an original (daytime only, like Graduates). Never raises and never changes the Graduates trade."""
+    try:
+        launched=s.get('pumpborn',{}).get(p['mint'])
+        born=dt.datetime.fromtimestamp(launched,dt.timezone.utc) if launched else dt.datetime.fromisoformat(v['born'])
+        dex=get if (fetch is get or getattr(fetch,'live',False)) else fetch      # plain fetcher: DexScreener isn't GeckoTerminal-paced
+        rec=SH.check(t,p,(cache.get('facts') or {}).get('wallets'),born,dex,SF.PINNED,CALLS.state(s)['pos'],log)
+        s['shoen_dirty']=True
+        if not rec['take'] or quiet or not SHOEN_HOOK: return rec
+        m=payload([SH.buy_embed(t,p,'bought at %s'%price(t['entry']) if t.get('entry') else 'price right after the post',rules_text())]); m.update(SHOEN_WHO)
+        got=post_card(SHOEN_HOOK,m,SH.buy_card(t,p,sc),'shoen.png')
+        mid=got[0] if got else post_message(SHOEN_HOOK,m)
+        if mid: rec['msg']=mid if isinstance(mid,str) else True
+        return rec
+    except Exception as e: log('shoen error',type(e).__name__); return None
+
+def shoen_sync(s, now, post=None, edit=None):
+    """Post each finished 🥃 trade's result (once) and keep the scoreboard message up to date. Never raises."""
+    if not SHOEN_HOOK: return 0
+    post=post or (lambda p: post_message(SHOEN_HOOK,p)); edit=edit or (lambda mid,p: edit_message(SHOEN_HOOK,mid,p)); sent=0
+    try:
+        for t in s['trades']:
+            sh=t.get('shoen')
+            if not (SH.eligible(t) and sh.get('take') and sh.get('msg') and t['status']=='closed' and not sh.get('result')): continue
+            why=REASONS.get(t.get('reason'),t.get('reason') or 'Sold')
+            held=_held(dt.datetime.fromisoformat(t['closed'])-dt.datetime.fromisoformat(t['opened']))
+            m=payload([SH.result_embed(t,why)],ping=False); m.update(SHOEN_WHO)
+            got=post_card(SHOEN_HOOK,m,SH.result_card(t,why,held),'shoen.png')
+            if got or post(m): sh['result']=now.isoformat(); sent+=1; s['shoen_dirty']=True
+        el=[t for t in s['trades'] if SH.eligible(t)]; sig='%d/%d'%(len(el),sum(1 for t in el if t['status']=='closed'))
+        b=s.setdefault('shoen_board',{})
+        if s.get('shoen_dirty') or not b.get('id') or b.get('sig')!=sig:     # new trade, a finish, or no board yet
+            b['sig']=sig; p={**SHOEN_WHO,'allowed_mentions':{'parse':[]},'embeds':[SH.board(s['trades'],now)]}
+            r=edit(b['id'],p) if b.get('id') else 'missing'
+            if r=='missing':
+                mid=post(p)
+                if isinstance(mid,str): b['id']=mid; r=True
+            if r is True: s['shoen_dirty']=False
+    except Exception as e: print('shoen sync error',type(e).__name__)
+    return sent
 
 # --- messages -----------------------------------------------------------------------------------------------------------------
 def usd(x):
@@ -1324,6 +1372,7 @@ def main():
             if not dry and GRAD_HOOK: update_grad_board(s,now)
             if not dry and BOT_HOOK: update_bot_board(s,now)
             if not dry: update_lab_board(s,now)                            # 🧪 private radar channel only
+            if not dry: shoen_sync(s,now)                                  # 🥃 Grads + Shoen practice channel (test lab)
             if not dry and SF.HOOK:                                         # 🧠 smart trades feed (private channel)
                 if CALLS.HOOK:                                              # 🤖 top Pump.fun callers, refreshed daily
                     try: SF.AUTO=CALLS.refresh_auto(s,now,CALLS.pump_get,keep=set(SF.PINNED)); SF.GRAD=dict(CALLS.state(s)['grad'])
