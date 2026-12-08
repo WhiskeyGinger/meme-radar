@@ -1269,12 +1269,15 @@ def main():
             if not dry and BOT_HOOK: update_bot_board(s,now)
             if not dry: update_lab_board(s,now)                            # 🧪 private radar channel only
             if not dry and SF.HOOK:                                         # 🧠 smart trades feed (private channel)
+                if CALLS.HOOK:                                              # 🤖 top Pump.fun callers, refreshed daily
+                    try: SF.AUTO=CALLS.refresh_auto(s,now,CALLS.pump_get,keep=set(SF.PINNED))
+                    except Exception as e: print('leaderboard error',type(e).__name__)
                 call_send=(lambda p: deliver(CALLS.HOOK,p)) if CALLS.HOOK else None
                 pinned=(lambda w,n,side,m,sol,at,sym,sig,toks=None: CALLS.on_swap(s,w,n,side,m,sol,at,sym,sig,call_send,toks)) if call_send else None
                 try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol,on_pinned=pinned)
                 except Exception as e: print('smart feed error',type(e).__name__)
                 if call_send:
-                    try: CALLS.check_calls(s,now,SF.PINNED,CALLS.pump_get,call_send,symbol_of=feed_symbol,price_of=feed_price,
+                    try: CALLS.check_calls(s,now,SF.pinned(),CALLS.pump_get,call_send,symbol_of=feed_symbol,price_of=feed_price,
                                       post=lambda p: post_message(CALLS.HOOK,p),edit=lambda mid,p: edit_message(CALLS.HOOK,mid,p))
                     except Exception as e: print('call check error',type(e).__name__)
             first=False
