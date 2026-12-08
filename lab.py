@@ -30,16 +30,31 @@ STRATEGIES=[
     {'id':'scalp','name':'Quick: +30% / −20% / 24h','tp':0.3,'sl':0.2,'hours':24},
     {'id':'tight','name':'Tight stop: +50% / −15% / 24h','tp':0.5,'sl':0.15,'hours':24},
     {'id':'fast','name':'Fast: +50% / −30% / 1h','tp':0.5,'sl':0.3,'hours':1},
+    {'id':'wide','name':'Wide stop: +100% / −50% / 24h','tp':1.0,'sl':0.5,'hours':24},
+    {'id':'confirm','name':'Wait 10 min, buy only if still up, then +50% / −30% / 24h','tp':0.5,'sl':0.3,'hours':24,
+     'enter':{'confirm':0.0,'after':10}},
+    # Added 2026-12-08 from the lab's own replay of 101 past coins: winners hit +50% fast (median 9 min, 3 in 4 within 23 min),
+    # and the short-limit / small-target versions lost least (replay preview: half_hour −2.7%, small_win −3.7% per trade
+    # vs the current rule's −4.9%; small_win had the most wins (61%) and the fewest rugs).
+    {'id':'half_hour','name':'Half-hour: +50% / −30% / 30 min','tp':0.5,'sl':0.3,'hours':0.5},
+    {'id':'small_win','name':'Small win: +20% / −20% / 1h','tp':0.2,'sl':0.2,'hours':1},
+]
+# Retired 2026-12-08 (clearly hopeless: 50+ finished trades and below −15% per trade). Kept here for the record; their open
+# shadows stop ('skipped': 'retired') and they leave the reports.
+#   trail       live 34 trades −15.0% · replay 101 trades −34.7% (−32.9% without candle wicks)
+#   half_trail  live 34 trades −24.3% · replay 101 trades −21.6% (−18.5%)
+#   money_back  live 21 trades −30.1% · replay 101 trades −23.6% (−27.3%)
+#   ladder      live 21 trades −37.9% · replay 100 trades −22.6% (−32.8%)
+#   dip_buy     live  8 trades  +7.4% · replay  69 trades −56.2% once candle wicks can't trigger the buy (it showed
+#               +12,521% while a one-trade wick 1/1000 below the price counted as a fill; a −30% dip is usually a rug)
+RETIRED=[
     {'id':'half_trail','name':'Half at +50%, rest trails 30% / 24h','tp':0.5,'sl':0.3,'hours':24,'half':True,'trail':0.3},
     {'id':'trail','name':'Trailing 25% from the high / 24h','tp':None,'sl':0.3,'hours':24,'trail':0.25},
     {'id':'money_back','name':'Money back at 2x, rest trails 30% / 24h','tp':1.0,'sl':0.3,'hours':24,'half':True,'trail':0.3},
     {'id':'ladder','name':'Ladder: ½ at 2x, ¼ at 5x, rest trails 30% / 7 days','tp':None,'sl':0.5,'hours':168,
      'ladder':[(2.0,0.5),(5.0,0.25)],'trail':0.3},
-    {'id':'wide','name':'Wide stop: +100% / −50% / 24h','tp':1.0,'sl':0.5,'hours':24},
     {'id':'dip_buy','name':'Buy the dip (−30% within 1h), then +50% / −30% / 24h','tp':0.5,'sl':0.3,'hours':24,
      'enter':{'dip':0.3,'within':60}},
-    {'id':'confirm','name':'Wait 10 min, buy only if still up, then +50% / −30% / 24h','tp':0.5,'sl':0.3,'hours':24,
-     'enter':{'confirm':0.0,'after':10}},
 ]
 BY_ID={x['id']:x for x in STRATEGIES}
 
@@ -63,7 +78,7 @@ def add_new(t):
             lab['pos'][x['id']]={'units':0.0,'cash':0.0,'high':lab['entry'],'half':False,'pending':True,'late':True}
 
 def is_open(t):
-    return any('pnl' not in p and not p.get('skipped') for p in ((t.get('lab') or {}).get('pos') or {}).values())
+    return any('pnl' not in p and not p.get('skipped') and sid in BY_ID for sid,p in ((t.get('lab') or {}).get('pos') or {}).items())
 
 def _enter(p, x, px, e, c, now, age):
     """Delayed buy. True once bought; False while still waiting; marks 'skipped' when the chance is gone."""
@@ -72,6 +87,9 @@ def _enter(p, x, px, e, c, now, age):
     rule=x.get('enter') or {}
     if 'dip' in rule:
         if px<=e*(1-rule['dip']):
+            # a resting limit buy at the dip price: it never fills better than its limit. A price far below it is almost always
+            # a one-trade wick in the 1-minute candles (replay found buys at 1/1000 of the entry and +12,000% "returns").
+            px=max(px,e*(1-rule['dip']))
             p['units']=STAKE/(px*(1+c)); p['entry']=px; p['high']=px; p['at']=now.isoformat(); p.pop('pending',None); return True
         if age>=dt.timedelta(minutes=rule['within']): p['skipped']='no_dip'; p.pop('pending',None)
         return False
@@ -85,20 +103,21 @@ def _close(p, px, cost, now, reason):
     p['cash']+=p['units']*px*(1-cost); p['units']=0
     p['pnl']=round(p['cash']-STAKE,2); p['reason']=reason; p['closed']=now.isoformat(); p['exit']=px
 
-def update(t, px, now):
-    """Apply every open shadow's rules at the current price (px None = no price this check)."""
+def update(t, px, now, can_enter=True):
+    """Apply every open shadow's rules at the current price (px None = no price this check). can_enter=False: this price may
+    sell but never starts a delayed buy (replay.py passes the 1-minute candles' low/high wicks this way)."""
     lab=t.get('lab')
     if not lab: return
     age=now-dt.datetime.fromisoformat(lab['at']); e=lab['entry']; c=lab['cost']
     for sid,p in lab['pos'].items():
         if 'pnl' in p or p.get('skipped'): continue
         x=BY_ID.get(sid)
-        if not x: continue
+        if not x: p['skipped']='retired'; p.pop('pending',None); continue
         if p.get('pending'):
             if not px:
                 if age>=dt.timedelta(hours=x['hours'])+NO_PRICE_GRACE: p['skipped']='no_price'; p.pop('pending',None)
                 continue
-            if not _enter(p,x,px,e,c,now,age): continue
+            if not can_enter or not _enter(p,x,px,e,c,now,age): continue
             continue                                       # bought this check; its rules apply from the next one
         pe=p.get('entry') or e
         page=now-dt.datetime.fromisoformat(p['at']) if p.get('at') else age
