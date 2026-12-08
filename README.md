@@ -158,6 +158,11 @@ one leaderboard edited in place. The record (`record.json`) and the list (`smart
 loads `smart.json` and records `smart_holders` on every graduate trade (ledger column too); `summary.json`'s `smart_signal`
 compares finished graduate trades with and without smart holders. **Log only**: it never changes an alert. Thresholds:
 `SMART_*` variables at the top of `smart.py`. Starts empty; hourly sampling can miss a spike shorter than an hour.
+**v2 (2026-12-08):** smart = **5+** runners, watch = 3+. A 🤖 screen leaves out bots (300+ transactions in 24 h, public Solana
+RPC), flippers (gone from the top holders within the hour in 60%+ of checked coins), insiders (RugCheck insider label in half
+or more of their coins), twins (same 3+ coins as an earlier wallet: one person) and, with the free `HELIUS_API_KEY` secret,
+wallets that lose money after fees on 5+ sold-out coins. Once 30+ finished 🎓 Graduates trades had smart holders and beat the
+rest by 10+ points of average return with no more rugs, the channel posts **✅ Smart wallets ready for review** once.
 
 **🏅 Proven creators (`creators.py`, runs in `smart.yml` right after Smart Money, from 2026-12-06).** The opposite of the
 serial-creator filter. The 🎓 Graduates deep check now also saves each coin's **creator** and the creator's other coins
