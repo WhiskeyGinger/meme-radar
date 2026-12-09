@@ -1348,20 +1348,53 @@ def release_probe_marks(s, since=PROBE_FIX_FROM):
 _SYMBOLS={}
 def feed_price(mint):
     """The coin's USD price now (GeckoTerminal; raises when it can't be read) for the 📣 call-check scoreboard."""
-    return float(get(GT+'tokens/%s'%mint)['data']['attributes']['price_usd'])
+    return float(paced(GT+'tokens/%s'%mint)['data']['attributes']['price_usd'])
 
 def feed_symbol(mint):
     """The coin's ticker for the smart trades feed (GeckoTerminal, cached; None if it can't be read)."""
     if mint not in _SYMBOLS:
-        try: _SYMBOLS[mint]=(get(GT+'tokens/%s'%mint).get('data') or {}).get('attributes',{}).get('symbol')
+        try: _SYMBOLS[mint]=(get(GT+'tokens/%s'%mint,tries=1).get('data') or {}).get('attributes',{}).get('symbol')   # one try: a 429 must not hold up the post
         except Exception: _SYMBOLS[mint]=None
     return _SYMBOLS[mint]
+
+FEED_LOCK=threading.Lock()                                       # the feed thread and save() never touch the state at the same time
+
+def feed_once(s, now):
+    """🧠 smart trades, 📰 pump feed and 📣 call check: one look. Runs on its own thread (feed_loop), not after the radar scan,
+    so a slow scan (GeckoTerminal waits) can't hold trades and calls back. Touches only s['feed'] and s['calls']."""
+    if CALLS.HOOK:                                              # 🤖 top Pump.fun callers, refreshed daily
+        try: SF.AUTO=CALLS.refresh_auto(s,now,CALLS.pump_get,keep=set(SF.PINNED)); SF.GRAD=dict(CALLS.state(s)['grad'])
+        except Exception as e: print('leaderboard error',type(e).__name__)
+    call_send=(lambda p: deliver(CALLS.HOOK,p)) if CALLS.HOOK else None
+    pinned=(lambda w,n,side,m,sol,at,sym,sig,toks=None: CALLS.on_swap(s,w,n,side,m,sol,at,sym,sig,call_send,toks)) if call_send else None
+    try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol,on_pinned=pinned)
+    except Exception as e: print('smart feed error',type(e).__name__)
+    if PF.HOOK:                                                 # 📰 followed callers' Pump.fun posts (private)
+        try: PF.tick(s,now,SF.pinned(),CALLS.pump_get,lambda p: deliver(PF.HOOK,p),symbol_of=feed_symbol,
+                     tag_of=lambda w: '📌' if w in SF.PINNED else '🎓' if w in SF.GRAD else '🤖')
+        except Exception as e: print('pump feed error',type(e).__name__)
+    if call_send:
+        try: CALLS.check_calls(s,now,SF.pinned(),CALLS.pump_get,call_send,symbol_of=feed_symbol,price_of=feed_price,
+                          post=lambda p: post_message(CALLS.HOOK,p),edit=lambda mid,p: edit_message(CALLS.HOOK,mid,p))
+        except Exception as e: print('call check error',type(e).__name__)
+
+def feed_loop(s, stop, every=None):
+    """Look every `every` seconds (default FEED_EVERY) until `stop` is set, independent of the radar's scan."""
+    every=SF.FEED_EVERY if every is None else every
+    while not stop.is_set():
+        with FEED_LOCK:
+            try: feed_once(s,dt.datetime.now(dt.timezone.utc))
+            except Exception as e: print('feed loop error',type(e).__name__)
+        stop.wait(every)
 
 def main():
     mode=os.environ.get('MODE','run'); dry=mode=='probe'
     if mode=='diagnose': diagnose(); return
     minutes=int(os.environ.get('PROBE_MINUTES','12')) if dry else MAX_MINUTES
     s=load(); start=time.time(); total=0; first=True
+    stop=threading.Event(); feeder=None
+    if not dry and SF.HOOK:                                           # 🧠/📣 feed on its own fast loop (see feed_loop)
+        feeder=threading.Thread(target=feed_loop,args=(s,stop),daemon=True); feeder.start()
     if not dry and not s.get('probe_marks_released'): print('released probe marks:',len(release_probe_marks(s)))
     keep=(lambda s_,t_: None) if dry else save    # probe = look only: never writes state (no alerted marks, no trades)
     try:
@@ -1373,27 +1406,15 @@ def main():
             if not dry and BOT_HOOK: update_bot_board(s,now)
             if not dry: update_lab_board(s,now)                            # 🧪 private radar channel only
             if not dry: shoen_sync(s,now)                                  # 🥃 Grads + Shoen practice channel (test lab)
-            if not dry and SF.HOOK:                                         # 🧠 smart trades feed (private channel)
-                if CALLS.HOOK:                                              # 🤖 top Pump.fun callers, refreshed daily
-                    try: SF.AUTO=CALLS.refresh_auto(s,now,CALLS.pump_get,keep=set(SF.PINNED)); SF.GRAD=dict(CALLS.state(s)['grad'])
-                    except Exception as e: print('leaderboard error',type(e).__name__)
-                call_send=(lambda p: deliver(CALLS.HOOK,p)) if CALLS.HOOK else None
-                pinned=(lambda w,n,side,m,sol,at,sym,sig,toks=None: CALLS.on_swap(s,w,n,side,m,sol,at,sym,sig,call_send,toks)) if call_send else None
-                try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol,on_pinned=pinned)
-                except Exception as e: print('smart feed error',type(e).__name__)
-                if PF.HOOK:                                                 # 📰 followed callers' Pump.fun posts (private)
-                    try: PF.tick(s,now,SF.pinned(),CALLS.pump_get,lambda p: deliver(PF.HOOK,p),symbol_of=feed_symbol,
-                                 tag_of=lambda w: '📌' if w in SF.PINNED else '🎓' if w in SF.GRAD else '🤖')
-                    except Exception as e: print('pump feed error',type(e).__name__)
-                if call_send:
-                    try: CALLS.check_calls(s,now,SF.pinned(),CALLS.pump_get,call_send,symbol_of=feed_symbol,price_of=feed_price,
-                                      post=lambda p: post_message(CALLS.HOOK,p),edit=lambda mid,p: edit_message(CALLS.HOOK,mid,p))
-                    except Exception as e: print('call check error',type(e).__name__)
             first=False
             if dry: print(now.strftime('%H:%M'),'top:',[(sc,sym,parts) for sc,sym,parts in top[:5]])
             if (time.time()-start)/60>=minutes: break
-            keep(s,now); time.sleep(POLL)
-    finally: keep(s,dt.datetime.now(dt.timezone.utc))
+            with FEED_LOCK: keep(s,now)
+            time.sleep(POLL)
+    finally:
+        stop.set()
+        if feeder: feeder.join(timeout=90)
+        with FEED_LOCK: keep(s,dt.datetime.now(dt.timezone.utc))
     print('speed: scan every %ds · GeckoTerminal pacing waited %.0fs · rate-limited (429) answers: %s'%(POLL,GT_PACE.waited,RATE_LIMITED or 'none'))
     print(json.dumps({'alerts':total,'record':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s),'missed':MS.summary(s),'census':CEN.summary(_CENSUS) if _CENSUS else None}))
 if __name__=='__main__': main()

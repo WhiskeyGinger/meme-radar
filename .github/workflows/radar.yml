@@ -51,6 +51,7 @@ jobs:
           git show FETCH_HEAD:creators.json > .state/creators.json 2>/dev/null && echo "proven creators loaded" || rm -f .state/creators.json
       - name: Watch
         env:
+          PYTHONUNBUFFERED: "1"   # log lines carry their real time (they were all stamped at the end of the run)
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           PING_ROLE_ID: ${{ vars.PING_ROLE_ID || '' }}
           DISCORD_GRADUATES_WEBHOOK: ${{ secrets.DISCORD_GRADUATES_WEBHOOK }}   # optional: members channel for 🎓 Graduates only
