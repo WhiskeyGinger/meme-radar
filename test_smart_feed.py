@@ -36,6 +36,18 @@ class Feed(unittest.TestCase):
         self.assertIsNone(F.swap(tx(-0.01,'M',5),W))                     # dust
         self.assertIsNone(F.swap(tx(-1.0,'M',5,w='OTHER'),W))             # not this wallet's tokens
 
+    def test_activity_tally_and_skip_reasons(self):
+        s={}; self.sigs[W]=[{'signature':'old','blockTime':NOW.timestamp()-600}]; self.run_(s,NOW)
+        self.sigs[W]=[{'signature':'s3','blockTime':NOW.timestamp()},{'signature':'s2','blockTime':NOW.timestamp()},
+                      {'signature':'s1','blockTime':NOW.timestamp()}]+self.sigs[W]
+        self.txs={'s1':tx(-1.0,'M',100),'s2':tx(-0.01,'M',5),'s3':tx(0.0,'M',0)}
+        lines=[]; F.tick(s,NOW+dt.timedelta(minutes=61),lambda p: True,symbol_of=lambda m: 'X',call=self.call,path=self.path,log=lambda *a: lines.append(' '.join(map(str,a))),force=True)
+        a=s['feed']['activity'][W]
+        self.assertEqual((a['tx'],a['swaps']),(3,1)); self.assertEqual(a['skip'],{'dust':1,'no-coin':1})
+        self.assertTrue(a['last_at'].startswith('2026-12-08T09:00'))
+        self.assertTrue(any('feed activity' in l and '1 swaps' in l for l in lines))
+        self.assertEqual(F.why_not(None,W),'failed')
+
     def test_unreadable_transaction_is_retried_not_lost(self):
         s={}; self.sigs[W]=[{'signature':'old','blockTime':NOW.timestamp()-600}]
         self.run_(s,NOW)
