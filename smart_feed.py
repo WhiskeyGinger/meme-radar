@@ -39,6 +39,7 @@ PINNED={
     '69z4qTgQ5DBRTJvnQzx2h8jZhNsv5UgADotEwwKUm2JS':'kryptokingg',   # Pump.fun profile @kryptokingg, address copied from it by the owner
     '831yhv67QpKqLBJjbmw2xoDUeeFHGUx8RnuRj9imeoEs':'Trey',          # owner's pick to keep an eye on
     '5hAgYC8TJCcEZV7LTXAzkTrm7YL29YXyQQJPCNrG84zM':'Shoen',         # owner's pick (added 2026-12-08)
+    '86PFZUBFNXNb9gVRuvB7iB4btDLVgDCGCLw6dkaMaCTc':'®️ creator',     # owner's pick: launched ®️ (Edwhka1D…pump), added 2026-12-09
 }
 
 USER={}                         # 📌 wallets added in Discord with /follow add (rugbot/worker.js), refreshed every look
