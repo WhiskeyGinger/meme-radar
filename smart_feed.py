@@ -144,19 +144,23 @@ def buttons(mint, sig):
     return [{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%mint},
                                     {'type':2,'style':5,'label':'Transaction','url':SOLSCAN_TX%sig}]}]
 
-def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=print, force=False, on_pinned=None):
+def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=print, force=False, on_pinned=None, only=None):
     """One look at every listed wallet (on_pinned(w, name, side, mint, sol, at, symbol, sig, tokens) also gets 📌 pinned wallets' swaps). s['feed'] = {'last': {wallet: newest signature seen}, 'at': last look}. Returns posts sent."""
     if not HOOK and not force: return 0
     f=s.setdefault('feed',{'last':{},'at':None})
-    if f.get('at') and (now-dt.datetime.fromisoformat(f['at'])).total_seconds()<FEED_EVERY: return 0
-    f['at']=now.isoformat(); refresh_follow(s,log=log); ws=wallets(path); sent=0
+    if only is None:                                                       # a full look at every wallet, every FEED_EVERY seconds
+        if f.get('at') and (now-dt.datetime.fromisoformat(f['at'])).total_seconds()<FEED_EVERY: return 0
+        f['at']=now.isoformat(); refresh_follow(s,log=log)
+    ws=wallets(path); sent=0                                                # only={wallets}: ⚡ live.py saw them trade, look now
     listed={a for a,tier in ws.items() if tier!='pinned'}
     try: detail=json.loads(Path(path).read_text()).get('detail') or {}
     except (OSError,ValueError): detail={}
-    f['last']={a:v for a,v in f['last'].items() if a in ws}                 # wallets that left the list stop being followed
-    f['activity']={a:v for a,v in (f.get('activity') or {}).items() if a in ws}
+    if only is None:
+        f['last']={a:v for a,v in f['last'].items() if a in ws}             # wallets that left the list stop being followed
+        f['activity']={a:v for a,v in (f.get('activity') or {}).items() if a in ws}
     for w,tier in ws.items():
-        try: sigs=[x for x in (call('getSignaturesForAddress',[w,{'limit':MAX_NEW*3}]) or []) if not x.get('err')]
+        if only is not None and w not in only: continue
+        try: sigs=[x for x in (call('getSignaturesForAddress',[w,{'limit':MAX_NEW*3,'commitment':'confirmed'}]) or []) if not x.get('err')]
         except Exception as e: log('feed rpc error',type(e).__name__); continue
         act=f.setdefault('activity',{}).setdefault(w,{'tx':0,'swaps':0,'skip':{},'last_at':None})
         if not sigs: continue
@@ -173,7 +177,7 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
         for x in todo:
             # A transaction the RPC can't return yet (rate limit, or too fresh: it answers null) is retried on the next look
             # instead of being skipped for good (Dec 8: a 📌 pinned trade never posted). After RETRIES looks it is dropped.
-            try: tx=call('getTransaction',[x['signature'],{'encoding':'jsonParsed','maxSupportedTransactionVersion':0}])
+            try: tx=call('getTransaction',[x['signature'],{'encoding':'jsonParsed','maxSupportedTransactionVersion':0,'commitment':'confirmed'}])
             except Exception: tx=None
             if tx is None:
                 n=tries[x['signature']]=tries.get(x['signature'],0)+1
@@ -189,9 +193,10 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
             except Exception: sym=None
             quiet=w in AUTO and w not in hand() and w not in GRAD and w not in listed                # 🤖 auto-pinned callers only feed 📣 call check
             if not quiet and send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[embed(w,tier,side,mint,sol,x['signature'],sym,at,detail)],'components':buttons(mint,x['signature'])}): sent+=1
+            if x.get('blockTime'): log('feed timing: %s %s posted %.0fs after the trade (%s)'%(short(w),side,time.time()-x['blockTime'],'live' if only is not None else '15s look'))
             if on_pinned and w in pinned():                                    # 📣 call check (calls.py): pinned wallets' trades
                 try: on_pinned(w,pinned()[w],side,mint,sol,at,sym,x['signature'],toks)
                 except Exception as e: log('call check error',type(e).__name__)
         if len(new)>MAX_NEW: log('feed: %s made %d transactions since the last look; posted the oldest %d'%(short(w),len(new),MAX_NEW))
-    activity_log(f,now,log)
+    if only is None: activity_log(f,now,log)
     return sent
