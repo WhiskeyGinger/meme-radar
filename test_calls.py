@@ -143,3 +143,48 @@ class Graduation(unittest.TestCase):
         self.fill(c,W,up=8,profit=-1); self.assertIn('profit',C.meets_bar(c,W,T0)[1])
         self.fill(c,W,up=8,n=5); self.assertIn('scored calls',C.meets_bar(c,W,T0)[1])
         self.fill(c,W,up=8); c['since'][W]=T0.isoformat(); self.assertIn('days',C.meets_bar(c,W,T0)[1])
+
+class FollowUps(unittest.TestCase):
+    """📊 call follow-ups: card edited at 1h / 6h / 24h, one verdict card at 24h, every judged call kept in the 📒 log."""
+    def run_calls(self, prices, steps):
+        s={}; sent=[]; posts=[]; edits=[]; data=[{'items':[]}]; px={'p':prices[0]}
+        kw=dict(log=lambda *a:None,price_of=lambda m: px['p'] if px['p'] is not None else (_ for _ in ()).throw(OSError()),
+                post=lambda p: posts.append(p) or 'CARD%d'%len(posts),edit=lambda mid,p: edits.append((mid,p)) or True)
+        send=lambda p: sent.append(p) or True
+        C.check_calls(s,T0,{W:'kryptokingg'},lambda u: data[0],send,**kw)
+        data[0]={'items':[{'mint':M,'createdAt':at(8)}]}
+        C.check_calls(s,T0+dt.timedelta(minutes=10),{W:'kryptokingg'},lambda u: data[0],send,symbol_of=lambda m:'URANUS',**kw)
+        for mins,p in zip(steps,prices[1:]):
+            px['p']=p; C.check_calls(s,T0+dt.timedelta(minutes=mins),{W:'kryptokingg'},lambda u: data[0],send,**kw)
+        return s,sent,posts,edits
+
+    def test_card_updates_then_good_verdict_and_record(self):
+        s,sent,posts,edits=self.run_calls([1.0,3.0,1.8,1.5],[75,375,1455])
+        self.assertIn('📣 kryptokingg called $URANUS',posts[1]['embeds'][0]['title'])               # posts[0] is the scoreboard
+        v=s['calls']['called'][W][M]; self.assertEqual(v['mid'],'CARD2'); self.assertEqual(v['verdict'],'good')
+        cards=[p for mid,p in edits if mid=='CARD2']; self.assertEqual(len(cards),3)            # 1h, 6h, 24h
+        last=cards[-1]['embeds'][0]['fields'][-1]['value']
+        self.assertIn('1h **+200%**',last); self.assertIn('24h **+50%**',last); self.assertIn('Best point so far: **+200%**',last); self.assertIn('Good call',last)
+        vc=[p for p in sent if 'Good call' in p['embeds'][0]['title']]; self.assertEqual(len(vc),1)
+        self.assertIn('First judged call',vc[0]['embeds'][0]['description'])
+        log=s['calls']['log']; self.assertEqual(len(log),1); self.assertAlmostEqual(log[0]['r24'],50); self.assertAlmostEqual(log[0]['peak'],200)
+        csv=C.calls_csv(s); self.assertIn('kryptokingg',csv); self.assertIn(',good,200.0,80.0,50.0,200.0,no',csv)
+        d=C.board_payload(s['calls'],T0+dt.timedelta(days=1),{W:'kryptokingg'})['embeds'][0]['description']
+        self.assertIn('📒 all-time 1 judged: ✅ 1 · ➖ 0 · ❌ 0 · hit rate **100%**',d); self.assertIn('best $URANUS +50%',d)
+
+    def test_bad_call_and_no_more_checks_after_verdict(self):
+        s,sent,posts,edits=self.run_calls([1.0,0.9,0.6,0.3,5.0],[75,375,1455,1500])
+        v=s['calls']['called'][W][M]; self.assertEqual(v['verdict'],'bad'); self.assertAlmostEqual(_r(v),-70)
+        self.assertEqual(len([p for p in sent if 'Bad call' in p['embeds'][0]['title']]),1); self.assertEqual(len(s['calls']['log']),1)
+
+    def test_flat_and_unpriceable(self):
+        s,*_=self.run_calls([1.0,1.0,1.0,1.1],[75,375,1455]); self.assertEqual(s['calls']['called'][W][M]['verdict'],'flat')
+        s,sent,*_=self.run_calls([1.0,1.2,None,None],[75,1455,1650])
+        self.assertEqual(s['calls']['called'][W][M]['verdict'],'unknown'); self.assertIn('No price',sent[-1]['embeds'][0]['title'])
+
+    def test_old_scored_call_judged_without_refetch(self):
+        c=C.state({}); c['called'][W]={M:{'at':at(-1500),'px0':1.0,'px1h':1.1,'px24h':0.5}}
+        C.follow_up(c,T0,lambda m: 1/0,lambda p: True,names={W:'Trey'})
+        self.assertEqual(c['log'][0]['verdict'],'bad'); self.assertEqual(c['log'][0]['name'],'Trey')
+
+def _r(v): return C._ret(v,'px24h')
