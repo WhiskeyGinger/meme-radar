@@ -1,6 +1,7 @@
 """🧠 Smart trades feed: every buy and sell by the wallets on the 🧠 Smart Money list, posted as they happen (added 2026-12-08).
 
-Runs inside the radar's loop (radar.py main), so it is live for as long as the radar runs (every POLL seconds, ~6 h per run,
+Runs on its own thread next to the radar (radar.feed_loop, since 2026-12-09; it used to wait for each radar scan, which held posts back
+for minutes), so it is live for as long as the radar runs (~6 h per run,
 restarted hourly). Every FEED_EVERY seconds it asks the public Solana RPC for each listed wallet's newest transactions
 (getSignaturesForAddress), reads the new ones (getTransaction) and posts each swap: which wallet, BUY or SELL, which coin,
 how much SOL. Smart and on-watch wallets both count (on-watch ones are labelled). A wallet's history before it joined the list
@@ -13,7 +14,7 @@ from pathlib import Path
 HOOK=os.environ.get('DISCORD_SMART_TRADES_WEBHOOK','').strip()
 RPC=os.environ.get('SOLANA_RPC','https://api.mainnet-beta.solana.com')
 LIST_PATH=Path(os.environ.get('SMART_PATH','.state/smart_wallets.json'))
-FEED_EVERY=int(os.environ.get('FEED_EVERY_SECONDS','60') or 60)
+FEED_EVERY=int(os.environ.get('FEED_EVERY_SECONDS','15') or 15)   # was 60; runs on its own thread now (radar.feed_loop)
 MAX_NEW=8                       # transactions read per wallet per look (a burst beyond that is summarised, not posted one by one)
 RETRIES=5                       # looks a transaction the RPC can't return yet is retried before it is dropped
 MIN_SOL=0.05                    # swaps smaller than this are dust, not posted
