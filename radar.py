@@ -920,7 +920,8 @@ def sell_card(t, testing=False):
 
 def post_card(hook, p, card_html, name='sell.png', opener=urllib.request.urlopen, render=None):
     """POST p with its picture card attached. (message id, attachment id) when Discord took it, else None: the caller
-    then posts the plain message. Never raises."""
+    then posts the plain message. If Discord posted the message but lists no attachment, (message id, None): the message is
+    already in the channel, so the caller must not post it a second time (2026-12-09: 🎓 SELL posts appeared twice). Never raises."""
     import cardkit as K
     try:
         if not hook or not K.enabled(): return None
@@ -936,7 +937,7 @@ def post_card(hook, p, card_html, name='sell.png', opener=urllib.request.urlopen
             try:
                 with opener(req,timeout=60) as r: m=json.loads(r.read().decode())
                 att=(m.get('attachments') or [{}])[0].get('id')
-                return (m.get('id'),att) if m.get('id') and att else None
+                return (m.get('id'),att) if m.get('id') else None
             except urllib.error.HTTPError as e:
                 if e.code==429 or e.code>=500: return None
         return None
