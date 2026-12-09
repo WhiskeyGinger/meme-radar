@@ -18,6 +18,7 @@ import pumpfeed as PF                                          # 📰 pump feed:
 import calls as CALLS                                           # 📣 call check: pinned wallets' sells and Pump.fun callouts, see calls.py
 import live as LIVE                                              # ⚡ live trade alerts (WebSocket), see live.py
 import shoen as SH                                              # 🥃 Grads + Shoen: Graduates + Shoen's copycat rules (practice), see shoen.py
+import speed as SPD                                             # ⏱️ speed: delay from trade to Discord post, see speed.py
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
 RC='https://api.rugcheck.xyz/v1/tokens/%s/report/summary'
@@ -1430,6 +1431,10 @@ def main():
             if not dry and BOT_HOOK: update_bot_board(s,now)
             if not dry: update_lab_board(s,now)                            # 🧪 private radar channel only
             if not dry: shoen_sync(s,now)                                  # 🥃 Grads + Shoen practice channel (test lab)
+            if not dry and SF.HOOK:                                       # ⏱️ daily speed report (private radar channel)
+                with FEED_LOCK:
+                    try: SPD.daily(s,now,lambda p: deliver(HOOK,p),who=WHO)
+                    except Exception as e: print('speed report error',type(e).__name__)
             first=False
             if dry: print(now.strftime('%H:%M'),'top:',[(sc,sym,parts) for sc,sym,parts in top[:5]])
             if (time.time()-start)/60>=minutes: break
