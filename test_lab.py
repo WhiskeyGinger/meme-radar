@@ -28,6 +28,15 @@ class NewStrategies(unittest.TestCase):
         self.assertEqual(r['half_hour'],(10.0,'take_profit'))
         r=run(trade(),[(0.2,1.1),(0.6,1.15)])
         self.assertEqual(r['half_hour'],(1.5,'time_limit')); self.assertEqual(r['small_win'],(None,None))
+    def test_quick_flip_and_breakeven(self):
+        r=run(trade(),[(0.1,1.25),(0.2,1.1),(0.3,0.99)])                  # up 25% then back under the buy price
+        self.assertEqual(r['quick_flip'],(2.5,'take_profit')); self.assertEqual(r['breakeven'],(-0.1,'breakeven'))
+        r=run(trade(),[(0.1,1.15),(0.2,0.95),(0.7,1.05)])                 # never up 20%: no break-even stop, 30 min limit
+        self.assertEqual(r['breakeven'],(None,None)); self.assertEqual(r['quick_flip'],(0.5,'time_limit'))
+        r=run(trade(),[(0.1,1.3),(0.2,1.6)])                              # a runner still takes the +50% profit
+        self.assertEqual(r['breakeven'],(6.0,'take_profit'))
+        r=run(trade(),[(0.1,0.65)])                                       # straight down: the normal stop
+        self.assertEqual(r['breakeven'],(-3.5,'stop_loss')); self.assertEqual(r['quick_flip'],(-3.5,'stop_loss'))
     @with_dip
     def test_dip_buy(self):
         r=run(trade(),[(0.2,0.65),(0.4,1.1)])                              # dropped 35% within the hour: limit buy fills at 0.70

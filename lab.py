@@ -38,6 +38,14 @@ STRATEGIES=[
     # vs the current rule's −4.9%; small_win had the most wins (61%) and the fewest rugs).
     {'id':'half_hour','name':'Half-hour: +50% / −30% / 30 min','tp':0.5,'sl':0.3,'hours':0.5},
     {'id':'small_win','name':'Small win: +20% / −20% / 1h','tp':0.2,'sl':0.2,'hours':1},
+    # Added 2026-12-09 from the weekly strategy research. quick_flip: the two least-bad exits combined (replay of 189 coins:
+    # half_hour −0.9%, small_win −2.4% per trade vs the current rule's −4.4%), and a study of pump.fun team-following
+    # (arXiv 2611.11436) where selling everything still open after the first hour raised the results in every window.
+    # breakeven: the lab's winners hit +20% fast but many fall back to the −30% stop; once a coin has been up 20%, sell
+    # it if it falls back to the buy price ('be' = how far up before the break-even stop switches on).
+    {'id':'quick_flip','name':'Quick flip: +20% / −20% / 30 min','tp':0.2,'sl':0.2,'hours':0.5},
+    {'id':'breakeven','name':'Break-even stop: +50% / −30% / 24h, out at the buy price once up 20%','tp':0.5,'sl':0.3,
+     'hours':24,'be':0.2},
 ]
 # Retired 2026-12-08 (clearly hopeless: 50+ finished trades and below −15% per trade). Kept here for the record; their open
 # shadows stop ('skipped': 'retired') and they leave the reports.
@@ -136,6 +144,7 @@ def update(t, px, now, can_enter=True):
             if p['steps'] and m<=1-x['sl']: _close(p,px,c,now,'stop_loss'); continue
             if page>=limit: _close(p,px,c,now,'time_limit')
             continue
+        if x.get('be') and p['high']>=pe*(1+x['be']) and m<=1: _close(p,px,c,now,'breakeven'); continue
         if x.get('half') and not p['half'] and m>=1+x['tp']:
             sell=p['units']/2; p['cash']+=sell*px*(1-c); p['units']-=sell; p['half']=True; p['high']=px; continue
         if x.get('trail') and (p['half'] or not x.get('half')) and px<=p['high']*(1-x['trail']) and p['high']>pe:
