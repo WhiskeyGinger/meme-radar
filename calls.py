@@ -29,7 +29,8 @@ site's own (unofficial) endpoints, read defensively; if they stop answering the 
     (all-time ✅/❌ and hit rate) and published as calls.csv on the radar-data branch (calls_csv).
 Read-only: nothing here can trade. Research only, not advice.
 """
-import datetime as dt, json, os, re, urllib.request
+import datetime as dt, json, os, re, time, urllib.request
+import speed as SPD
 
 HOOK=os.environ.get('DISCORD_CALL_CHECK_WEBHOOK','').strip()
 QUICK_MINUTES=int(os.environ.get('CALL_QUICK_MINUTES','60') or 60)
@@ -106,11 +107,14 @@ def on_swap(s, w, name, side, mint, sol, at, sym, sig, send, tokens=None):
     held=_mins(p['first'],at) if p['first'] else None
     c['sells'].setdefault(w,[]).append({'at':at,'mint':mint,'held':held,'quick':held is not None and held<QUICK_MINUTES,'profit':profit,
         'after_call':_mins(call['at'],at) if call and call.get('at') else None,'farm':bool(call and call.get('bought_before'))})
-    return bool(send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[sell_embed(name,mint,sym,sol,at,p,call,profit)],
+    lag=SPD.lag_since(at,time.time())                                       # ⏱️ seconds since the sell confirmed
+    ok=bool(send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[sell_embed(name,mint,sym,sol,at,p,call,profit,lag)],
                       'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%mint},
                                                             {'type':2,'style':5,'label':'Transaction','url':SOLSCAN_TX%sig}]}]}))
+    if ok: SPD.record(s,'call',lag,dt.datetime.now(dt.timezone.utc))
+    return ok
 
-def sell_embed(name, mint, sym, sol, at, p, call=None, profit=None):
+def sell_embed(name, mint, sym, sol, at, p, call=None, profit=None, lag=None):
     sym=(sym or mint[:4]+'…')[:20]; lines=['**%s** sold **%.2f SOL** of $%s.'%(name,sol,sym)]; quick=False
     if p['first']:
         held=_mins(p['first'],at); quick=held<QUICK_MINUTES
@@ -124,7 +128,7 @@ def sell_embed(name, mint, sym, sol, at, p, call=None, profit=None):
         lines.append('📣 Sold **%s after calling it** on Pump.fun'%_span(_mins(call['at'],at)))
         if call.get('bought_before'): lines.append('⚠️ It bought **before** the call, then sold after it: the follower-farming pattern.')
     return {'title':'🔴 %s sold $%s'%(name,sym),'color':RED if quick or (call or {}).get('bought_before') else GOLD,'url':DEX%mint,
-            'description':'\n'.join(lines),'footer':{'text':'Call Check · research only, not advice'},'timestamp':at}
+            'description':'\n'.join(lines),'footer':{'text':SPD.with_stamp('Call Check · research only, not advice',lag)},'timestamp':at}
 
 def find_callers(data):
     """[(address, username)] in leaderboard order from any JSON: every object with a wallet address and a name."""

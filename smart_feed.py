@@ -9,6 +9,7 @@ is never posted: the first look only records where to start. Private channel onl
 nothing is fetched or posted. Read-only: nothing here can trade. Research only, not advice.
 """
 import datetime as dt, json, os, time, urllib.request
+import speed as SPD
 from pathlib import Path
 
 HOOK=os.environ.get('DISCORD_SMART_TRADES_WEBHOOK','').strip()
@@ -131,7 +132,7 @@ def swap(tx, w):
     if d<0 and sol>0: return ('SELL',mint,sol,-d)
     return None
 
-def embed(w, tier, side, mint, sol, sig, symbol, at, detail=None):
+def embed(w, tier, side, mint, sol, sig, symbol, at, detail=None, lag=None):
     buy=side=='BUY'; e=(detail or {}).get(w) or {}
     rec='%d runners of %d coins'%(e.get('wins',0),e.get('wins',0)+e.get('rugs',0)+e.get('flat',0)) if e else ''
     pn=pinned()
@@ -139,7 +140,7 @@ def embed(w, tier, side, mint, sol, sig, symbol, at, detail=None):
             'description':'%s wallet [`%s`](%s) %s **%.2f SOL** of $%s.'%(who(w,tier),short(w),SOLSCAN%w,
                           'bought' if buy else 'sold',sol,(symbol or short(mint))[:20]),
             'fields':[f for f in ([{'name':'Wallet record','value':rec,'inline':True}] if rec else [])]+[{'name':'Coin','value':'`%s`'%mint,'inline':False}],
-            'footer':{'text':'Smart Trades · copy at your own risk · research only, not advice'},'timestamp':at}
+            'footer':{'text':SPD.with_stamp('Smart Trades · copy at your own risk · research only, not advice',lag)},'timestamp':at}
 
 def buttons(mint, sig):
     return [{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%mint},
@@ -152,6 +153,7 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
     if only is None:                                                       # a full look at every wallet, every FEED_EVERY seconds
         if f.get('at') and (now-dt.datetime.fromisoformat(f['at'])).total_seconds()<FEED_EVERY: return 0
         f['at']=now.isoformat(); refresh_follow(s,log=log)
+    SPD.CURRENT_VIA='live' if only is not None else 'look'
     ws=wallets(path); sent=0                                                # only={wallets}: ⚡ live.py saw them trade, look now
     listed={a for a,tier in ws.items() if tier!='pinned'}
     try: detail=json.loads(Path(path).read_text()).get('detail') or {}
@@ -193,7 +195,9 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
             try: sym=symbol_of(mint)
             except Exception: sym=None
             quiet=w in AUTO and w not in hand() and w not in GRAD and w not in listed                # 🤖 auto-pinned callers only feed 📣 call check
-            if not quiet and send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[embed(w,tier,side,mint,sol,x['signature'],sym,at,detail)],'components':buttons(mint,x['signature'])}): sent+=1
+            lag=max(0.0,time.time()-x['blockTime']) if x.get('blockTime') else None     # ⏱️ seconds since the trade confirmed
+            if not quiet and send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[embed(w,tier,side,mint,sol,x['signature'],sym,at,detail,lag)],'components':buttons(mint,x['signature'])}):
+                sent+=1; SPD.record(s,'smart',lag,now)
             if x.get('blockTime'): log('feed timing: %s %s posted %.0fs after the trade (%s)'%(short(w),side,time.time()-x['blockTime'],'live' if only is not None else '15s look'))
             if on_pinned and w in pinned():                                    # 📣 call check (calls.py): pinned wallets' trades
                 try: on_pinned(w,pinned()[w],side,mint,sol,at,sym,x['signature'],toks)
