@@ -46,7 +46,7 @@ def candles_for(t, fetch, pause):
 def replay(t, cs, cost=COST):
     """Run every strategy over the candles. Returns the shadow trade (with t['lab']) or None."""
     sh={'version':'v2','entry':t['entry'],'fill':t['fill'],'entry_at':t['entry_at'],'opened':t['opened'],
-        'safety':t.get('safety'),'dry':t.get('dry'),'mint':t['mint'],'symbol':t.get('symbol')}
+        'safety':t.get('safety'),'dry':t.get('dry'),'mint':t['mint'],'symbol':t.get('symbol'),'score':t.get('score')}   # score: for the score-band slices
     L.start(sh,t.get('cost',cost),since='')
     if 'lab' not in sh: return None
     first=ts(t['entry_at'])

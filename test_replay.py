@@ -23,6 +23,10 @@ class Replay(unittest.TestCase):
         f=gt([(m,1.0) for m in range(0,1600)])
         cs=P.candles_for(tr(),f,lambda: None)
         self.assertEqual(len(cs),60*P.HOURS); self.assertEqual(len(f.calls),2)   # 25 h window, 2 pages; self.assertTrue(cs[0][0]<cs[-1][0])
+    def test_score_reaches_the_band_slices(self):
+        x=tr(); x['score']=62; sh=P.replay(x,[[int(E.timestamp())+60,1.6,1.6,1.6,1.6]])
+        self.assertEqual(sh['score'],62)
+        self.assertEqual(L.report([sh])['strategies']['now']['bands']['score 55–69 (near misses)']['finished'],1)
     def test_cautious_order_in_a_minute(self):
         cs=[[int(E.timestamp())+60,1.0,1.6,0.6,1.0]]                    # one minute that hit both +60% and −40%
         sh=P.replay(tr(),cs); self.assertEqual(sh['lab']['pos']['now']['reason'],'stop_loss')
