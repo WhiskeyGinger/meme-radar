@@ -85,6 +85,8 @@ jobs:
           s=json.load(open('out/radar.json'))
           json.dump(R.summary(s),open('out/summary.json','w'),indent=1)
           open('out/ledger.csv','w').write(R.ledger_csv(s))
+          import calls as CALLS
+          open('out/calls.csv','w').write(CALLS.calls_csv(s))   # 📒 every judged Pump.fun call (call check)
           PY
           cd out
           git init -q -b radar-data
