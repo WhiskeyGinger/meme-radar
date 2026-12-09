@@ -2,11 +2,14 @@
 
 Every card those two channels post carries a "⏱️ posted Ns after the trade" line (time from the transaction's on-chain
 blockTime to the moment we send it). Each delay is also kept for 7 days in s['speed'], and once a day a private ⏱️ Speed
-report goes to the radar's private channel (DISCORD_WEBHOOK_URL): typical (median) and slowest-10% delay per channel, the
+report goes to the private ⏱️ speed-check channel (DISCORD_SPEED_WEBHOOK; the testing lab, DISCORD_WEBHOOK_URL, until it's set): typical (median) and slowest-10% delay per channel, the
 single slowest post, and how many trades the ⚡ live connection caught versus the 15-second backup look.
 Read-only timing; nothing here changes what gets posted.
 """
-import datetime as dt
+import datetime as dt, os
+
+HOOK=os.environ.get('DISCORD_SPEED_WEBHOOK','').strip()     # ⏱️ speed-check channel (private); else the testing lab
+WHO={'username':'Odds & Ends · Speed','avatar_url':'https://raw.githubusercontent.com/WhiskeyGinger/prediction-contest/main/brand/avatars/frog.png'}
 
 KEEP_DAYS=7; MAX_ROWS=3000; REPORT_HOUR_UTC=13          # 13:00 UTC = 7 AM Central, before the 8 AM briefing
 NAMES={'smart':'🧠 smart-trades','call':'📣 call-check'}

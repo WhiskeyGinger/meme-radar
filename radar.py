@@ -1431,9 +1431,9 @@ def main():
             if not dry and BOT_HOOK: update_bot_board(s,now)
             if not dry: update_lab_board(s,now)                            # 🧪 private radar channel only
             if not dry: shoen_sync(s,now)                                  # 🥃 Grads + Shoen practice channel (test lab)
-            if not dry and SF.HOOK:                                       # ⏱️ daily speed report (private radar channel)
+            if not dry and SF.HOOK:                                       # ⏱️ daily speed report (⏱️ speed-check; testing lab until it exists)
                 with FEED_LOCK:
-                    try: SPD.daily(s,now,lambda p: deliver(HOOK,p),who=WHO)
+                    try: SPD.daily(s,now,lambda p: deliver(SPD.HOOK or HOOK,p),who=SPD.WHO)
                     except Exception as e: print('speed report error',type(e).__name__)
             first=False
             if dry: print(now.strftime('%H:%M'),'top:',[(sc,sym,parts) for sc,sym,parts in top[:5]])
