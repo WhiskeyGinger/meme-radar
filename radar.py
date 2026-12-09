@@ -6,7 +6,7 @@ holder concentration). Every alert is paper-traded with $10 (v2, 2026-11-30): bo
 -30% (stop loss) or 24 hours after the BUY post, whichever comes first. PAPER ONLY: this file has no wallet, no keys
 and no swap or order code, and must never get any. High risk, research only. Not advice.
 """
-import collections, datetime as dt, json, os, re, sys, threading, time, urllib.error, urllib.request
+import collections, datetime as dt, json, os, queue, re, sys, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import census as CEN                                             # 📋 silent record of every coin the radar sees
@@ -16,6 +16,7 @@ import botsim as B                                               # bot dry run: 
 import smart_feed as SF                                         # 🧠 smart trades feed: listed wallets' buys/sells, see smart_feed.py
 import pumpfeed as PF                                          # 📰 pump feed: followed callers' Pump.fun posts, see pumpfeed.py
 import calls as CALLS                                           # 📣 call check: pinned wallets' sells and Pump.fun callouts, see calls.py
+import live as LIVE                                              # ⚡ live trade alerts (WebSocket), see live.py
 import shoen as SH                                              # 🥃 Grads + Shoen: Graduates + Shoen's copycat rules (practice), see shoen.py
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
@@ -1359,13 +1360,19 @@ def feed_symbol(mint):
 
 FEED_LOCK=threading.Lock()                                       # the feed thread and save() never touch the state at the same time
 
-def feed_once(s, now):
-    """🧠 smart trades, 📰 pump feed and 📣 call check: one look. Runs on its own thread (feed_loop), not after the radar scan,
+def feed_once(s, now, only=None):
+    """only={wallets}: ⚡ a live alert said they just traded; read just those (their trades and 📣 sell cards) and return.
+    🧠 smart trades, 📰 pump feed and 📣 call check: one look. Runs on its own thread (feed_loop), not after the radar scan,
     so a slow scan (GeckoTerminal waits) can't hold trades and calls back. Touches only s['feed'] and s['calls']."""
     if CALLS.HOOK:                                              # 🤖 top Pump.fun callers, refreshed daily
         try: SF.AUTO=CALLS.refresh_auto(s,now,CALLS.pump_get,keep=set(SF.PINNED)); SF.GRAD=dict(CALLS.state(s)['grad'])
         except Exception as e: print('leaderboard error',type(e).__name__)
     call_send=(lambda p: deliver(CALLS.HOOK,p)) if CALLS.HOOK else None
+    if only is not None:
+        pinned=(lambda w,n,side,m,sol,at,sym,sig,toks=None: CALLS.on_swap(s,w,n,side,m,sol,at,sym,sig,call_send,toks)) if call_send else None
+        try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol,on_pinned=pinned,only=only)
+        except Exception as e: print('live feed error',type(e).__name__)
+        return
     pinned=(lambda w,n,side,m,sol,at,sym,sig,toks=None: CALLS.on_swap(s,w,n,side,m,sol,at,sym,sig,call_send,toks)) if call_send else None
     try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol,on_pinned=pinned)
     except Exception as e: print('smart feed error',type(e).__name__)
@@ -1378,14 +1385,28 @@ def feed_once(s, now):
                           post=lambda p: post_message(CALLS.HOOK,p),edit=lambda mid,p: edit_message(CALLS.HOOK,mid,p))
         except Exception as e: print('call check error',type(e).__name__)
 
-def feed_loop(s, stop, every=None):
-    """Look every `every` seconds (default FEED_EVERY) until `stop` is set, independent of the radar's scan."""
+def feed_loop(s, stop, every=None, woke=None, clock=time.monotonic):
+    """A full look every `every` seconds (default FEED_EVERY) until `stop` is set, independent of the radar's scan. Between
+    looks, wallets put on `woke` (a queue.Queue fed by ⚡ live.py) are read straight away, within a second or two."""
     every=SF.FEED_EVERY if every is None else every
+    woke=woke if woke is not None else queue.Queue()
+    nxt=0.0
     while not stop.is_set():
+        if clock()>=nxt:
+            with FEED_LOCK:
+                try: feed_once(s,dt.datetime.now(dt.timezone.utc))
+                except Exception as e: print('feed loop error',type(e).__name__)
+            nxt=clock()+every
+        try: w=woke.get(timeout=max(0.01,min(1.0,nxt-clock())))
+        except queue.Empty: continue
+        time.sleep(0.3)                                            # let a burst of alerts gather, then read them together
+        only={w}
+        while True:
+            try: only.add(woke.get_nowait())
+            except queue.Empty: break
         with FEED_LOCK:
-            try: feed_once(s,dt.datetime.now(dt.timezone.utc))
+            try: feed_once(s,dt.datetime.now(dt.timezone.utc),only=only)
             except Exception as e: print('feed loop error',type(e).__name__)
-        stop.wait(every)
 
 def main():
     mode=os.environ.get('MODE','run'); dry=mode=='probe'
@@ -1394,7 +1415,10 @@ def main():
     s=load(); start=time.time(); total=0; first=True
     stop=threading.Event(); feeder=None
     if not dry and SF.HOOK:                                           # 🧠/📣 feed on its own fast loop (see feed_loop)
-        feeder=threading.Thread(target=feed_loop,args=(s,stop),daemon=True); feeder.start()
+        woke=queue.Queue()
+        feeder=threading.Thread(target=feed_loop,args=(s,stop),kwargs={'woke':woke},daemon=True); feeder.start()
+        if os.environ.get('LIVE','on').lower()!='off':                  # ⚡ live alerts; LIVE=off falls back to the 15 s look only
+            threading.Thread(target=LIVE.run,args=(lambda: set(SF.wallets()),woke.put,stop),daemon=True).start()
     if not dry and not s.get('probe_marks_released'): print('released probe marks:',len(release_probe_marks(s)))
     keep=(lambda s_,t_: None) if dry else save    # probe = look only: never writes state (no alerted marks, no trades)
     try:
