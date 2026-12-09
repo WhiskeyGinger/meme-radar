@@ -1,0 +1,62 @@
+name: Volume Breakout
+on:
+  workflow_run:                    # GitHub skips this repo's own schedules, so start whenever the hourly Meme radar run starts
+    workflows: ["Meme radar"]
+    types: [requested]
+  schedule:
+    - cron: "6 * * * *"            # backup only; a start while one is running just waits
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: run (scans, posts, paper-trades, saves) or preview (prints what passes; posts, buys and saves nothing)
+        default: run
+concurrency:
+  group: breakout
+  cancel-in-progress: false
+permissions:
+  contents: write   # only to publish the paper record to the breakout-data branch
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 58
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest test_breakout
+      - uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: breakout-state-${{ github.run_id }}
+          restore-keys: breakout-state-
+      - name: Restore the paper record from breakout-data if the cache is gone
+        run: |
+          test -f .state/breakout.json && exit 0
+          mkdir -p .state
+          git fetch -q --depth=1 origin breakout-data && git show FETCH_HEAD:breakout.json > .state/breakout.json && echo "record restored" || rm -f .state/breakout.json
+      - name: Scan
+        env:
+          DISCORD_BREAKOUT_WEBHOOK: ${{ secrets.DISCORD_BREAKOUT_WEBHOOK }}   # optional own channel; otherwise the testing lab
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          MODE: ${{ inputs.mode || 'run' }}
+          PASSES: ${{ inputs.mode == 'preview' && '1' || '4' }}   # 4 scans, 15 minutes apart
+        run: python breakout.py
+      - uses: actions/cache/save@v4
+        if: always() && inputs.mode != 'preview'
+        with:
+          path: .state
+          key: breakout-state-${{ github.run_id }}
+      - name: Publish paper record to the breakout-data branch
+        if: always() && inputs.mode != 'preview'
+        continue-on-error: true
+        run: |
+          test -f .state/breakout.json || exit 0
+          mkdir -p out && cp .state/breakout.json out/breakout.json
+          python -c "import json, breakout as B; json.dump(B.summary(json.load(open('out/breakout.json'))),open('out/summary.json','w'),indent=1)"
+          cd out
+          git init -q -b breakout-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Volume Breakout paper record (run ${{ github.run_id }})"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" breakout-data

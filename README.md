@@ -122,6 +122,14 @@ SOL. One 🛕 watchlist message (screen passers with their trigger status, close
 `MODE=preview` prints today's list and changes nothing. Record: `cult-data` branch. Every threshold is a `CULT_*` variable at the top
 of `cult.py`.
 
+**📈 Volume Breakout (testing; `breakout.py`, workflow `breakout.yml`, from 2026-12-08).** From a video method: GMGN's 1-hour
+Trending list (not the Trenches), buy coins whose volume is surging while the market cap is still low, before the big callers
+pile in around $10M. GMGN has no public feed, so it reads GeckoTerminal's Solana Trending pools (1 h). Every 15 minutes: pool
+1 h+ old and off the curve ($20K+ liquidity), MC $100K-$8M, $50K+ volume in the last hour and 3x+ its usual hour, price +10% to
++300% in the hour with more buys than sells, still within 25% of the hour's high (5-minute candles), and RugCheck clean (mint
+and freeze revoked, top 10 real wallets ≤ 35%, linked insiders ≤ 10%, no dangers besides LP). Paper $10: +50% take, −25% stop,
+sold after 6 h. Posts to `DISCORD_BREAKOUT_WEBHOOK`, else the testing lab (`DISCORD_WEBHOOK_URL`); record on `breakout-data`.
+
 **🪖 Mitch's (testing name; `mitch.py`, workflow `mitch.yml`, from 2026-12-04).** An early "trench" strategy in the style of Mitch
 (@idrawline), every 15 minutes. It watches Solana trending and busy Pump.fun/meme coins with market cap $150K–$10M, $25K+ liquidity
 and a pool at least 3 hours old (each watched 24 hours after it was last a candidate) and records their holder counts. A coin is a
