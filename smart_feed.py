@@ -40,12 +40,35 @@ PINNED={
     '5hAgYC8TJCcEZV7LTXAzkTrm7YL29YXyQQJPCNrG84zM':'Shoen',         # owner's pick (added 2026-12-08)
 }
 
+USER={}                         # 📌 wallets added in Discord with /follow add (rugbot/worker.js), refreshed every look
+REMOVED=set()                   # wallets hidden with /follow remove (built-in PINNED ones included)
+FOLLOW_URL=os.environ.get('FOLLOW_URL','https://rug-intel.sphelps693.workers.dev/followed.json').strip()
+
+def refresh_follow(s, opener=urllib.request.urlopen, log=print):
+    """Load the /follow list into USER / REMOVED. If it can't be read, the last list (saved in s['feed']['follow']) is kept."""
+    global USER, REMOVED
+    f=s.setdefault('feed',{'last':{},'at':None}); got=None
+    if FOLLOW_URL:
+        try:
+            req=urllib.request.Request(FOLLOW_URL,headers={'User-Agent':'SmartTrades/1.0','Accept':'application/json'})
+            with opener(req,timeout=10) as r: got=json.loads(r.read())
+            if not isinstance(got,dict): got=None
+        except Exception as e: log('follow list: %s, keeping the last one'%type(e).__name__)
+    if got is not None: f['follow']={'add':{a:str((r or {}).get('name') or short(a))[:32] for a,r in (got.get('add') or {}).items()},
+                                     'removed':sorted((got.get('removed') or {}).keys())}
+    fl=f.get('follow') or {}; USER=dict(fl.get('add') or {}); REMOVED=set(fl.get('removed') or [])
+    return USER
+
 AUTO={}                         # 🤖 auto-pinned callers from Pump.fun's leaderboard (calls.refresh_auto fills it each run)
 GRAD={}                         # 🎓 auto callers that cleared the call-check bar: they post in smart-trades and stay followed
 
+def hand():
+    """📌 Hand-picked wallets: built-in PINNED plus the ones added with /follow, minus the ones removed with /follow."""
+    return {a:n for a,n in {**PINNED,**USER}.items() if a not in REMOVED or a in USER}
+
 def pinned():
-    """Hand-picked PINNED wallets plus the auto-pinned callers; a hand-picked name always wins."""
-    return {**AUTO,**GRAD,**PINNED}
+    """Hand-picked wallets plus the auto-pinned callers; a hand-picked name always wins."""
+    return {**AUTO,**GRAD,**hand()}
 
 def wallets(path=LIST_PATH):
     """{address: 'smart' | 'watch' | 'pinned'} from smart.json (the Smart Money list after its bot/insider screen) plus PINNED."""
@@ -57,7 +80,7 @@ def wallets(path=LIST_PATH):
 
 def who(w, tier):
     pn=pinned()
-    if w in pn: return ('📌 **%s**' if w in PINNED else '🎓 **%s**' if w in GRAD else '🤖 **%s**')%pn[w]
+    if w in pn: return ('📌 **%s**' if w in hand() else '🎓 **%s**' if w in GRAD else '🤖 **%s**')%pn[w]
     return '🧠 Smart' if tier=='smart' else '👀 On-watch'
 
 def why_not(tx, w):
@@ -110,7 +133,7 @@ def embed(w, tier, side, mint, sol, sig, symbol, at, detail=None):
     buy=side=='BUY'; e=(detail or {}).get(w) or {}
     rec='%d runners of %d coins'%(e.get('wins',0),e.get('wins',0)+e.get('rugs',0)+e.get('flat',0)) if e else ''
     pn=pinned()
-    return {'title':'%s%s %s · $%s'%(('📌 %s · ' if w in PINNED else '🎓 %s · ' if w in GRAD else '🤖 %s · ')%pn[w] if w in pn else '','🟢' if buy else '🔴',side,(symbol or short(mint))[:20]),'color':GREEN if buy else RED,'url':DEX%mint,
+    return {'title':'%s%s %s · $%s'%(('📌 %s · ' if w in hand() else '🎓 %s · ' if w in GRAD else '🤖 %s · ')%pn[w] if w in pn else '','🟢' if buy else '🔴',side,(symbol or short(mint))[:20]),'color':GREEN if buy else RED,'url':DEX%mint,
             'description':'%s wallet [`%s`](%s) %s **%.2f SOL** of $%s.'%(who(w,tier),short(w),SOLSCAN%w,
                           'bought' if buy else 'sold',sol,(symbol or short(mint))[:20]),
             'fields':[f for f in ([{'name':'Wallet record','value':rec,'inline':True}] if rec else [])]+[{'name':'Coin','value':'`%s`'%mint,'inline':False}],
@@ -125,7 +148,7 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
     if not HOOK and not force: return 0
     f=s.setdefault('feed',{'last':{},'at':None})
     if f.get('at') and (now-dt.datetime.fromisoformat(f['at'])).total_seconds()<FEED_EVERY: return 0
-    f['at']=now.isoformat(); ws=wallets(path); sent=0
+    f['at']=now.isoformat(); refresh_follow(s,log=log); ws=wallets(path); sent=0
     listed={a for a,tier in ws.items() if tier!='pinned'}
     try: detail=json.loads(Path(path).read_text()).get('detail') or {}
     except (OSError,ValueError): detail={}
@@ -163,7 +186,7 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
             side,mint,sol,toks=sw; at=dt.datetime.fromtimestamp(x.get('blockTime') or now.timestamp(),dt.timezone.utc).isoformat()
             try: sym=symbol_of(mint)
             except Exception: sym=None
-            quiet=w in AUTO and w not in PINNED and w not in GRAD and w not in listed                # 🤖 auto-pinned callers only feed 📣 call check
+            quiet=w in AUTO and w not in hand() and w not in GRAD and w not in listed                # 🤖 auto-pinned callers only feed 📣 call check
             if not quiet and send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[embed(w,tier,side,mint,sol,x['signature'],sym,at,detail)],'components':buttons(mint,x['signature'])}): sent+=1
             if on_pinned and w in pinned():                                    # 📣 call check (calls.py): pinned wallets' trades
                 try: on_pinned(w,pinned()[w],side,mint,sol,at,sym,x['signature'],toks)

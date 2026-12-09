@@ -185,6 +185,13 @@ Deployed as Worker `rug-intel` (https://rug-intel.sphelps693.workers.dev), built
 Settings → Builds → Git repository `WhiskeyGinger/meme-radar`, branch `main`, path `rugbot`, deploy command `npx wrangler deploy`
 (`rugbot/wrangler.toml`). Every merge to `main` redeploys it.
 
+**📌 /follow (`rugbot/worker.js`, from 2026-12-08).** In 🧠 smart-trades or 📣 call-check (the command answers only there):
+`/follow add wallet:<address> name:<name>`, `/follow remove wallet:<address or name>`, `/follow list`. The list is kept in the
+Worker's `FollowList` Durable Object (declared in `wrangler.toml`, no setup) and served at `<worker>/followed.json`;
+`smart_feed.py` reads it every look (`FOLLOW_URL`), so an added wallet is followed by name within a minute (trades from then
+on only) and its sells go to call check. `remove` also hides a built-in `PINNED` wallet; `add` brings it back. The Worker's
+10-minute cron registers new slash commands with Discord by itself.
+
 **High risk. Most meme coins go to zero. Research and paper trading only, not advice.**
 
 Paper trades include costs (`TRADE_COST`, default 1.5% per side for fees and slippage). Strict safety: coins still on

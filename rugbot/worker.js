@@ -19,6 +19,72 @@ const RED = 0xE03C3C, AMBER = 0xF2C230, GREEN = 0x3BA55C;
 const FOOTER = 'Rug Intel · on-chain track records, not accusations · research only · not advice';
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
+// 📌 /follow — add or remove wallets the 🧠 smart-trades feed and 📣 call check follow by name (added 2026-12-08).
+// Works only in channels whose name contains one of FOLLOW_CHANNELS (both private). The list lives in a Durable Object
+// (FollowList, declared in wrangler.toml, nothing to set up) and is served read-only at GET /followed.json, which meme-radar's
+// smart_feed.py reads every minute. Built-in wallets (smart_feed.PINNED) can be hidden with remove and brought back with add.
+export const FOLLOW_CHANNELS = ['smart-trades', 'call-check'];
+export const FOLLOW = {
+  name: 'follow', type: 1, contexts: [0],
+  description: 'Add, remove or list the wallets followed in smart trades and call check',
+  options: [
+    { type: 1, name: 'add', description: 'Follow a wallet by name', options: [
+      { type: 3, name: 'wallet', description: 'Solana wallet address', required: true },
+      { type: 3, name: 'name', description: 'Name to show on its trades (e.g. Cupsey)', required: true, max_length: 32 }] },
+    { type: 1, name: 'remove', description: 'Stop following a wallet', options: [
+      { type: 3, name: 'wallet', description: 'Wallet address (or its name)', required: true }] },
+    { type: 1, name: 'list', description: 'Show the wallets you added or removed' },
+  ],
+};
+
+export class FollowList {
+  constructor(state) { this.state = state; }
+  async fetch(req) {
+    let list = (await this.state.storage.get('list')) || { add: {}, removed: {} };
+    if (req.method === 'POST') { list = await req.json(); await this.state.storage.put('list', list); }
+    return json(list);
+  }
+}
+
+const followStub = (env) => env.FOLLOW.get(env.FOLLOW.idFromName('main'));
+export async function getFollow(env) { return (await followStub(env).fetch('https://do/')).json(); }
+async function putFollow(env, list) { await followStub(env).fetch('https://do/', { method: 'POST', body: JSON.stringify(list) }); }
+
+const PIN = 0x5865F2;
+const note = (title, description, color = PIN) => ({ embeds: [{ title, description, color, footer: { text: 'Follow list · smart trades + call check pick it up within a minute · research only' } }] });
+
+export async function followAnswer(i, env) {
+  const ch = (i.channel && i.channel.name) || '';
+  if (!FOLLOW_CHANNELS.some((n) => ch.includes(n))) return { ...note('📌 Follow', 'Use **/follow** in 🧠 smart-trades or 📣 call-check.', AMBER), flags: 64 };
+  const sub = (i.data.options || [])[0] || {}; const opt = (k) => (((sub.options || []).find((o) => o.name === k) || {}).value || '').trim();
+  const who = ((i.member && i.member.user) || i.user || {}).username || 'someone';
+  const list = await getFollow(env); list.add = list.add || {}; list.removed = list.removed || {};
+  if (sub.name === 'list') {
+    const rows = Object.entries(list.add).map(([a, r]) => `📌 **${r.name}** · [\`${short(a)}\`](${solscan(a)}) · added by ${r.by}`);
+    const gone = Object.entries(list.removed).map(([a, r]) => `🚫 ${r.name || short(a)} · removed by ${r.by}`);
+    return note('📌 Followed wallets', ([...rows, ...gone].join('\n') || 'Nothing added yet. Built-in wallets (Cupsey, kryptokingg, Trey, Shoen) are followed anyway.').slice(0, 4000)
+      + '\n\nAdd one: `/follow add wallet:<address> name:<name>`');
+  }
+  if (sub.name === 'add') {
+    const addr = opt('wallet'), name = opt('name').replace(/[*_`~|>@#]/g, '').slice(0, 32);
+    if (!BASE58.test(addr)) return { ...note('📌 Follow', 'That doesn\'t look like a Solana wallet address.', AMBER), flags: 64 };
+    if (!name) return { ...note('📌 Follow', 'Give it a name to show on its trades.', AMBER), flags: 64 };
+    if (Object.keys(list.add).length >= 50) return { ...note('📌 Follow', 'The list is full (50). Remove one first.', AMBER), flags: 64 };
+    list.add[addr] = { name, by: who, at: new Date().toISOString() }; delete list.removed[addr];
+    await putFollow(env, list);
+    return note(`📌 Now following ${name}`, `[\`${short(addr)}\`](${solscan(addr)}) · its buys and sells post in 🧠 smart-trades and its sells get checked in 📣 call-check from the next minute.\nOnly trades from now on are posted.`, GREEN);
+  }
+  if (sub.name === 'remove') {
+    const q = opt('wallet').toLowerCase();
+    const hit = Object.keys(list.add).find((a) => a.toLowerCase() === q || list.add[a].name.toLowerCase() === q);
+    if (hit) { const n = list.add[hit].name; delete list.add[hit]; await putFollow(env, list); return note(`🚫 Stopped following ${n}`, `\`${short(hit)}\` is off the list.`, RED); }
+    if (!BASE58.test(opt('wallet'))) return { ...note('📌 Follow', 'No added wallet by that name. For a built-in one (Cupsey, kryptokingg, Trey, Shoen) paste its address.', AMBER), flags: 64 };
+    list.removed[opt('wallet')] = { by: who, at: new Date().toISOString() }; await putFollow(env, list);
+    return note('🚫 Stopped following', `\`${short(opt('wallet'))}\` won't be followed (if it was a built-in wallet, \`/follow add\` brings it back).`, RED);
+  }
+  return { ...note('📌 Follow', 'Unknown option.', AMBER), flags: 64 };
+}
+
 export const COMMAND = {
   name: 'rugcheck', type: 1,
   description: 'Check a Solana wallet or coin against the Rug Intel list',
@@ -145,12 +211,25 @@ async function followUp(env, token, body, f = fetch) {
   });
 }
 
+export const COMMANDS = [COMMAND, FOLLOW];
+
+// Runs on the Worker's cron (wrangler.toml) so new commands appear without anyone opening /register: puts the commands only
+// when Discord's list is missing one of them.
+export async function ensureCommands(env, f = fetch) {
+  if (!env.DISCORD_TOKEN || !env.DISCORD_APPLICATION_ID) return false;
+  const url = `${API}/applications/${env.DISCORD_APPLICATION_ID}/commands`, auth = { authorization: 'Bot ' + env.DISCORD_TOKEN };
+  const have = await f(url, { headers: auth }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  if (COMMANDS.every((c) => (have || []).some((h) => h.name === c.name && (h.options || []).length === (c.options || []).length))) return false;
+  const r = await f(url, { method: 'PUT', headers: { 'content-type': 'application/json', ...auth }, body: JSON.stringify(COMMANDS) });
+  return r.ok;
+}
+
 async function register(env, f = fetch) {
   if (!env.DISCORD_TOKEN || !env.DISCORD_APPLICATION_ID) return new Response('Set DISCORD_TOKEN and DISCORD_APPLICATION_ID first.', { status: 400 });
   const r = await f(`${API}/applications/${env.DISCORD_APPLICATION_ID}/commands`, {
-    method: 'PUT', headers: { 'content-type': 'application/json', authorization: 'Bot ' + env.DISCORD_TOKEN }, body: JSON.stringify([COMMAND]),
+    method: 'PUT', headers: { 'content-type': 'application/json', authorization: 'Bot ' + env.DISCORD_TOKEN }, body: JSON.stringify(COMMANDS),
   });
-  return new Response(r.ok ? '✅ /rugcheck is registered. Now set the Interactions Endpoint URL in the Developer Portal.' : '❌ Discord said ' + r.status + ': ' + (await r.text()).slice(0, 300),
+  return new Response(r.ok ? '✅ /rugcheck and /follow are registered. Now set the Interactions Endpoint URL in the Developer Portal.' : '❌ Discord said ' + r.status + ': ' + (await r.text()).slice(0, 300),
     { status: r.ok ? 200 : 502, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 }
 
@@ -158,6 +237,10 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (req.method === 'GET' && url.pathname === '/register') return register(env);
+    if (req.method === 'GET' && url.pathname === '/followed.json') {
+      const l = env.FOLLOW ? await getFollow(env) : { add: {}, removed: {} };
+      return new Response(JSON.stringify(l), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    }
     if (req.method === 'GET') return new Response('🛡️ Rug Intel /rugcheck is running.', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
     const body = await req.text();
@@ -169,6 +252,11 @@ export default {
       ctx.waitUntil(answer(addr).then((card) => followUp(env, i.token, card)).catch(() => followUp(env, i.token, errorCard('Something went wrong. Try again in a minute.'))));
       return json({ type: 5 });                                                       // "Rug Intel is thinking…", answered within seconds
     }
+    if (i.type === 2 && i.data && i.data.name === FOLLOW.name) {
+      try { return json({ type: 4, data: { allowed_mentions: { parse: [] }, ...(await followAnswer(i, env)) } }); }
+      catch (e) { return json({ type: 4, data: { ...errorCard('The follow list couldn\'t be saved just now. Try again in a minute.'), flags: 64 } }); }
+    }
     return json({ type: 4, data: { content: 'Unknown command.', flags: 64 } });
   },
+  async scheduled(event, env, ctx) { ctx.waitUntil(ensureCommands(env).catch(() => false)); },
 };

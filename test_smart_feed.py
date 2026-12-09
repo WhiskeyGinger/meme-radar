@@ -1,6 +1,7 @@
 import unittest, json, tempfile, datetime as dt
 from pathlib import Path
 import smart_feed as F
+F.FOLLOW_URL=''                 # tests never call the live /follow list
 
 NOW=dt.datetime(2026,12,8,9,0,tzinfo=dt.timezone.utc)
 W='SMARTwallet1111111111111111111111111111111'
@@ -36,6 +37,21 @@ class Feed(unittest.TestCase):
         self.assertIsNone(F.swap(tx(-0.01,'M',5),W))                     # dust
         self.assertIsNone(F.swap(tx(-1.0,'M',5,w='OTHER'),W))             # not this wallet's tokens
 
+    def test_follow_list_adds_and_removes(self):
+        import io
+        P=next(iter(F.PINNED)); U='USERwallet111111111111111111111111111111111'
+        body=json.dumps({'add':{U:{'name':'Bigdog','by':'owner'}},'removed':{P:{'by':'owner'}}}).encode()
+        old=F.FOLLOW_URL; F.FOLLOW_URL='https://x/followed.json'
+        try:
+            s={}; F.refresh_follow(s,opener=lambda req,timeout=0: io.BytesIO(body),log=lambda *a: None)
+            ws=F.wallets(self.path)
+            self.assertEqual(ws[U],'pinned'); self.assertNotIn(P,ws); self.assertEqual(F.pinned()[U],'Bigdog')
+            self.assertIn('📌 Bigdog',F.embed(U,'pinned','BUY','M',1.0,'sig','FROG',NOW.isoformat())['title'])
+            def boom(req,timeout=0): raise OSError('down')
+            F.USER={}; F.refresh_follow(s,opener=boom,log=lambda *a: None)       # can't read it: keep the last list
+            self.assertEqual(F.USER,{U:'Bigdog'}); self.assertIn(P,F.REMOVED)
+        finally:
+            F.FOLLOW_URL=old; F.USER={}; F.REMOVED=set()
     def test_activity_tally_and_skip_reasons(self):
         s={}; self.sigs[W]=[{'signature':'old','blockTime':NOW.timestamp()-600}]; self.run_(s,NOW)
         self.sigs[W]=[{'signature':'s3','blockTime':NOW.timestamp()},{'signature':'s2','blockTime':NOW.timestamp()},

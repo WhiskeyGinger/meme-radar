@@ -2,3 +2,16 @@ name = "rug-intel"
 main = "worker.js"
 compatibility_date = "2026-11-01"
 keep_vars = true   # keep DISCORD_PUBLIC_KEY / DISCORD_APPLICATION_ID set in the dashboard when GitHub redeploys
+
+# 📌 /follow list (worker.js FollowList): a free SQLite Durable Object, created on deploy, nothing to set up
+[[durable_objects.bindings]]
+name = "FOLLOW"
+class_name = "FollowList"
+
+[[migrations]]
+tag = "follow-v1"
+new_sqlite_classes = ["FollowList"]
+
+# registers new slash commands by itself (only when Discord is missing one)
+[triggers]
+crons = ["*/10 * * * *"]

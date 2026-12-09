@@ -1,6 +1,6 @@
 // node rugbot/test_worker.mjs — signs requests like Discord does and fakes GitHub, RugCheck and Discord.
 import assert from 'node:assert/strict';
-import worker, { answer, coinCard, walletCard, COMMAND } from './worker.js';
+import worker, { answer, coinCard, walletCard, COMMAND, COMMANDS, FollowList, ensureCommands } from './worker.js';
 
 const kp = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
 const pub = Buffer.from(await crypto.subtle.exportKey('raw', kp.publicKey)).toString('hex');
@@ -56,10 +56,37 @@ for (const card of [walletCard(FLAG, LIST), coinCard(COIN, { topHolders: [{ owne
 // /register puts exactly the one command, with the bot token
 r = await worker.fetch(new Request('https://w.example/register'), env, ctx); assert.equal(r.status, 200);
 const put = calls.find(([u, m]) => m === 'PUT'); assert.equal(put[0], 'https://discord.com/api/v10/applications/123/commands');
-assert.deepEqual(JSON.parse(put[2]), [COMMAND]);
+assert.deepEqual(JSON.parse(put[2]), COMMANDS); assert.equal(COMMANDS[0], COMMAND);
 r = await worker.fetch(new Request('https://w.example/register'), {}, ctx); assert.equal(r.status, 400);
 
 // read only: no trading code
 const src = (await import('node:fs')).readFileSync(new URL('./worker.js', import.meta.url), 'utf8').toLowerCase();
 for (const w of ['private_key', 'secret_key', 'keypair', 'sendtransaction', 'signtransaction', 'jup.ag', '/swap']) assert.ok(!src.includes(w), w);
 console.log('worker tests passed');
+
+// 📌 /follow: a fake Durable Object namespace backed by the real FollowList class
+const store = new Map(); const fl = new FollowList({ storage: { get: async (k) => store.get(k), put: async (k, v) => store.set(k, v) } });
+const fenv = { ...env, FOLLOW: { idFromName: (n) => n, get: () => ({ fetch: (u, o = {}) => fl.fetch(new Request('https://do/', o)) }) } };
+const W1 = 'Wa11et1111111111111111111111111111111111111';
+const follow = async (sub, opts = [], chan = '🧠┃smart-trades') => (await (await worker.fetch(await signed({ type: 2, token: 't',
+  channel: { name: chan }, member: { user: { username: 'owner' } }, data: { name: 'follow', options: [{ type: 1, name: sub, options: opts }] } }), fenv, ctx)).json());
+r = await follow('add', [{ name: 'wallet', value: W1 }, { name: 'name', value: 'Big*Dog' }]);
+assert.equal(r.type, 4); assert.equal(r.data.embeds[0].title, '📌 Now following BigDog'); assert.deepEqual(r.data.allowed_mentions, { parse: [] });
+r = await worker.fetch(new Request('https://w.example/followed.json'), fenv, ctx); let fj = await r.json();
+assert.equal(fj.add[W1].name, 'BigDog'); assert.equal(fj.add[W1].by, 'owner');
+r = await follow('list', [], '📣┃call-check'); assert.match(r.data.embeds[0].description, /BigDog/);
+r = await follow('add', [{ name: 'wallet', value: 'nope' }, { name: 'name', value: 'x' }]); assert.equal(r.data.flags, 64);
+r = await follow('list', [], 'general'); assert.equal(r.data.flags, 64); assert.match(r.data.embeds[0].description, /smart-trades/);
+r = await follow('remove', [{ name: 'wallet', value: 'bigdog' }]); assert.match(r.data.embeds[0].title, /Stopped following BigDog/);
+r = await follow('remove', [{ name: 'wallet', value: CLEAN }]); fj = await (await worker.fetch(new Request('https://w.example/followed.json'), fenv, ctx)).json();
+assert.deepEqual(Object.keys(fj.add), []); assert.ok(fj.removed[CLEAN]);
+r = await follow('add', [{ name: 'wallet', value: CLEAN }, { name: 'name', value: 'Back' }]); fj = await getJson();
+async function getJson() { return (await worker.fetch(new Request('https://w.example/followed.json'), fenv, ctx)).json(); }
+assert.ok(!fj.removed[CLEAN]); assert.equal(fj.add[CLEAN].name, 'Back');
+
+// the cron registers the commands only when Discord is missing one
+let puts = 0; const fake = (have) => async (u, o = {}) => { if (o.method === 'PUT') { puts++; return new Response('[]'); } return new Response(JSON.stringify(have)); };
+assert.equal(await ensureCommands(env, fake([COMMAND])), true); assert.equal(puts, 1);
+assert.equal(await ensureCommands(env, fake(COMMANDS)), false); assert.equal(puts, 1);
+assert.equal(await ensureCommands({}, fake([])), false);
+console.log('✅ follow tests passed');
