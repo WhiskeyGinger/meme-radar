@@ -197,7 +197,7 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
             quiet=w in AUTO and w not in hand() and w not in GRAD and w not in listed                # 🤖 auto-pinned callers only feed 📣 call check
             lag=max(0.0,time.time()-x['blockTime']) if x.get('blockTime') else None     # ⏱️ seconds since the trade confirmed
             if not quiet and send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[embed(w,tier,side,mint,sol,x['signature'],sym,at,detail,lag)],'components':buttons(mint,x['signature'])}):
-                sent+=1; SPD.record(s,'smart',lag,now)
+                sent+=1; SPD.record(s,'smart',lag,now,who=pinned().get(w) or short(w),side=side,sym=sym or short(mint))
             if x.get('blockTime'): log('feed timing: %s %s posted %.0fs after the trade (%s)'%(short(w),side,time.time()-x['blockTime'],'live' if only is not None else '15s look'))
             if on_pinned and w in pinned():                                    # 📣 call check (calls.py): pinned wallets' trades
                 try: on_pinned(w,pinned()[w],side,mint,sol,at,sym,x['signature'],toks)

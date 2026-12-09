@@ -51,4 +51,18 @@ class SmartCard(unittest.TestCase):
         import smart_feed as SF
         e=SF.embed('W'*44,'smart','BUY','M'*44,1.0,'sig','FROG',NOW.isoformat(),None,7)
         self.assertTrue(e['footer']['text'].startswith('⏱️ posted 7s after the trade · Smart Trades'))
+
+class LiveLog(unittest.TestCase):
+    def test_line_and_batch(self):
+        l=SPD.live_line('smart','Trey','BUY','FROG',45,'look')
+        self.assertIn('Trey bought $FROG',l); self.assertIn('⚠️ slow',l); self.assertIn('15s look',l)
+        self.assertNotIn('slow',SPD.live_line('call','Shoen','SELL','X',3,'live'))
+        got=[]
+        for i in range(3): SPD._Q.put('line%d'%i)
+        SPD._drain(send=got.append,sleep=lambda x: None,once=True)
+        self.assertEqual(got[0]['content'],'line0\nline1\nline2')
+    def test_no_hook_no_queue(self):
+        old=SPD.SEND; SPD.SEND=None
+        try: SPD.log_live('x'); self.assertTrue(SPD._Q.empty())
+        finally: SPD.SEND=old
 if __name__=='__main__': unittest.main()

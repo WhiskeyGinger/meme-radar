@@ -1415,6 +1415,7 @@ def main():
     minutes=int(os.environ.get('PROBE_MINUTES','12')) if dry else MAX_MINUTES
     s=load(); start=time.time(); total=0; first=True
     stop=threading.Event(); feeder=None
+    if not dry and SPD.HOOK: SPD.SEND=lambda p: deliver(SPD.HOOK,p)    # ⏱️ live timing lines in speed-check
     if not dry and SF.HOOK:                                           # 🧠/📣 feed on its own fast loop (see feed_loop)
         woke=queue.Queue()
         feeder=threading.Thread(target=feed_loop,args=(s,stop),kwargs={'woke':woke},daemon=True); feeder.start()
