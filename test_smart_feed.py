@@ -78,6 +78,7 @@ class Feed(unittest.TestCase):
         for i in range(F.RETRIES): self.run_(s,NOW+dt.timedelta(minutes=6+2*i))
         self.assertEqual(s['feed']['last'][W],'t3'); self.assertEqual(s['feed']['tries'],{})
         self.assertIn('5hAgYC8TJCcEZV7LTXAzkTrm7YL29YXyQQJPCNrG84zM',F.PINNED)
+        self.assertEqual(F.PINNED['86PFZUBFNXNb9gVRuvB7iB4btDLVgDCGCLw6dkaMaCTc'],'®️ creator')
 
     def test_first_look_posts_nothing_then_new_trades_in_order(self):
         s={}; self.sigs[W]=[{'signature':'old','blockTime':NOW.timestamp()-600}]

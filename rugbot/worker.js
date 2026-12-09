@@ -62,7 +62,7 @@ export async function followAnswer(i, env) {
   if (sub.name === 'list') {
     const rows = Object.entries(list.add).map(([a, r]) => `📌 **${r.name}** · [\`${short(a)}\`](${solscan(a)}) · added by ${r.by}`);
     const gone = Object.entries(list.removed).map(([a, r]) => `🚫 ${r.name || short(a)} · removed by ${r.by}`);
-    return note('📌 Followed wallets', ([...rows, ...gone].join('\n') || 'Nothing added yet. Built-in wallets (Cupsey, kryptokingg, Trey, Shoen) are followed anyway.').slice(0, 4000)
+    return note('📌 Followed wallets', ([...rows, ...gone].join('\n') || 'Nothing added yet. Built-in wallets (Cupsey, kryptokingg, Trey, Shoen, ®️ creator) are followed anyway.').slice(0, 4000)
       + '\n\nAdd one: `/follow add wallet:<address> name:<name>`');
   }
   if (sub.name === 'add') {
@@ -78,7 +78,7 @@ export async function followAnswer(i, env) {
     const q = opt('wallet').toLowerCase();
     const hit = Object.keys(list.add).find((a) => a.toLowerCase() === q || list.add[a].name.toLowerCase() === q);
     if (hit) { const n = list.add[hit].name; delete list.add[hit]; await putFollow(env, list); return note(`🚫 Stopped following ${n}`, `\`${short(hit)}\` is off the list.`, RED); }
-    if (!BASE58.test(opt('wallet'))) return { ...note('📌 Follow', 'No added wallet by that name. For a built-in one (Cupsey, kryptokingg, Trey, Shoen) paste its address.', AMBER), flags: 64 };
+    if (!BASE58.test(opt('wallet'))) return { ...note('📌 Follow', 'No added wallet by that name. For a built-in one (Cupsey, kryptokingg, Trey, Shoen, ®️ creator) paste its address.', AMBER), flags: 64 };
     list.removed[opt('wallet')] = { by: who, at: new Date().toISOString() }; await putFollow(env, list);
     return note('🚫 Stopped following', `\`${short(opt('wallet'))}\` won't be followed (if it was a built-in wallet, \`/follow add\` brings it back).`, RED);
   }
