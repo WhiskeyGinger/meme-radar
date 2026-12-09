@@ -111,7 +111,7 @@ def on_swap(s, w, name, side, mint, sol, at, sym, sig, send, tokens=None):
     ok=bool(send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[sell_embed(name,mint,sym,sol,at,p,call,profit,lag)],
                       'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%mint},
                                                             {'type':2,'style':5,'label':'Transaction','url':SOLSCAN_TX%sig}]}]}))
-    if ok: SPD.record(s,'call',lag,dt.datetime.now(dt.timezone.utc))
+    if ok: SPD.record(s,'call',lag,dt.datetime.now(dt.timezone.utc),who=name,side='SELL',sym=sym or mint[:4]+'…')
     return ok
 
 def sell_embed(name, mint, sym, sol, at, p, call=None, profit=None, lag=None):

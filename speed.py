@@ -2,11 +2,17 @@
 
 Every card those two channels post carries a "⏱️ posted Ns after the trade" line (time from the transaction's on-chain
 blockTime to the moment we send it). Each delay is also kept for 7 days in s['speed'], and once a day a private ⏱️ Speed
-report goes to the radar's private channel (DISCORD_WEBHOOK_URL): typical (median) and slowest-10% delay per channel, the
+report goes to the private ⏱️ speed-check channel (DISCORD_SPEED_WEBHOOK; the testing lab, DISCORD_WEBHOOK_URL, until it's set): typical (median) and slowest-10% delay per channel, the
 single slowest post, and how many trades the ⚡ live connection caught versus the 15-second backup look.
+Live log (owner's ask, 2026-12-09): every timed post also gets one line in ⏱️ speed-check as it happens (who, coin, delay,
+⚡ live or 15s look, ⚠️ when slower than SLOW seconds). Lines go out from a background thread, a few gathered per message,
+so the log never slows the trade cards down.
 Read-only timing; nothing here changes what gets posted.
 """
-import datetime as dt
+import datetime as dt, os, queue, threading, time
+
+HOOK=os.environ.get('DISCORD_SPEED_WEBHOOK','').strip()     # ⏱️ speed-check channel (private); else the testing lab
+WHO={'username':'Odds & Ends · Speed','avatar_url':'https://raw.githubusercontent.com/WhiskeyGinger/prediction-contest/main/brand/avatars/frog.png'}
 
 KEEP_DAYS=7; MAX_ROWS=3000; REPORT_HOUR_UTC=13          # 13:00 UTC = 7 AM Central, before the 8 AM briefing
 NAMES={'smart':'🧠 smart-trades','call':'📣 call-check'}
@@ -28,8 +34,36 @@ def with_stamp(footer_text, lag):
     st=stamp(lag)
     return '%s · %s'%(st, footer_text) if st else footer_text
 
-def record(s, ch, lag, now, via=None):
+SLOW=30; BATCH_WAIT=2.0; MAX_LINES=15
+_Q=queue.Queue(); _worker=None; SEND=None                   # SEND(payload) -> bool; radar.py sets it when the webhook exists
+
+def live_line(ch, who, side, sym, lag, via):
+    icon='🧠' if ch=='smart' else '📣'
+    v=VIA.get(via,'?'); warn=' ⚠️ slow' if lag is not None and lag>SLOW else ''
+    return '%s %s %s %s $%s · **%s**%s · %s'%(icon,'🟢' if side=='BUY' else '🔴',who,'bought' if side=='BUY' else 'sold',
+                                         (sym or '?')[:20],_fmt(lag),warn,v)
+
+def _drain(send=None, sleep=time.sleep, once=False):
+    while True:
+        first=_Q.get(); lines=[first]; sleep(BATCH_WAIT)
+        while len(lines)<MAX_LINES:
+            try: lines.append(_Q.get_nowait())
+            except queue.Empty: break
+        try: (send or SEND)({**WHO,'allowed_mentions':{'parse':[]},'content':'\n'.join(lines)})
+        except Exception as e: print('speed log error',type(e).__name__)
+        if once: return
+
+def log_live(line):
+    """Queue one line for ⏱️ speed-check (no-op without SEND)."""
+    global _worker
+    if not SEND: return
+    _Q.put(line)
+    if _worker is None or not _worker.is_alive():
+        _worker=threading.Thread(target=_drain,daemon=True); _worker.start()
+
+def record(s, ch, lag, now, via=None, who=None, side=None, sym=None):
     if lag is None: return
+    if who: log_live(live_line(ch,who,side,sym,lag,via or CURRENT_VIA))
     rows=s.setdefault('speed',[])
     rows.append({'ch':ch,'lag':round(lag,1),'via':via or CURRENT_VIA,'at':now.isoformat()})
     if len(rows)>MAX_ROWS: del rows[:len(rows)-MAX_ROWS]
