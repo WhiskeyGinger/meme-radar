@@ -83,6 +83,34 @@ def who(w, tier):
     if w in pn: return ('📌 **%s**' if w in hand() else '🎓 **%s**' if w in GRAD else '🤖 **%s**')%pn[w]
     return '🧠 Smart' if tier=='smart' else '👀 On-watch'
 
+def why_not(tx, w):
+    """Why a transaction of wallet w is not posted as a swap (for the activity log): failed, other-wallet, no-coin, multi-coin,
+    dust, or other (SOL and coin moved the same way: a transfer, airdrop or claim)."""
+    try:
+        if not tx or not tx.get('meta') or tx['meta'].get('err'): return 'failed'
+        keys=[k['pubkey'] if isinstance(k,dict) else k for k in tx['transaction']['message']['accountKeys']]
+        if w not in keys: return 'other-wallet'
+        i=keys.index(w); m=tx['meta']; sol=(m['postBalances'][i]-m['preBalances'][i])/1e9; tok={}
+        for side,sign in (('preTokenBalances',-1),('postTokenBalances',1)):
+            for b in m.get(side) or []:
+                if b.get('owner')==w: tok[b['mint']]=tok.get(b['mint'],0)+sign*float(b['uiTokenAmount'].get('uiAmount') or 0)
+        sol+=tok.pop(WSOL,0); ch={k:v for k,v in tok.items() if abs(v)>1e-12 and k not in STABLE}
+        if not ch: return 'no-coin'
+        if len(ch)>1: return 'multi-coin'
+        if abs(sol)<MIN_SOL: return 'dust'
+        return 'other'
+    except Exception: return 'unreadable'
+
+def activity_log(f, now, log=print, every=3600):
+    """Once an hour, one log line per followed wallet: transactions seen, swaps posted, why the rest were skipped, last active."""
+    a=f.get('activity') or {}
+    if not a or (f.get('activity_logged') and (now-dt.datetime.fromisoformat(f['activity_logged'])).total_seconds()<every): return
+    f['activity_logged']=now.isoformat(); pn=pinned()
+    for w,r in a.items():
+        skip=', '.join('%s %d'%(k,v) for k,v in sorted((r.get('skip') or {}).items()))
+        log('feed activity: %s %s · %d new tx · %d swaps%s · last active %s'%(pn.get(w,'listed'),short(w),r.get('tx',0),r.get('swaps',0),
+            ' · skipped: '+skip if skip else '',(r.get('last_at') or 'unknown')[:16]))
+
 def swap(tx, w):
     """(side, mint, sol, tokens) when this transaction is one swap of a coin against SOL by wallet w, else None."""
     if not tx or not tx.get('meta') or tx['meta'].get('err'): return None
@@ -125,10 +153,13 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
     try: detail=json.loads(Path(path).read_text()).get('detail') or {}
     except (OSError,ValueError): detail={}
     f['last']={a:v for a,v in f['last'].items() if a in ws}                 # wallets that left the list stop being followed
+    f['activity']={a:v for a,v in (f.get('activity') or {}).items() if a in ws}
     for w,tier in ws.items():
         try: sigs=[x for x in (call('getSignaturesForAddress',[w,{'limit':MAX_NEW*3}]) or []) if not x.get('err')]
         except Exception as e: log('feed rpc error',type(e).__name__); continue
+        act=f.setdefault('activity',{}).setdefault(w,{'tx':0,'swaps':0,'skip':{},'last_at':None})
         if not sigs: continue
+        if sigs[0].get('blockTime'): act['last_at']=dt.datetime.fromtimestamp(sigs[0]['blockTime'],dt.timezone.utc).isoformat()
         last=f['last'].get(w)
         if last is None: f['last'][w]=sigs[0]['signature']; continue         # first look: start from now, never post old trades
         new=[]
@@ -147,9 +178,11 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
                 n=tries[x['signature']]=tries.get(x['signature'],0)+1
                 if n<RETRIES: log('feed: %s transaction not readable yet, retrying next look'%short(w)); break
                 tries.pop(x['signature'],None); f['last'][w]=x['signature']; continue
-            tries.pop(x['signature'],None); f['last'][w]=x['signature']
+            tries.pop(x['signature'],None); f['last'][w]=x['signature']; act['tx']+=1
             sw=swap(tx,w)
-            if not sw: continue
+            if not sw:
+                k=why_not(tx,w); act['skip'][k]=act['skip'].get(k,0)+1; continue
+            act['swaps']+=1
             side,mint,sol,toks=sw; at=dt.datetime.fromtimestamp(x.get('blockTime') or now.timestamp(),dt.timezone.utc).isoformat()
             try: sym=symbol_of(mint)
             except Exception: sym=None
@@ -159,4 +192,5 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
                 try: on_pinned(w,pinned()[w],side,mint,sol,at,sym,x['signature'],toks)
                 except Exception as e: log('call check error',type(e).__name__)
         if len(new)>MAX_NEW: log('feed: %s made %d transactions since the last look; posted the oldest %d'%(short(w),len(new),MAX_NEW))
+    activity_log(f,now,log)
     return sent
