@@ -130,7 +130,7 @@ class RadarHook(unittest.TestCase):
         names=[f['name'] for f in R.board_payload(s,at(1))['embeds'][0]['fields']]; self.assertTrue(any(n.startswith('🧪') for n in names))
         sent=[]; post=lambda h,p: sent.append(p) or 'id1'; edit=lambda h,m,p: sent.append(p) or True
         self.assertEqual(R.update_lab_board(s,at(1),'hook',post,edit),'posted'); self.assertEqual(R.update_lab_board(s,at(1),'hook',post,edit),'unchanged')
-        e=sent[0]['embeds'][0]; self.assertIn('Strategy lab',e['title']); self.assertEqual(len(e['fields']),len(L.STRATEGIES))
+        e=sent[0]['embeds'][0]; self.assertIn('Whisk3y Meme Scanner',e['title']); self.assertEqual(len(e['fields']),len(L.STRATEGIES))
         self.assertTrue(e['fields'][0]['name'].startswith('🥇')); self.assertIn('Overnight',e['fields'][0]['value'])
         self.assertEqual(R.update_lab_board({'trades':[]},at(1),'hook',post,edit),'empty')
 
