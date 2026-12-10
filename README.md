@@ -226,3 +226,18 @@ Alerts scoring `TOP_SCORE` (default 85) or more with every safety check passed a
 Secret: `DISCORD_WEBHOOK_URL`. Variables (optional): `PING_ROLE_ID`, `ALERT_SCORE` (default 70).
 
 **📋 Coin census (silent data, 2026-12-07).** `census.py` logs every coin the radar pulls (new and trending pools) once, with its first numbers, and follows the ones big enough to matter (the radar's `big_enough()` test, trending, or a graduate) for 24 h through DexScreener's free token endpoint: price, liquidity, market cap, volume, buys/sells and socials at 15 min, 30 min, 1 h, 2 h, 4 h, 6 h, 12 h and 24 h, plus the peak, ending 🚀 10x / 🟢 2x / ⚪ flat / 🔴 collapsed. Stored in `.state/census.json` and published as `census.json` on the radar-data branch. At most 4 DexScreener calls per scan; it never posts, trades or changes alerts. `CENSUS=off` turns it off.
+
+## 📊 Chart Filter (testing, paper only)
+
+The owner's Pump.fun-terminal filters (video, 2026-12-09), run as a paper test: **Graduated** tab · Solana · launchpads
+Pump.fun, Stonk.fun and Raydium LaunchLab · market cap $10K+ · global fees 4+ SOL · Mayhem Mode hidden · no calls on flat
+charts, only coins with real chart movement (real dips that get bought back, 20+ buyers in 15 min). Sells on the lab's
+Half-hour rules (+50% / −30% / 30 minutes). Every pick gets a ✅ PROFIT or ❌ LOSS post when it sells, its BUY post is edited
+with the result, and one 📊 board (edited in place) lists every pick. A 📌 filters & strategy message is posted once (and
+re-posted when `VERSION` changes) for the Discord bot to pin.
+
+`chartfilter.py`, workflow **Chart Filter** (starts with each Meme radar run; 28 passes, 2 minutes apart). Posts to
+`DISCORD_CHARTFILTER_WEBHOOK`, otherwise the radar's private testing-lab channel. Global fees need `HELIUS_API_KEY`
+(estimate: average fee + priority fee + Jito tip of the pool's last 100 transactions × its 24 h buys and sells). Mayhem Mode
+is read from the PumpSwap pool on chain; the layout is checked against the coin's mint before the flag is trusted. Thresholds
+are `CF_*` variables. Record: `chartfilter-data` branch.
