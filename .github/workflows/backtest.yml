@@ -1,0 +1,41 @@
+name: Graduates backtest
+# Read-only replay of finished 🎓 graduate paper trades under stricter buy rules. Posts nothing, never changes the ledger.
+# Results go to the backtest-data branch (backtest.md to read, backtest.json with every trade, candles.json cache).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/graduate-backtest]   # runs once while this is being reviewed
+    paths: [backtest.py, .github/workflows/backtest.yml]
+concurrency:
+  group: backtest
+  cancel-in-progress: true
+permissions:
+  contents: write   # only to publish results to the backtest-data branch
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest test_backtest
+      - name: Load the paper ledger and any earlier candles
+        run: |
+          mkdir -p .state out
+          git fetch -q --depth=1 origin radar-data && git show FETCH_HEAD:radar.json > .state/radar.json
+          git fetch -q --depth=1 origin backtest-data && git show FETCH_HEAD:candles.json > out/candles.json || rm -f out/candles.json
+      - name: Backtest
+        run: python backtest.py .state/radar.json out
+      - name: Publish results to the backtest-data branch
+        if: always()
+        run: |
+          test -f out/backtest.json || exit 0
+          cat out/backtest.md >> "$GITHUB_STEP_SUMMARY"
+          cd out
+          git init -q -b backtest-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Graduates backtest (run ${{ github.run_id }})"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" backtest-data
