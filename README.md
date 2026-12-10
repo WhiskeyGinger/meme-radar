@@ -72,6 +72,12 @@ refused. RugCheck safety lookups run side by side (`RC_WORKERS`, 3; were one at 
 lookups stay at 2 a minute. The end of each run's log prints a `speed:` line with how long pacing waited and how many
 rate-limit (429) answers came back. Everything used is free; the repo is public, so Actions minutes are free too.
 
+**⚡ Feed off GeckoTerminal (from 2026-12-09).** The 🧠 smart trades / 📣 call check feed thread read coin tickers and prices
+from GeckoTerminal outside the radar's pacing, which used up the free limit: one 6-hour run logged 2,080 rate-limit answers,
+each costing the radar's scan a 6–12 s wait, and alerts went out about 70 s (🐸 radar) to 145 s (🎓 graduates) after a coin
+was spotted. The feed now reads DexScreener (free, already used by the census), leaving GeckoTerminal to the radar's scan. Watch
+the `speed:` line and `bot_quote_after_spot_s` in `ledger.csv` to see the gain.
+
 **🤖 Bot skip rule: 🛡️ flagged wallets (from 2026-12-07).** The dry-run bot does not buy a coin when one of its top holders is on the
 🛡️ Rug Intel flagged list (🐸 radar and 🎓 graduates). The 🤖 channel posts a 🟠 *Would SKIP · 🛡️ flagged wallet* card listing each
 flagged wallet (Solscan link, % of supply). The coin is still quoted and its sell tracked, so the later card says what skipping
@@ -87,6 +93,14 @@ by that strategy's rules on the radar's price checks. The strategies are: curren
 the real trade is sold. Each strategy is also scored on only the coins the rug test filters pass, and by daytime vs overnight.
 Results: a 🧪 Strategy lab board in the private radar channel (one message, edited in place), a 🧪 field on the 📊 scoreboard and
 `strategy_lab` in `summary.json`. It never posts an alert, changes a trade or buys anything. Strategies: `STRATEGIES` in `lab.py`.
+
+**🥃 Whisk3y Meme Scanner (from 2026-12-09).** The lab now runs only the Half-hour rules (+50% / −30% / 30 min) and variants that
+change one thing. Two variants change which coins are bought instead of how they're sold: **skip red-hot coins** (no buy when the
+score is 90+; in replay of 216 past coins those lost −15% per trade while the rest made +4.5%) and **rug filter** (no buy on 🎓
+graduates the clone-balance test filter flags; replay showed no gain yet, so it's tested live). Coins a variant passes on are
+counted on the board ("Passed on by its buy rule") and left out of its totals. Every trade also records how far the coin had
+already run when spotted (`run_up`: GeckoTerminal's 5-minute and 1-hour price change; `run_up_m5_pct`, `run_up_h1_pct` in
+`ledger.csv`), so a "don't chase" buy rule can be tested once there's data.
 
 **🧪 Strategy lab replay (`replay.py`, workflow `replay.yml`, from 2026-12-07).** Runs every lab strategy over the 1-minute
 price history (GeckoTerminal candles) of each finished v2 trade from before the live lab started, so the strategies can be compared

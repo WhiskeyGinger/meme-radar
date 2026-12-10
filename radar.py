@@ -132,6 +132,7 @@ def pools(payload):
                     'mcap':num(a.get('market_cap_usd')) or num(a.get('fdv_usd')),'vol_h1':num(vol.get('h1')),'buys':int(num(tx.get('buys'))),
                     'sells':int(num(tx.get('sells'))),'buyers':int(num(tx.get('buyers'))),'born':born,
                     'chg_h1':num((a.get('price_change_percentage') or {}).get('h1')),'dex':dex,
+                    'chg_m5':num((a.get('price_change_percentage') or {}).get('m5')),
                     'buys15':int(num(t15.get('buys'))),'sells15':int(num(t15.get('sells'))),'buyers15':int(num(t15.get('buyers'))),'vol15':num(vol.get('m15'))})
     return [p for p in out if p['mint'] and p['mint']!='So11111111111111111111111111111111111111112']
 
@@ -707,7 +708,9 @@ def open_trade(s, p, now, practice=False, score_=None, strategy='radar'):
     c=cost_for(p); fill=p['price']*(1+c)
     s['trades'].append({'mint':p['mint'],'pool':p['pool'],'symbol':p['symbol'],'entry':p['price'],'fill':fill,'opened':now.isoformat(),
                         'units':STAKE/fill if fill else 0,'cash':0.0,'half_out':False,'status':'open','checks':[],'practice':practice,'score':score_,
-                        'tp':TAKE_PROFIT,'sl':STOP_LOSS,'max_hours':MAX_HOURS,'strategy':strategy,'cost':c})
+                        'tp':TAKE_PROFIT,'sl':STOP_LOSS,'max_hours':MAX_HOURS,'strategy':strategy,'cost':c,
+                        # 🧪 data only (Dec 9): how far the coin had already run when spotted, to test a "don't chase" buy rule later
+                        'run_up':{'m5':p.get('chg_m5'),'h1':p.get('chg_h1')}})
     s['board_dirty']=True
     return s['trades'][-1]
 
@@ -854,7 +857,8 @@ def summary(s):
 LEDGER_COLS=('opened','closed','symbol','mint','strategy','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours',
              'version','spotted_at','spotted_price','posted_at','entry_at','buy_move_pct','signal_at','signal_price','sell_posted_at','sell_move_pct',
              'would_block','insiders','biggest_network','top10','clone_group','creator_tokens','sell_share','smart_holders',
-             'bot_roundtrip_cost_pct','bot_pnl','bot_note','bot_quote_after_spot_s','bot_quote_before_paper_s','bot_sell_before_paper_s')
+             'bot_roundtrip_cost_pct','bot_pnl','bot_note','bot_quote_after_spot_s','bot_quote_before_paper_s','bot_sell_before_paper_s',
+             'run_up_m5_pct','run_up_h1_pct')
 def ledger_csv(s):
     """Every paper trade, one row each (published as ledger.csv on the radar-data branch)."""
     import csv, io
@@ -869,6 +873,7 @@ def ledger_csv(s):
                  bot_roundtrip_cost_pct=pct((t.get('dry') or {}).get('roundtrip_cost')),bot_pnl=(t.get('dry') or {}).get('pnl'),
                  bot_note=next((v for k,v in (t.get('dry') or {}).items() if k.endswith('error')),None) or
                           ('skipped: '+t['dry']['skipped'] if (t.get('dry') or {}).get('skipped') else None),
+                 run_up_m5_pct=(t.get('run_up') or {}).get('m5'),run_up_h1_pct=(t.get('run_up') or {}).get('h1'),
                  bot_quote_after_spot_s=(t.get('dry') or {}).get('after_spot_s'),bot_quote_before_paper_s=(t.get('dry') or {}).get('lead_s'),
                  bot_sell_before_paper_s=(t.get('dry') or {}).get('sell_lead_s'))
         w.writerow([row.get(c,'') if row.get(c) is not None else '' for c in LEDGER_COLS])
@@ -1348,15 +1353,30 @@ def release_probe_marks(s, since=PROBE_FIX_FROM):
     return gone
 
 _SYMBOLS={}
+# Speed (Dec 9): the feed thread used to read tickers and prices from GeckoTerminal outside the radar's pacing. With many
+# smart-wallet trades that used up GeckoTerminal's free 30/min, so the radar's own calls got 429s and slept 6-12 s per retry
+# (one 6-hour run logged 2,080), and alerts went out ~1-2.5 min after a coin was spotted. The feed now reads DexScreener
+# (free, a much higher limit, already used by the census); GeckoTerminal is kept for the radar's scan.
+DEX_TOKENS='https://api.dexscreener.com/tokens/v1/solana/%s'
+
+def dex_pair(mint, fetch=None):
+    """The coin's most liquid DexScreener pair (dict) or None. One try: a slow answer must not hold up a feed post."""
+    try: pairs=(fetch or (lambda u: get(u,tries=1)))(DEX_TOKENS%mint)
+    except Exception: return None
+    pairs=[x for x in pairs or [] if isinstance(x,dict) and ((x.get('baseToken') or {}).get('address')==mint)]
+    return max(pairs,key=lambda x:num((x.get('liquidity') or {}).get('usd')),default=None)
+
 def feed_price(mint):
-    """The coin's USD price now (GeckoTerminal; raises when it can't be read) for the 📣 call-check scoreboard."""
+    """The coin's USD price now for the 📣 call-check scoreboard: DexScreener, then GeckoTerminal (paced) if DexScreener has
+    none. Raises when it can't be read."""
+    px=num((dex_pair(mint) or {}).get('priceUsd'))
+    if px>0: return px
     return float(paced(GT+'tokens/%s'%mint)['data']['attributes']['price_usd'])
 
 def feed_symbol(mint):
-    """The coin's ticker for the smart trades feed (GeckoTerminal, cached; None if it can't be read)."""
+    """The coin's ticker for the smart trades feed (DexScreener, cached; None if it can't be read). Never uses GeckoTerminal."""
     if mint not in _SYMBOLS:
-        try: _SYMBOLS[mint]=(get(GT+'tokens/%s'%mint,tries=1).get('data') or {}).get('attributes',{}).get('symbol')   # one try: a 429 must not hold up the post
-        except Exception: _SYMBOLS[mint]=None
+        _SYMBOLS[mint]=((dex_pair(mint) or {}).get('baseToken') or {}).get('symbol')
     return _SYMBOLS[mint]
 
 FEED_LOCK=threading.Lock()                                       # the feed thread and save() never touch the state at the same time

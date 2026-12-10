@@ -35,6 +35,13 @@ STRATEGIES=[
     {'id':'hh_lock','name':'🥃 Whisk3y + profit lock: +50% / −30% / 30 min, stop to +5% once up 25%','tp':0.5,'sl':0.3,'hours':0.5,'lock':(0.25,0.05)},
     {'id':'hh_small','name':'🥃 Whisk3y + smaller target: +30% / −15% / 30 min','tp':0.3,'sl':0.15,'hours':0.5},
     {'id':'hh_quick','name':'🥃 Whisk3y + quick exit: +50% / −30% / 15 min','tp':0.5,'sl':0.3,'hours':0.25},
+    # Buy-side variants (owner approved Dec 9): same Half-hour sell rules, but only some coins are bought ('buy' rule below).
+    # Replay of 216 past coins under Half-hour: score 90+ coins lost −15% per trade (31 coins, −$49) while the rest made +4.5%
+    # (185 coins, +$83): the hottest-looking coins have usually already run. The clone-balance rug filter didn't help in replay
+    # (57 graduates with safety records: blocked −7.0%, passed −5.5%), so it gets its fair test live before anyone trusts it.
+    {'id':'hh_no90','name':'🥃 Whisk3y + skip red-hot coins (score 90+)','tp':0.5,'sl':0.3,'hours':0.5,'buy':{'max_score':90}},
+    {'id':'hh_clone','name':'🥃 Whisk3y + rug filter (skip clone-balance graduates)','tp':0.5,'sl':0.3,'hours':0.5,
+     'buy':{'block':['clone_balances']}},
 ]
 # Replay preview of the new ones on 201 past coins (Dec 9): half_hour +0.7% per trade (+1.8% on filtered coins) stayed best;
 # hh_tight −0.2% (+0.8%), hh_quick −0.7%, hh_small −1.5% (+0.8%), hh_lock −2.8%. Not added: a 5-minute confirm version (−5.9%)
@@ -77,13 +84,29 @@ BY_ID={x['id']:x for x in STRATEGIES}
 def eligible(t, since=None):
     return t.get('version')=='v2' and (t.get('entry_at') or t.get('opened') or '')>=(LAB_FROM if since is None else since)
 
+def buys(t, x):
+    """False when the strategy's buy rule passes on this coin. 'max_score': only coins scoring under it; 'block': skip coins
+    that any of these 🎓 rug test filters flagged (coins without a safety record, i.e. 🐸 radar coins, are bought)."""
+    rule=x.get('buy')
+    if not rule: return True
+    if 'max_score' in rule:
+        try:
+            if float(t.get('score'))>=rule['max_score']: return False
+        except (TypeError, ValueError): pass
+    if set(rule.get('block') or [])&set((t.get('safety') or {}).get('would_block') or []): return False
+    return True
+
+def _shadow(t, x, units):
+    if not buys(t,x): return {'units':0.0,'cash':0.0,'high':t['entry'],'half':False,'skipped':'buy_rule'}
+    if x.get('enter'): return {'units':0.0,'cash':0.0,'high':t['entry'],'half':False,'pending':True}
+    return {'units':units,'cash':0.0,'high':t['entry'],'half':False}
+
 def start(t, cost, since=None):
     """Open the shadows once the trade has a fill. `cost` = the trade's trading cost per side. `since` = '' for replay.py."""
     if 'lab' in t or not eligible(t,since) or not t.get('fill') or not t.get('entry'): return
     units=STAKE/t['fill']
     t['lab']={'at':t.get('entry_at') or t['opened'],'entry':t['entry'],'cost':cost,
-              'pos':{x['id']:({'units':0.0,'cash':0.0,'high':t['entry'],'half':False,'pending':True} if x.get('enter') else
-                              {'units':units,'cash':0.0,'high':t['entry'],'half':False}) for x in STRATEGIES}}
+              'pos':{x['id']:_shadow(t,x,units) for x in STRATEGIES}}
 
 def add_new(t):
     """Give a still-open trade's lab the strategies added after it started (they begin at the next price check)."""
@@ -91,7 +114,8 @@ def add_new(t):
     if not lab: return
     for x in STRATEGIES:
         if x['id'] not in lab['pos']:
-            lab['pos'][x['id']]={'units':0.0,'cash':0.0,'high':lab['entry'],'half':False,'pending':True,'late':True}
+            lab['pos'][x['id']]=({'units':0.0,'cash':0.0,'high':lab['entry'],'half':False,'pending':True,'late':True} if buys(t,x) else
+                                 {'units':0.0,'cash':0.0,'high':lab['entry'],'half':False,'skipped':'buy_rule'})
 
 def is_open(t):
     return any('pnl' not in p and not p.get('skipped') and sid in BY_ID for sid,p in ((t.get('lab') or {}).get('pos') or {}).items())
@@ -192,7 +216,7 @@ def report(trades):
             'filters_pass':_score([p for t,p in rows if not _filtered(t)]),
             'day':_score([p for t,p in rows if not _night(t)]),'night':_score([p for t,p in rows if _night(t)]),
             'bands':{name:_score([p for t,p in rows if _band(t,lo,hi)]) for name,lo,hi in BANDS},
-            'skipped':sum(1 for t in ts if t['lab']['pos'].get(x['id'],{}).get('skipped'))}
+            'skipped':sum(1 for t in ts if t['lab']['pos'].get(x['id'],{}).get('skipped')),'buy_rule':bool(x.get('buy'))}
     return out
 
 def _money(x): return ('+' if x>=0 else '−')+'$%.2f'%abs(x)
@@ -226,7 +250,8 @@ def board_embed(trades, now, title='🥃 Whisk3y Meme Scanner · strategy lab', 
         fields.append({'name':medal+v['name'],'inline':False,'value':'\n'.join([
             _line('All coins',v['all']),_line('Only coins the rug filters pass',v['filters_pass']),
             _line('Daytime (7 AM-11 PM)',v['day']),_line('Overnight',v['night'])]+bands+(
-            ['Never bought: %d (the entry rule didn\'t trigger)'%v['skipped']] if v.get('skipped') else []))[:1024]})
+            ['Passed on by its buy rule: %d coins'%v['skipped'] if v.get('buy_rule') else
+             'Never bought: %d (the entry rule didn\'t trigger)'%v['skipped']] if v.get('skipped') else []))[:1024]})
     small=min((v['all']['finished'] for v in ss),default=0)<30
     return {'title':title,'color':10181046,
             'description':(intro%r['coins'] if intro else 'Each coin the radar buys (posted and practice) is also bought $10 by every strategy below, fees included, '
