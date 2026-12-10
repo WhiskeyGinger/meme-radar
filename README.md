@@ -70,7 +70,9 @@ shows a profit, with a burner wallet, a per-trade cap, a daily cap and a Discord
 stay under its free limit of 30 a minute (`GT_PER_MIN`, 28), so if a scan needs more calls it simply waits instead of being
 refused. RugCheck safety lookups run side by side (`RC_WORKERS`, 3; were one at a time, 1.5 s apart), and 🎓 graduate deep
 lookups stay at 2 a minute. The end of each run's log prints a `speed:` line with how long pacing waited and how many
-rate-limit (429) answers came back. Everything used is free; the repo is public, so Actions minutes are free too.
+rate-limit (429) answers came back. Pacing is adaptive (2026-12-06): each GeckoTerminal 429 cuts the pace by 30% (never
+below `GT_MIN_PER_MIN`, 8) and 40 clean answers in a row raise it by 1 again, and a server's `Retry-After` is honoured; the
+`speed:` line also shows the seconds spent waiting after 429s and the lowest pace reached. Everything used is free; the repo is public, so Actions minutes are free too.
 
 **⚡ Feed off GeckoTerminal (from 2026-12-09).** The 🧠 smart trades / 📣 call check feed thread read coin tickers and prices
 from GeckoTerminal outside the radar's pacing, which used up the free limit: one 6-hour run logged 2,080 rate-limit answers,
