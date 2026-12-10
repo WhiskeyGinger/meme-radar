@@ -28,6 +28,13 @@ class NewStrategies(unittest.TestCase):
         self.assertEqual(r['half_hour'],(10.0,'take_profit'))
         r=run(trade(),[(0.2,1.1),(0.6,1.15)])
         self.assertEqual(r['half_hour'],(1.5,'time_limit')); self.assertEqual(r['small_win'],(None,None))
+    def test_half_hour_family(self):
+        r=run(trade(),[(0.05,1.3),(0.1,1.04)])                                    # up 30%, falls back: the lock sells at +4%
+        self.assertEqual(r['hh_lock'][1],'profit_lock'); self.assertEqual(r['hh_small'][1],'take_profit')
+        r=run(trade(),[(0.05,0.84)])
+        self.assertEqual(r['hh_tight'][1],'stop_loss'); self.assertEqual(r['half_hour'],(None,None))
+        r=run(trade(),[(0.1,1.1),(0.3,1.12)])
+        self.assertEqual(r['hh_quick'][1],'time_limit'); self.assertEqual(r['half_hour'],(None,None))
     @with_dip
     def test_dip_buy(self):
         r=run(trade(),[(0.2,0.65),(0.4,1.1)])                              # dropped 35% within the hour: limit buy fills at 0.70

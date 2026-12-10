@@ -19,6 +19,7 @@ RUG=-0.9                                    # a shadow that lost 90%+ counts as 
 NO_PRICE_GRACE=dt.timedelta(hours=1)
 
 # id: name, take profit, stop loss, hours, trailing stop (fraction below the highest price), half = sell half at take profit
+# lock = (up, floor): once the price has been +up above the entry, sell if it falls back to +floor (profit locked in);
 # ladder = [(multiple, share of the original position)] sold step by step; enter = a delayed buy instead of buying at the
 # trade's fill: {'dip': 0.3, 'within': 60} waits up to 60 min for a 30% drop, {'confirm': 0.0, 'after': 10} buys after 10 min
 # only if the price is still at or above the radar's entry. A delayed buy that never triggers is 'skipped' (not scored).
@@ -38,7 +39,18 @@ STRATEGIES=[
     # vs the current rule's −4.9%; small_win had the most wins (61%) and the fewest rugs).
     {'id':'half_hour','name':'Half-hour: +50% / −30% / 30 min','tp':0.5,'sl':0.3,'hours':0.5},
     {'id':'small_win','name':'Small win: +20% / −20% / 1h','tp':0.2,'sl':0.2,'hours':1},
+    # Added 2026-12-09 (owner: keep Half-hour, the lab's leader, and build on it). Each changes ONE thing about Half-hour so the
+    # lab shows which change helps: a tighter stop (Tight stop did best on filtered coins), a smaller target (Small win had the
+    # most wins), locking in profit once up (lock: after +X% the stop moves up to +Y%), a quicker exit, and proof it holds first.
+    {'id':'hh_tight','name':'Half-hour, tight stop: +50% / −15% / 30 min','tp':0.5,'sl':0.15,'hours':0.5},
+    {'id':'hh_lock','name':'Half-hour + lock: +50% / −30% / 30 min, stop to +5% once up 25%','tp':0.5,'sl':0.3,'hours':0.5,'lock':(0.25,0.05)},
+    {'id':'hh_small','name':'Half-hour, smaller target: +30% / −15% / 30 min','tp':0.3,'sl':0.15,'hours':0.5},
+    {'id':'hh_quick','name':'Quarter-hour: +50% / −30% / 15 min','tp':0.5,'sl':0.3,'hours':0.25},
 ]
+# Replay preview of the new ones on 201 past coins (Dec 9): half_hour +0.7% per trade (+1.8% on filtered coins) stayed best;
+# hh_tight −0.2% (+0.8%), hh_quick −0.7%, hh_small −1.5% (+0.8%), hh_lock −2.8%. Not added: a 5-minute confirm version (−5.9%)
+# and a +30%/−15% + lock combo (−4.3%). Replay checks each minute's low before its high, which is hardest on tight stops and
+# locks, so those get their fair test live.
 # Retired 2026-12-08 (clearly hopeless: 50+ finished trades and below −15% per trade). Kept here for the record; their open
 # shadows stop ('skipped': 'retired') and they leave the reports.
 #   trail       live 34 trades −15.0% · replay 101 trades −34.7% (−32.9% without candle wicks)
@@ -141,6 +153,7 @@ def update(t, px, now, can_enter=True):
         if x.get('trail') and (p['half'] or not x.get('half')) and px<=p['high']*(1-x['trail']) and p['high']>pe:
             _close(p,px,c,now,'trailing_stop'); continue
         if x.get('tp') and not x.get('half') and m>=1+x['tp']: _close(p,px,c,now,'take_profit'); continue
+        if x.get('lock') and p['high']/pe>=1+x['lock'][0] and m<=1+x['lock'][1]: _close(p,px,c,now,'profit_lock'); continue
         if page>=limit: _close(p,px,c,now,'time_limit')
 
 def _night(t):
