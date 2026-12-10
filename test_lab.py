@@ -137,8 +137,38 @@ class RadarHook(unittest.TestCase):
 if __name__=='__main__': unittest.main()
 
 
+class BuyRules(unittest.TestCase):
+    def test_red_hot_coins_are_passed_on(self):
+        t=trade(score=93); r=run(t,[(0.1,1.6)])
+        self.assertEqual(t['lab']['pos']['hh_no90'].get('skipped'),'buy_rule'); self.assertEqual(r['half_hour'][1],'take_profit')
+        t=trade(score=89); r=run(t,[(0.1,1.6)]); self.assertEqual(r['hh_no90'][1],'take_profit')
+        t=trade(); r=run(t,[(0.1,1.6)]); self.assertEqual(r['hh_no90'][1],'take_profit')      # no score recorded: bought
+    def test_clone_filter_only_skips_flagged_graduates(self):
+        t=trade(safety={'would_block':['clone_balances','heavy_selling']}); run(t,[(0.1,1.6)])
+        self.assertEqual(t['lab']['pos']['hh_clone'].get('skipped'),'buy_rule')
+        t=trade(safety={'would_block':['heavy_selling']}); r=run(t,[(0.1,1.6)]); self.assertEqual(r['hh_clone'][1],'take_profit')
+        t=trade(); r=run(t,[(0.1,1.6)]); self.assertEqual(r['hh_clone'][1],'take_profit')    # 🐸 radar coin: no safety record
+    def test_skips_are_counted_not_scored(self):
+        ts=[trade(score=95),trade(score=60)]
+        for t in ts: run(t,[(0.1,1.6)])
+        v=L.report(ts)['strategies']['hh_no90']; self.assertEqual(v['all']['finished'],1); self.assertEqual(v['skipped'],1)
+        e=L.board_embed(ts,at(1)); f=next(x for x in e['fields'] if 'red-hot' in x['name'])
+        self.assertIn('Passed on by its buy rule: 1',f['value'])
+    def test_rule_applies_to_strategies_added_mid_trade(self):
+        t=trade(score=95); L.start(t,0); del t['lab']['pos']['hh_no90']; L.add_new(t)
+        self.assertEqual(t['lab']['pos']['hh_no90'].get('skipped'),'buy_rule')
+
 class LiveConfig(unittest.TestCase):
     def test_only_half_hour_family(self):
         tearDownModule()
-        try: self.assertEqual([x['id'] for x in L.STRATEGIES],['half_hour','hh_tight','hh_lock','hh_small','hh_quick'])
+        try: self.assertEqual([x['id'] for x in L.STRATEGIES],['half_hour','hh_tight','hh_lock','hh_small','hh_quick','hh_no90','hh_clone'])
         finally: setUpModule()
+
+
+class RunUpData(unittest.TestCase):
+    def test_trades_record_how_far_the_coin_already_ran(self):
+        p=R.pools({'data':[pool('P1','M1','FROG')],'included':[tok('M1','FROG')]})[0]
+        self.assertEqual((p['chg_h1'],p['chg_m5']),(40.0,0.0))
+        s={'trades':[]}; t=R.open_trade(s,p,T0); self.assertEqual(t['run_up'],{'m5':0.0,'h1':40.0})
+        head,row=R.ledger_csv(s).splitlines()[:2]
+        cols=head.split(','); vals=row.split(','); self.assertEqual(vals[cols.index('run_up_h1_pct')],'40.0')
