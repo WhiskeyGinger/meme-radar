@@ -133,6 +133,13 @@ class RadarHook(unittest.TestCase):
         e=sent[0]['embeds'][0]; self.assertIn('Whisk3y Meme Scanner',e['title']); self.assertEqual(len(e['fields']),len(L.STRATEGIES))
         self.assertTrue(e['fields'][0]['name'].startswith('🥇')); self.assertIn('Overnight',e['fields'][0]['value'])
         self.assertEqual(R.update_lab_board({'trades':[]},at(1),'hook',post,edit),'empty')
+        # 🥃 moving to the Whisk3y Meme Scanner channel deletes the old board and posts a new one there
+        gone=[]; old_hook,R.HOOK=R.HOOK,'https://discord.com/api/webhooks/1/old'
+        try:
+            s2={'trades':s['trades'],'lab_board':{'id':'OLD','sig':'x'}}
+            self.assertEqual(R.update_lab_board(s2,at(1),'https://discord.com/api/webhooks/2/new',post,edit,delete=lambda h,m: gone.append((h,m)) or True),'posted')
+            self.assertEqual(gone,[('https://discord.com/api/webhooks/1/old','OLD')]); self.assertEqual(s2['lab_board']['hook'],'2')
+        finally: R.HOOK=old_hook
 
 if __name__=='__main__': unittest.main()
 
