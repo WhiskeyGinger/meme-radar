@@ -26,14 +26,15 @@ NO_PRICE_GRACE=dt.timedelta(hours=1)
 # Added 2026-12-07 from research on how experienced Pump.fun traders exit (money back at 2x, ladders, trailing the rest,
 # wide stops) and enter (buying the post-migration dip, waiting for the coin to prove it holds bids).
 STRATEGIES=[
+    # 🥃 Whisk3y Meme Scanner (named by the owner Dec 9): the one scanner we keep building. Base = Half-hour.
     # Dec 9: owner kept only Half-hour, the lab's leader (live +$20 / 15 trades; replay +0.7% per trade on 201 coins), and its
     # variants, each changing one thing (a tighter stop, a profit lock: once up X% sell if it falls back to +Y%, a smaller
     # target, a quicker exit). The other strategies were retired the same day (see RETIRED_DEC9).
-    {'id':'half_hour','name':'Half-hour: +50% / −30% / 30 min','tp':0.5,'sl':0.3,'hours':0.5},
-    {'id':'hh_tight','name':'Half-hour, tight stop: +50% / −15% / 30 min','tp':0.5,'sl':0.15,'hours':0.5},
-    {'id':'hh_lock','name':'Half-hour + lock: +50% / −30% / 30 min, stop to +5% once up 25%','tp':0.5,'sl':0.3,'hours':0.5,'lock':(0.25,0.05)},
-    {'id':'hh_small','name':'Half-hour, smaller target: +30% / −15% / 30 min','tp':0.3,'sl':0.15,'hours':0.5},
-    {'id':'hh_quick','name':'Quarter-hour: +50% / −30% / 15 min','tp':0.5,'sl':0.3,'hours':0.25},
+    {'id':'half_hour','name':'🥃 Whisk3y: +50% / −30% / 30 min','tp':0.5,'sl':0.3,'hours':0.5},
+    {'id':'hh_tight','name':'🥃 Whisk3y + tight stop: +50% / −15% / 30 min','tp':0.5,'sl':0.15,'hours':0.5},
+    {'id':'hh_lock','name':'🥃 Whisk3y + profit lock: +50% / −30% / 30 min, stop to +5% once up 25%','tp':0.5,'sl':0.3,'hours':0.5,'lock':(0.25,0.05)},
+    {'id':'hh_small','name':'🥃 Whisk3y + smaller target: +30% / −15% / 30 min','tp':0.3,'sl':0.15,'hours':0.5},
+    {'id':'hh_quick','name':'🥃 Whisk3y + quick exit: +50% / −30% / 15 min','tp':0.5,'sl':0.3,'hours':0.25},
 ]
 # Replay preview of the new ones on 201 past coins (Dec 9): half_hour +0.7% per trade (+1.8% on filtered coins) stayed best;
 # hh_tight −0.2% (+0.8%), hh_quick −0.7%, hh_small −1.5% (+0.8%), hh_lock −2.8%. Not added: a 5-minute confirm version (−5.9%)
@@ -215,7 +216,7 @@ def _line(label, x):
     return '%s: **%s** · %d%% wins · avg %+.1f%% · %d rug%s · %d trades'%(label,_money(x['pnl']),round(100*x['win_rate']),100*x['avg_return'],
                                                                      x['rugs'],'' if x['rugs']==1 else 's',x['finished'])
 
-def board_embed(trades, now, title='🧪 Strategy lab · every strategy on the same coins', intro=None):
+def board_embed(trades, now, title='🥃 Whisk3y Meme Scanner · strategy lab', intro=None):
     """🧪 Strategy lab board: every strategy, all its numbers, best total first (posted once, then edited in place)."""
     r=report(trades); ss=sorted(r['strategies'].values(),key=lambda v:(v['all']['finished']>0,v['all'].get('pnl',0)),reverse=True)
     fields=[]
