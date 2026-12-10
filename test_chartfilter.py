@@ -55,6 +55,11 @@ class Fees(unittest.TestCase):
     def test_no_key(self):
         F.HELIUS_KEY=''; self.assertIsNone(F.fees_sol({'pool':'P','mint':MINT},None,None))
 
+class SinglePool(unittest.TestCase):
+    def test_single_pool_answer_is_read(self):
+        one={'data':{'attributes':{'address':'POOL','base_token_price_usd':'1'},'relationships':{'base_token':{'data':{'id':'solana_'+MINT}},'dex':{'data':{'id':'pumpswap'}}}},'included':[]}
+        rows=F.R.pools(F.one_pool(one)); self.assertEqual((rows[0]['pool'],rows[0]['mint'],rows[0]['dex']),('POOL',MINT,'pumpswap'))
+
 class Trades(unittest.TestCase):
     def r(self): return {'p':{'mint':MINT,'symbol':'CF','pool':'P','dex':'pumpswap','liq':30000,'mcap':80000,'price':1.0},'checks':[('x',True)]}
     def test_take_profit_is_profit(self):
