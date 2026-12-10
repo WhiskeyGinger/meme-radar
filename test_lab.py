@@ -21,6 +21,18 @@ def with_dip(f):
         with mock.patch.object(L,'STRATEGIES',S), mock.patch.object(L,'BY_ID',{x['id']:x for x in S}): f(self)
     return w
 
+
+# The rule tests below exercise every exit/entry mechanic, including those of strategies retired from the live lab on Dec 9,
+# so they run with the retired ones put back. LiveConfig checks the real list.
+_ALL=None
+def setUpModule():
+    global _ALL
+    S=L.STRATEGIES+L.RETIRED_DEC9
+    _ALL=[mock.patch.object(L,'STRATEGIES',S),mock.patch.object(L,'BY_ID',{x['id']:x for x in S})]
+    for m in _ALL: m.start()
+def tearDownModule():
+    for m in _ALL: m.stop()
+
 class NewStrategies(unittest.TestCase):
     def test_wide_half_hour_and_small_win(self):
         r=run(trade(),[(0.1,1.25),(0.2,2.0),(0.3,1.0)])
@@ -123,3 +135,10 @@ class RadarHook(unittest.TestCase):
         self.assertEqual(R.update_lab_board({'trades':[]},at(1),'hook',post,edit),'empty')
 
 if __name__=='__main__': unittest.main()
+
+
+class LiveConfig(unittest.TestCase):
+    def test_only_half_hour_family(self):
+        tearDownModule()
+        try: self.assertEqual([x['id'] for x in L.STRATEGIES],['half_hour','hh_tight','hh_lock','hh_small','hh_quick'])
+        finally: setUpModule()
