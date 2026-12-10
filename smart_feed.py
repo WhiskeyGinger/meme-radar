@@ -8,16 +8,23 @@ how much SOL. Smart and on-watch wallets both count (on-watch ones are labelled)
 is never posted: the first look only records where to start. Private channel only (DISCORD_SMART_TRADES_WEBHOOK); without it
 nothing is fetched or posted. Read-only: nothing here can trade. Research only, not advice.
 """
-import datetime as dt, json, os, time, urllib.request
+import datetime as dt, json, os, threading, time, urllib.error, urllib.request
 import speed as SPD
 from pathlib import Path
 
 HOOK=os.environ.get('DISCORD_SMART_TRADES_WEBHOOK','').strip()
-RPC=os.environ.get('SOLANA_RPC','https://api.mainnet-beta.solana.com')
+HELIUS_KEY=os.environ.get('HELIUS_API_KEY','').strip()           # optional free Helius key: its own rate limit, not the shared public one
+RPC=(os.environ.get('SOLANA_RPC','').strip() or ('https://mainnet.helius-rpc.com/?api-key=%s'%HELIUS_KEY if HELIUS_KEY
+     else 'https://api.mainnet-beta.solana.com'))
+# ⏱️ Speed fix (2026-12-10): the public RPC was answering ~2 requests a second with 429 "too many requests" (44,000 in one
+# 6-hour run), mostly from live alerts of one very busy wallet re-reading its backlog every half second. Every wallet's
+# trades then waited for a quiet moment, 5-25 minutes. Now every call is paced and a 429 pauses all calls briefly.
+RPC_GAP=float(os.environ.get('RPC_GAP_SECONDS','') or (0.1 if HELIUS_KEY else 0.25))   # seconds between RPC calls
 LIST_PATH=Path(os.environ.get('SMART_PATH','.state/smart_wallets.json'))
 FEED_EVERY=int(os.environ.get('FEED_EVERY_SECONDS','15') or 15)   # was 60; runs on its own thread now (radar.feed_loop)
 MAX_NEW=8                       # transactions read per wallet per look (a burst beyond that is summarised, not posted one by one)
 RETRIES=5                       # looks a transaction the RPC can't return yet is retried before it is dropped
+POSTED_KEEP=500                 # signatures remembered so a transaction is never posted twice
 MIN_SOL=0.05                    # swaps smaller than this are dust, not posted
 WSOL='So11111111111111111111111111111111111111112'
 STABLE={'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v','Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'}
@@ -27,10 +34,36 @@ SOLSCAN_TX='https://solscan.io/tx/%s'; SOLSCAN='https://solscan.io/account/%s'; 
 
 def short(a): return a[:4]+'…'+a[-4:]
 
+class Pace:
+    """Thread-safe pacing for RPC calls: at most one call every `gap` seconds; a 429 pauses every call (2 s, doubling to 30 s)."""
+    def __init__(self, gap, clock=time.monotonic, sleep=time.sleep):
+        self.gap=gap; self.clock=clock; self.sleep=sleep; self.lock=threading.Lock(); self.next=0.0; self.pause=2.0; self.limited=0
+    def wait(self):
+        with self.lock:
+            now=self.clock(); at=max(now,self.next); self.next=at+self.gap
+        if at>now: self.sleep(at-now)
+    def backoff(self, retry_after=None):
+        with self.lock:
+            try: d=float(retry_after)
+            except (TypeError, ValueError): d=self.pause
+            self.limited+=1; self.next=max(self.next,self.clock()+min(max(d,0.5),30)); self.pause=min(self.pause*2,30)
+    def ok(self):
+        self.pause=2.0
+
+PACE=Pace(RPC_GAP)
+
 def rpc(method, params, opener=urllib.request.urlopen):
+    PACE.wait()
+    try: return _rpc_once(method, params, opener)
+    except urllib.error.HTTPError as e:
+        if e.code==429: PACE.backoff(e.headers.get('Retry-After') if e.headers else None)
+        raise
+
+def _rpc_once(method, params, opener):
     req=urllib.request.Request(RPC,data=json.dumps({'jsonrpc':'2.0','id':1,'method':method,'params':params}).encode(),
                                headers={'Content-Type':'application/json','User-Agent':'SmartTrades/1.0'})
-    with opener(req,timeout=20) as r: return json.loads(r.read()).get('result')
+    with opener(req,timeout=20) as r: out=json.loads(r.read()).get('result')
+    PACE.ok(); return out
 
 # 📌 Pinned wallets: hand-picked by the owner and followed by name, on top of the wallets that earn a spot on the list.
 # They don't count toward the Smart Money stats. Cupsey: well-known Solana memecoin trader (@Cupseyy); address from a
@@ -181,12 +214,17 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
             # A transaction the RPC can't return yet (rate limit, or too fresh: it answers null) is retried on the next look
             # instead of being skipped for good (Dec 8: a 📌 pinned trade never posted). After RETRIES looks it is dropped.
             try: tx=call('getTransaction',[x['signature'],{'encoding':'jsonParsed','maxSupportedTransactionVersion':0,'commitment':'confirmed'}])
-            except Exception: tx=None
+            except Exception as e:
+                if getattr(e,'code',None)==429: break                       # rate limited: try again next look, retries untouched
+                tx=None
             if tx is None:
                 n=tries[x['signature']]=tries.get(x['signature'],0)+1
                 if n<RETRIES: log('feed: %s transaction not readable yet, retrying next look'%short(w)); break
                 tries.pop(x['signature'],None); f['last'][w]=x['signature']; continue
             tries.pop(x['signature'],None); f['last'][w]=x['signature']; act['tx']+=1
+            done=f.setdefault('posted',[])
+            if x['signature'] in done: continue                                  # never post the same transaction twice
+            done.append(x['signature']); del done[:-POSTED_KEEP]
             sw=swap(tx,w)
             if not sw:
                 k=why_not(tx,w); act['skip'][k]=act['skip'].get(k,0)+1; continue

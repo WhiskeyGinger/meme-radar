@@ -8,7 +8,9 @@ nothing is missed while it's down. Standard library only (a small WebSocket clie
 """
 import base64, json, os, socket, ssl, struct, threading, time, urllib.parse
 
-WS_URL=os.environ.get('SOLANA_WS','wss://api.mainnet-beta.solana.com')
+_HK=os.environ.get('HELIUS_API_KEY','').strip()           # optional free Helius key (same one smart_feed uses)
+WS_URL=(os.environ.get('SOLANA_WS','').strip() or ('wss://mainnet.helius-rpc.com/?api-key=%s'%_HK if _HK
+        else 'wss://api.mainnet-beta.solana.com'))
 PING_EVERY=30
 RECHECK_EVERY=60          # seconds between checks of the wallet list (a change reconnects with the new list)
 
