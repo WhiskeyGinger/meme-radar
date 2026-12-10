@@ -58,12 +58,17 @@ def refresh_follow(s, opener=urllib.request.urlopen, log=print):
             if not isinstance(got,dict): got=None
         except Exception as e: log('follow list: %s, keeping the last one'%type(e).__name__)
     if got is not None: f['follow']={'add':{a:str((r or {}).get('name') or short(a))[:32] for a,r in (got.get('add') or {}).items()},
-                                     'removed':sorted((got.get('removed') or {}).keys())}
+                                     'removed':sorted((got.get('removed') or {}).keys()),
+                                     'copybot_paused':bool((got.get('copybot') or {}).get('paused'))}   # 🪞 /copybot stop|start
     fl=f.get('follow') or {}; USER=dict(fl.get('add') or {}); REMOVED=set(fl.get('removed') or [])
     return USER
 
 AUTO={}                         # 🤖 auto-pinned callers from Pump.fun's leaderboard (calls.refresh_auto fills it each run)
 GRAD={}                         # 🎓 auto callers that cleared the call-check bar: they post in smart-trades and stay followed
+
+def copybot_paused(s):
+    """🪞 True after /copybot stop (until /copybot start). Kept from the last list that could be read."""
+    return bool(((s.get('feed') or {}).get('follow') or {}).get('copybot_paused'))
 
 def hand():
     """📌 Hand-picked wallets: built-in PINNED plus the ones added with /follow, minus the ones removed with /follow."""
@@ -146,8 +151,9 @@ def buttons(mint, sig):
     return [{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%mint},
                                     {'type':2,'style':5,'label':'Transaction','url':SOLSCAN_TX%sig}]}]
 
-def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=print, force=False, on_pinned=None, only=None):
-    """One look at every listed wallet (on_pinned(w, name, side, mint, sol, at, symbol, sig, tokens) also gets 📌 pinned wallets' swaps). s['feed'] = {'last': {wallet: newest signature seen}, 'at': last look}. Returns posts sent."""
+def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=print, force=False, on_pinned=None, only=None, on_swap=None):
+    """One look at every listed wallet (on_pinned(w, name, side, mint, sol, at, symbol, sig, tokens) also gets 📌 pinned wallets' swaps;
+    on_swap(w, tier, side, mint, sol, at, symbol, sig, lag) gets every swap, for the 🪞 copy bot). s['feed'] = {'last': {wallet: newest signature seen}, 'at': last look}. Returns posts sent."""
     if not HOOK and not force: return 0
     f=s.setdefault('feed',{'last':{},'at':None})
     if only is None:                                                       # a full look at every wallet, every FEED_EVERY seconds
@@ -199,6 +205,9 @@ def tick(s, now, send, symbol_of=lambda m: None, call=rpc, path=LIST_PATH, log=p
             if not quiet and send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[embed(w,tier,side,mint,sol,x['signature'],sym,at,detail,lag)],'components':buttons(mint,x['signature'])}):
                 sent+=1; SPD.record(s,'smart',lag,now,who=pinned().get(w) or short(w),side=side,sym=sym or short(mint))
             if x.get('blockTime'): log('feed timing: %s %s posted %.0fs after the trade (%s)'%(short(w),side,time.time()-x['blockTime'],'live' if only is not None else '15s look'))
+            if on_swap:                                                        # 🪞 copy bot (copybot.py): every followed swap
+                try: on_swap(w,tier,side,mint,sol,at,sym,x['signature'],lag)
+                except Exception as e: log('copy bot error',type(e).__name__)
             if on_pinned and w in pinned():                                    # 📣 call check (calls.py): pinned wallets' trades
                 try: on_pinned(w,pinned()[w],side,mint,sol,at,sym,x['signature'],toks)
                 except Exception as e: log('call check error',type(e).__name__)

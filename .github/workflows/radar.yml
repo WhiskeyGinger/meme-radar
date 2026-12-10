@@ -60,6 +60,10 @@ jobs:
           MODE: ${{ inputs.mode || 'run' }}
           TEST_MINT: ${{ inputs.mint || '' }}
           BOT_DRYRUN: ${{ vars.BOT_DRYRUN || 'on' }}             # 🤖 bot dry run: read-only quotes on every BUY/SELL (botsim.py)
+          COPYBOT: ${{ vars.COPYBOT || 'on' }}                   # 🪞 copy bot dry run (copybot.py); /copybot stop in Discord pauses it
+          COPY_STAKE: ${{ vars.COPY_STAKE || '10' }}
+          COPY_MIN_SOL: ${{ vars.COPY_MIN_SOL || '0.5' }}
+          COPY_DAILY_LOSS: ${{ vars.COPY_DAILY_LOSS || '30' }}
           DISCORD_BOT_WEBHOOK: ${{ secrets.DISCORD_BOT_WEBHOOK }}   # optional: private 🤖 bot dry run channel
           DISCORD_SHOEN_WEBHOOK: ${{ secrets.DISCORD_SHOEN_WEBHOOK }}   # optional: 🥃 Grads + Shoen practice channel (test lab)
           DISCORD_SMART_TRADES_WEBHOOK: ${{ secrets.DISCORD_SMART_TRADES_WEBHOOK }}   # optional: 🧠 smart trades feed (private); without it the feed is off

@@ -19,6 +19,7 @@ import calls as CALLS                                           # 📣 call chec
 import live as LIVE                                              # ⚡ live trade alerts (WebSocket), see live.py
 import shoen as SH                                              # 🥃 Grads + Shoen: Graduates + Shoen's copycat rules (practice), see shoen.py
 import speed as SPD                                             # ⏱️ speed: delay from trade to Discord post, see speed.py
+import copybot as CB                                            # 🪞 copy bot (dry run): copies followed wallets' buys, see copybot.py
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
 RC='https://api.rugcheck.xyz/v1/tokens/%s/report/summary'
@@ -848,7 +849,7 @@ def summary(s):
             'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),
             'practice_v2_scoreboard':scoreboard(s,practice=True,version='v2'),'graduate_practice_v2_scoreboard':scoreboard(s,practice=True,strategy='graduate',version='v2'),
             'creator_practice_scoreboard':scoreboard(s,practice=True,strategy='creator'),
-            'graduate_filters':filter_report(s),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'strategy_lab':L.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
+            'graduate_filters':filter_report(s),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'copy_bot':CB.report(s),'strategy_lab':L.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
             'stake':STAKE,'cost_per_side':COST,'cost_per_side_mid':COST_MID,'cost_per_side_thin':COST_THIN,'text':rules_text()},'paper_only':True}
 
 LEDGER_COLS=('opened','closed','symbol','mint','strategy','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours',
@@ -1361,6 +1362,46 @@ def feed_symbol(mint):
 
 FEED_LOCK=threading.Lock()                                       # the feed thread and save() never touch the state at the same time
 
+# --- 🪞 copy bot (copybot.py): followed wallets' buys → safety checks → dry-run copy position, posted in #bot-dry-run -------------
+COPY_WHO={**CB.WHO,'avatar_url':WHO['avatar_url']}
+def copy_post(p):
+    if BOT_HOOK: deliver(BOT_HOOK,{**p,'avatar_url':WHO['avatar_url']})
+
+def copy_holders(mint):
+    """🛡️ Rug Intel flagged wallets among the coin's top holders right now (RugCheck full report; raises if it can't be read)."""
+    return flagged_holders(top_wallets(get(RC_FULL%mint,tries=1),None))
+
+def copy_search(url): return get(url,tries=1)                    # 🧛 DexScreener name search for Shoen's vamp check
+
+def copy_leaders():
+    """Wallets the copy bot copies: 🧠 Smart Money (not on-watch), 📌 hand-picked and 🎓 graduated callers (not 🤖 auto ones)."""
+    return {a for a,t in SF.wallets().items() if t=='smart'}|set(SF.hand())|set(SF.GRAD)
+
+def copy_swap(s):
+    """on_swap for smart_feed.tick (None when the copy bot is off)."""
+    if not CB.ON: return None
+    def f(w, tier, side, mint, sol, at, sym, sig, lag):
+        CB.PAUSED=SF.copybot_paused(s)
+        name=SF.pinned().get(w) or ('🧠 '+SF.short(w))
+        CB.on_swap(s,w,name,side,mint,sol,at,sym,lag,dt.datetime.now(dt.timezone.utc),copy_leaders(),post=copy_post,holders=copy_holders,search=copy_search)
+    return f
+
+def update_copy_board(s, now, hook=None, post=post_message, edit=edit_message):
+    """Keep the 🪞 copy bot scoreboard in #bot-dry-run up to date; edits only when its numbers change."""
+    hook=BOT_HOOK if hook is None else hook
+    if not hook or not CB.ON: return 'no_webhook'
+    CB.PAUSED=SF.copybot_paused(s)
+    p={**COPY_WHO,'allowed_mentions':{'parse':[]},'embeds':[CB.board_embed(s,now)]}
+    sig=json.dumps(p['embeds'][0]['fields'],sort_keys=True,ensure_ascii=False); b=CB.state(s).setdefault('board',{})
+    if b.get('id') and b.get('sig')==sig: return 'unchanged'
+    if b.get('id'):
+        r=edit(hook,b['id'],p)
+        if r is True: b['sig']=sig; return 'edited'
+        if r!='missing': return 'edit_failed'
+    mid=post(hook,p)
+    if mid: b['id']=mid; b['sig']=sig; return 'posted'
+    return 'post_failed'
+
 def feed_once(s, now, only=None):
     """only={wallets}: ⚡ a live alert said they just traded; read just those (their trades and 📣 sell cards) and return.
     🧠 smart trades, 📰 pump feed and 📣 call check: one look. Runs on its own thread (feed_loop), not after the radar scan,
@@ -1371,12 +1412,15 @@ def feed_once(s, now, only=None):
     call_send=(lambda p: deliver(CALLS.HOOK,p)) if CALLS.HOOK else None
     if only is not None:
         pinned=(lambda w,n,side,m,sol,at,sym,sig,toks=None: CALLS.on_swap(s,w,n,side,m,sol,at,sym,sig,call_send,toks)) if call_send else None
-        try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol,on_pinned=pinned,only=only)
+        try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol,on_pinned=pinned,only=only,on_swap=copy_swap(s))
         except Exception as e: print('live feed error',type(e).__name__)
         return
     pinned=(lambda w,n,side,m,sol,at,sym,sig,toks=None: CALLS.on_swap(s,w,n,side,m,sol,at,sym,sig,call_send,toks)) if call_send else None
-    try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol,on_pinned=pinned)
+    try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol,on_pinned=pinned,on_swap=copy_swap(s))
     except Exception as e: print('smart feed error',type(e).__name__)
+    if CB.ON:                                                   # 🪞 copy bot: re-quote open copies, sell on +50% / −30% / 24h
+        try: CB.check(s,now,post=copy_post)
+        except Exception as e: print('copy bot check error',type(e).__name__)
     if PF.HOOK:                                                 # 📰 followed callers' Pump.fun posts (private)
         try: PF.tick(s,now,SF.pinned(),CALLS.pump_get,lambda p: deliver(PF.HOOK,p),symbol_of=feed_symbol,
                      tag_of=lambda w: '📌' if w in SF.PINNED else '🎓' if w in SF.GRAD else '🤖')
@@ -1430,6 +1474,10 @@ def main():
             if not dry: update_board(s,now,force=first)                # refresh once per run, then whenever a trade opens or closes
             if not dry and GRAD_HOOK: update_grad_board(s,now)
             if not dry and BOT_HOOK: update_bot_board(s,now)
+            if not dry and BOT_HOOK and SF.HOOK:                          # 🪞 copy bot scoreboard (#bot-dry-run)
+                with FEED_LOCK:
+                    try: update_copy_board(s,now)
+                    except Exception as e: print('copy board error',type(e).__name__)
             if not dry: update_lab_board(s,now)                            # 🧪 private radar channel only
             if not dry: shoen_sync(s,now)                                  # 🥃 Grads + Shoen practice channel (test lab)
             if not dry and SF.HOOK:                                       # ⏱️ daily speed report (⏱️ speed-check; testing lab until it exists)
