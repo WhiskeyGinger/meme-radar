@@ -21,6 +21,18 @@ def with_dip(f):
         with mock.patch.object(L,'STRATEGIES',S), mock.patch.object(L,'BY_ID',{x['id']:x for x in S}): f(self)
     return w
 
+
+# The rule tests below exercise every exit/entry mechanic, including those of strategies retired from the live lab on Dec 9,
+# so they run with the retired ones put back. LiveConfig checks the real list.
+_ALL=None
+def setUpModule():
+    global _ALL
+    S=L.STRATEGIES+L.RETIRED_DEC9
+    _ALL=[mock.patch.object(L,'STRATEGIES',S),mock.patch.object(L,'BY_ID',{x['id']:x for x in S})]
+    for m in _ALL: m.start()
+def tearDownModule():
+    for m in _ALL: m.stop()
+
 class NewStrategies(unittest.TestCase):
     def test_wide_half_hour_and_small_win(self):
         r=run(trade(),[(0.1,1.25),(0.2,2.0),(0.3,1.0)])
@@ -28,15 +40,13 @@ class NewStrategies(unittest.TestCase):
         self.assertEqual(r['half_hour'],(10.0,'take_profit'))
         r=run(trade(),[(0.2,1.1),(0.6,1.15)])
         self.assertEqual(r['half_hour'],(1.5,'time_limit')); self.assertEqual(r['small_win'],(None,None))
-    def test_quick_flip_and_breakeven(self):
-        r=run(trade(),[(0.1,1.25),(0.2,1.1),(0.3,0.99)])                  # up 25% then back under the buy price
-        self.assertEqual(r['quick_flip'],(2.5,'take_profit')); self.assertEqual(r['breakeven'],(-0.1,'breakeven'))
-        r=run(trade(),[(0.1,1.15),(0.2,0.95),(0.7,1.05)])                 # never up 20%: no break-even stop, 30 min limit
-        self.assertEqual(r['breakeven'],(None,None)); self.assertEqual(r['quick_flip'],(0.5,'time_limit'))
-        r=run(trade(),[(0.1,1.3),(0.2,1.6)])                              # a runner still takes the +50% profit
-        self.assertEqual(r['breakeven'],(6.0,'take_profit'))
-        r=run(trade(),[(0.1,0.65)])                                       # straight down: the normal stop
-        self.assertEqual(r['breakeven'],(-3.5,'stop_loss')); self.assertEqual(r['quick_flip'],(-3.5,'stop_loss'))
+    def test_half_hour_family(self):
+        r=run(trade(),[(0.05,1.3),(0.1,1.04)])                                    # up 30%, falls back: the lock sells at +4%
+        self.assertEqual(r['hh_lock'][1],'profit_lock'); self.assertEqual(r['hh_small'][1],'take_profit')
+        r=run(trade(),[(0.05,0.84)])
+        self.assertEqual(r['hh_tight'][1],'stop_loss'); self.assertEqual(r['half_hour'],(None,None))
+        r=run(trade(),[(0.1,1.1),(0.3,1.12)])
+        self.assertEqual(r['hh_quick'][1],'time_limit'); self.assertEqual(r['half_hour'],(None,None))
     @with_dip
     def test_dip_buy(self):
         r=run(trade(),[(0.2,0.65),(0.4,1.1)])                              # dropped 35% within the hour: limit buy fills at 0.70
@@ -125,3 +135,10 @@ class RadarHook(unittest.TestCase):
         self.assertEqual(R.update_lab_board({'trades':[]},at(1),'hook',post,edit),'empty')
 
 if __name__=='__main__': unittest.main()
+
+
+class LiveConfig(unittest.TestCase):
+    def test_only_half_hour_family(self):
+        tearDownModule()
+        try: self.assertEqual([x['id'] for x in L.STRATEGIES],['half_hour','hh_tight','hh_lock','hh_small','hh_quick'])
+        finally: setUpModule()

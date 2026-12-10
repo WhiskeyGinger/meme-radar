@@ -19,34 +19,26 @@ RUG=-0.9                                    # a shadow that lost 90%+ counts as 
 NO_PRICE_GRACE=dt.timedelta(hours=1)
 
 # id: name, take profit, stop loss, hours, trailing stop (fraction below the highest price), half = sell half at take profit
+# lock = (up, floor): once the price has been +up above the entry, sell if it falls back to +floor (profit locked in);
 # ladder = [(multiple, share of the original position)] sold step by step; enter = a delayed buy instead of buying at the
 # trade's fill: {'dip': 0.3, 'within': 60} waits up to 60 min for a 30% drop, {'confirm': 0.0, 'after': 10} buys after 10 min
 # only if the price is still at or above the radar's entry. A delayed buy that never triggers is 'skipped' (not scored).
 # Added 2026-12-07 from research on how experienced Pump.fun traders exit (money back at 2x, ladders, trailing the rest,
 # wide stops) and enter (buying the post-migration dip, waiting for the coin to prove it holds bids).
 STRATEGIES=[
-    {'id':'now','name':'Current: +50% / −30% / 24h','tp':0.5,'sl':0.3,'hours':24},
-    {'id':'tp100','name':'Bigger target: +100% / −30% / 24h','tp':1.0,'sl':0.3,'hours':24},
-    {'id':'scalp','name':'Quick: +30% / −20% / 24h','tp':0.3,'sl':0.2,'hours':24},
-    {'id':'tight','name':'Tight stop: +50% / −15% / 24h','tp':0.5,'sl':0.15,'hours':24},
-    {'id':'fast','name':'Fast: +50% / −30% / 1h','tp':0.5,'sl':0.3,'hours':1},
-    {'id':'wide','name':'Wide stop: +100% / −50% / 24h','tp':1.0,'sl':0.5,'hours':24},
-    {'id':'confirm','name':'Wait 10 min, buy only if still up, then +50% / −30% / 24h','tp':0.5,'sl':0.3,'hours':24,
-     'enter':{'confirm':0.0,'after':10}},
-    # Added 2026-12-08 from the lab's own replay of 101 past coins: winners hit +50% fast (median 9 min, 3 in 4 within 23 min),
-    # and the short-limit / small-target versions lost least (replay preview: half_hour −2.7%, small_win −3.7% per trade
-    # vs the current rule's −4.9%; small_win had the most wins (61%) and the fewest rugs).
+    # Dec 9: owner kept only Half-hour, the lab's leader (live +$20 / 15 trades; replay +0.7% per trade on 201 coins), and its
+    # variants, each changing one thing (a tighter stop, a profit lock: once up X% sell if it falls back to +Y%, a smaller
+    # target, a quicker exit). The other strategies were retired the same day (see RETIRED_DEC9).
     {'id':'half_hour','name':'Half-hour: +50% / −30% / 30 min','tp':0.5,'sl':0.3,'hours':0.5},
-    {'id':'small_win','name':'Small win: +20% / −20% / 1h','tp':0.2,'sl':0.2,'hours':1},
-    # Added 2026-12-09 from the weekly strategy research. quick_flip: the two least-bad exits combined (replay of 189 coins:
-    # half_hour −0.9%, small_win −2.4% per trade vs the current rule's −4.4%), and a study of pump.fun team-following
-    # (arXiv 2611.11436) where selling everything still open after the first hour raised the results in every window.
-    # breakeven: the lab's winners hit +20% fast but many fall back to the −30% stop; once a coin has been up 20%, sell
-    # it if it falls back to the buy price ('be' = how far up before the break-even stop switches on).
-    {'id':'quick_flip','name':'Quick flip: +20% / −20% / 30 min','tp':0.2,'sl':0.2,'hours':0.5},
-    {'id':'breakeven','name':'Break-even stop: +50% / −30% / 24h, out at the buy price once up 20%','tp':0.5,'sl':0.3,
-     'hours':24,'be':0.2},
+    {'id':'hh_tight','name':'Half-hour, tight stop: +50% / −15% / 30 min','tp':0.5,'sl':0.15,'hours':0.5},
+    {'id':'hh_lock','name':'Half-hour + lock: +50% / −30% / 30 min, stop to +5% once up 25%','tp':0.5,'sl':0.3,'hours':0.5,'lock':(0.25,0.05)},
+    {'id':'hh_small','name':'Half-hour, smaller target: +30% / −15% / 30 min','tp':0.3,'sl':0.15,'hours':0.5},
+    {'id':'hh_quick','name':'Quarter-hour: +50% / −30% / 15 min','tp':0.5,'sl':0.3,'hours':0.25},
 ]
+# Replay preview of the new ones on 201 past coins (Dec 9): half_hour +0.7% per trade (+1.8% on filtered coins) stayed best;
+# hh_tight −0.2% (+0.8%), hh_quick −0.7%, hh_small −1.5% (+0.8%), hh_lock −2.8%. Not added: a 5-minute confirm version (−5.9%)
+# and a +30%/−15% + lock combo (−4.3%). Replay checks each minute's low before its high, which is hardest on tight stops and
+# locks, so those get their fair test live.
 # Retired 2026-12-08 (clearly hopeless: 50+ finished trades and below −15% per trade). Kept here for the record; their open
 # shadows stop ('skipped': 'retired') and they leave the reports.
 #   trail       live 34 trades −15.0% · replay 101 trades −34.7% (−32.9% without candle wicks)
@@ -63,6 +55,21 @@ RETIRED=[
      'ladder':[(2.0,0.5),(5.0,0.25)],'trail':0.3},
     {'id':'dip_buy','name':'Buy the dip (−30% within 1h), then +50% / −30% / 24h','tp':0.5,'sl':0.3,'hours':24,
      'enter':{'dip':0.3,'within':60}},
+]
+# Retired 2026-12-09 at the owner's ask, to keep the lab to Half-hour and its variants (live lab since Dec 7, then replay of
+# 201 past coins): now −$75 / 62 (−2.9%) · tp100 −$86 / 61 (−5.0%) · scalp −$31 / 63 (−2.7%) · tight −$36 / 62 (−2.9%) ·
+# fast −$53 / 64 (replay +0.5%) · wide −$64 / 45 (−6.4%) · confirm +$10 / 22 (−10.7%) · small_win +$13 / 15 (−1.1%).
+# The radar's own paper trades still use +50% / −30% / 24h; only their lab shadows stop.
+RETIRED_DEC9=[
+    {'id':'now','name':'Current: +50% / −30% / 24h','tp':0.5,'sl':0.3,'hours':24},
+    {'id':'tp100','name':'Bigger target: +100% / −30% / 24h','tp':1.0,'sl':0.3,'hours':24},
+    {'id':'scalp','name':'Quick: +30% / −20% / 24h','tp':0.3,'sl':0.2,'hours':24},
+    {'id':'tight','name':'Tight stop: +50% / −15% / 24h','tp':0.5,'sl':0.15,'hours':24},
+    {'id':'fast','name':'Fast: +50% / −30% / 1h','tp':0.5,'sl':0.3,'hours':1},
+    {'id':'wide','name':'Wide stop: +100% / −50% / 24h','tp':1.0,'sl':0.5,'hours':24},
+    {'id':'confirm','name':'Wait 10 min, buy only if still up, then +50% / −30% / 24h','tp':0.5,'sl':0.3,'hours':24,
+     'enter':{'confirm':0.0,'after':10}},
+    {'id':'small_win','name':'Small win: +20% / −20% / 1h','tp':0.2,'sl':0.2,'hours':1},
 ]
 BY_ID={x['id']:x for x in STRATEGIES}
 
@@ -144,12 +151,12 @@ def update(t, px, now, can_enter=True):
             if p['steps'] and m<=1-x['sl']: _close(p,px,c,now,'stop_loss'); continue
             if page>=limit: _close(p,px,c,now,'time_limit')
             continue
-        if x.get('be') and p['high']>=pe*(1+x['be']) and m<=1: _close(p,px,c,now,'breakeven'); continue
         if x.get('half') and not p['half'] and m>=1+x['tp']:
             sell=p['units']/2; p['cash']+=sell*px*(1-c); p['units']-=sell; p['half']=True; p['high']=px; continue
         if x.get('trail') and (p['half'] or not x.get('half')) and px<=p['high']*(1-x['trail']) and p['high']>pe:
             _close(p,px,c,now,'trailing_stop'); continue
         if x.get('tp') and not x.get('half') and m>=1+x['tp']: _close(p,px,c,now,'take_profit'); continue
+        if x.get('lock') and p['high']/pe>=1+x['lock'][0] and m<=1+x['lock'][1]: _close(p,px,c,now,'profit_lock'); continue
         if page>=limit: _close(p,px,c,now,'time_limit')
 
 def _night(t):

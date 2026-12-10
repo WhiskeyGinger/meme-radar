@@ -1,4 +1,5 @@
 import unittest, datetime as dt, json, os, tempfile
+from unittest import mock
 from pathlib import Path
 os.environ['NO_SLEEP']='1'
 import replay as P, lab as L, radar as R
@@ -18,6 +19,18 @@ def gt(path):
     fetch.calls=calls
     return fetch
 
+
+# The rule tests below exercise every exit/entry mechanic, including those of strategies retired from the live lab on Dec 9,
+# so they run with the retired ones put back. LiveConfig checks the real list.
+_ALL=None
+def setUpModule():
+    global _ALL
+    S=L.STRATEGIES+L.RETIRED_DEC9
+    _ALL=[mock.patch.object(L,'STRATEGIES',S),mock.patch.object(L,'BY_ID',{x['id']:x for x in S})]
+    for m in _ALL: m.start()
+def tearDownModule():
+    for m in _ALL: m.stop()
+
 class Replay(unittest.TestCase):
     def test_candles_page_back_through_the_window(self):
         f=gt([(m,1.0) for m in range(0,1600)])
@@ -26,7 +39,7 @@ class Replay(unittest.TestCase):
     def test_score_reaches_the_band_slices(self):
         x=tr(); x['score']=62; sh=P.replay(x,[[int(E.timestamp())+60,1.6,1.6,1.6,1.6]])
         self.assertEqual(sh['score'],62)
-        self.assertEqual(L.report([sh])['strategies']['now']['bands']['score 55–69 (near misses)']['finished'],1)
+        self.assertEqual(L.report([sh])['strategies']['half_hour']['bands']['score 55–69 (near misses)']['finished'],1)
     def test_cautious_order_in_a_minute(self):
         cs=[[int(E.timestamp())+60,1.0,1.6,0.6,1.0]]                    # one minute that hit both +60% and −40%
         sh=P.replay(tr(),cs); self.assertEqual(sh['lab']['pos']['now']['reason'],'stop_loss')
