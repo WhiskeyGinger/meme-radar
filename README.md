@@ -102,6 +102,29 @@ carry a 🧪 TESTING label saying the signals are still being tested and are dow
 posts there too: a 🤖 Would BUY card per signal (tokens, price impact, instant round-trip cost), a 🤖 Would SELL card when the
 paper trade sells (bot result vs paper result, or "couldn't sell" for a drained pool), and one 📊 scoreboard edited in place.
 
+**🪞 Copy bot (`copybot.py`, dry run, from 2026-12-09).** The free "smart copy-trader": when a followed wallet buys (🧠 Smart
+Money, 📌 hand-picked like Cupsey / kryptokingg / Trey / Shoen, 🎓 graduated callers), the ⚡ live feed hands it over within a
+second or two and the bot runs its checks side by side, then "buys" $10 with a real Jupiter quote. Posts go to the 🤖
+#bot-dry-run channel (`DISCORD_BOT_WEBHOOK`; needs the 🧠 feed on) with its own 📊 Copy bot scoreboard, and `copy_bot` in
+`summary.json`. Nothing is ever bought: no wallet, key or signing, and a test fails if any is added.
+
+| Step | Status |
+|---|---|
+| Free live data: public Solana WebSocket + RPC (`live.py`, `smart_feed.py`) | ✅ |
+| Free always-on runner: hourly GitHub Actions radar runs | ✅ |
+| Copy buys by 🧠 / 📌 / 🎓 wallets (leader bought ≥ 0.5 SOL, heard about it < 2 min later) | ✅ |
+| 🛡️ Skip coins with a Rug Intel flagged wallet in the top holders (RugCheck) | ✅ |
+| 🧛 Skip copycat / ⚔️ crowded names (Shoen's vamp check, DexScreener) | ✅ |
+| Skip price impact > 5%, coins that can't be sold back, round trip > 15% | ✅ |
+| Limits: $10 a trade, 5 open, $30 daily loss stop, one copy per coin per 24 h | ✅ |
+| Sells: +50% / −30% / 24 h, or straight away when the copied wallet sells | ✅ |
+| 🛑 Kill switch: `/copybot stop` · `start` · `status` in #bot-dry-run (picked up within ~15 s) | ✅ |
+| Cards (buy / skip / sell) + 📊 scoreboard with results by wallet and speed | ✅ |
+| Run the dry run 1–2 weeks (30+ finished trades) and compare wallets | ⏳ |
+| Real buys from a hot wallet | 🔒 needs the owner's OK (separate change) |
+
+Settings (GitHub variables): `COPYBOT=off` turns it off, `COPY_STAKE`, `COPY_MIN_SOL`, `COPY_DAILY_LOSS`. Research only, not advice.
+
 Score (0–100): unique buyers, holder growth, volume vs liquidity, buy pressure, freshness, trending, and a
 viral signal (several new coins launched with the same name). Safety gate (RugCheck): mint and freeze revoked,
 liquidity locked/burned, top 10 holders ≤ 30%, no "danger" risks, liquidity ≥ $40K.

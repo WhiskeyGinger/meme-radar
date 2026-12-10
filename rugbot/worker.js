@@ -85,6 +85,39 @@ export async function followAnswer(i, env) {
   return { ...note('📌 Follow', 'Unknown option.', AMBER), flags: 64 };
 }
 
+// 🪞 /copybot — the copy bot's kill switch (added 2026-12-09). /copybot stop pauses new copy buys within ~15 seconds (open
+// dry-run positions still sell on their rules); /copybot start resumes; /copybot status shows which. Stored next to the follow
+// list (same Durable Object) and served in followed.json as {copybot: {paused, by, at}}, which smart_feed.py reads every look.
+// Works only in a channel whose name contains one of COPYBOT_CHANNELS (private).
+export const COPYBOT_CHANNELS = ['bot-dry-run'];
+export const COPYBOT = {
+  name: 'copybot', type: 1, contexts: [0],
+  description: 'Pause, resume or check the copy bot',
+  options: [
+    { type: 1, name: 'stop', description: 'Pause new copy buys (kill switch)' },
+    { type: 1, name: 'start', description: 'Resume copy buys' },
+    { type: 1, name: 'status', description: 'Is the copy bot running or paused?' },
+  ],
+};
+
+export async function copybotAnswer(i, env) {
+  const ch = (i.channel && i.channel.name) || '';
+  if (!COPYBOT_CHANNELS.some((n) => ch.includes(n))) return { ...note('🪞 Copy bot', 'Use **/copybot** in #bot-dry-run.', AMBER), flags: 64 };
+  const sub = ((i.data.options || [])[0] || {}).name;
+  const who = ((i.member && i.member.user) || i.user || {}).username || 'someone';
+  const list = await getFollow(env); const cb = list.copybot || { paused: false };
+  const foot = (e) => ({ embeds: [{ ...e.embeds[0], footer: { text: 'Copy bot · dry run · picked up within ~15 seconds' } }] });
+  if (sub === 'stop' || sub === 'start') {
+    list.copybot = { paused: sub === 'stop', by: who, at: new Date().toISOString() }; await putFollow(env, list);
+    return sub === 'stop'
+      ? foot(note('🛑 Copy bot paused', `No new copy buys until \`/copybot start\`. Open positions still sell on their rules. (by ${who})`, RED))
+      : foot(note('🟢 Copy bot running', `Copying your followed wallets again. (by ${who})`, GREEN));
+  }
+  if (sub === 'status') return foot(note(cb.paused ? '🛑 Copy bot is paused' : '🟢 Copy bot is running',
+    cb.at ? `Last changed by ${cb.by} · ${ago(cb.at)}` : 'Never paused.', cb.paused ? RED : GREEN));
+  return { ...note('🪞 Copy bot', 'Unknown option.', AMBER), flags: 64 };
+}
+
 export const COMMAND = {
   name: 'rugcheck', type: 1,
   description: 'Check a Solana wallet or coin against the Rug Intel list',
@@ -211,7 +244,7 @@ async function followUp(env, token, body, f = fetch) {
   });
 }
 
-export const COMMANDS = [COMMAND, FOLLOW];
+export const COMMANDS = [COMMAND, FOLLOW, COPYBOT];
 
 // Runs on the Worker's cron (wrangler.toml) so new commands appear without anyone opening /register: puts the commands only
 // when Discord's list is missing one of them.
@@ -229,7 +262,7 @@ async function register(env, f = fetch) {
   const r = await f(`${API}/applications/${env.DISCORD_APPLICATION_ID}/commands`, {
     method: 'PUT', headers: { 'content-type': 'application/json', authorization: 'Bot ' + env.DISCORD_TOKEN }, body: JSON.stringify(COMMANDS),
   });
-  return new Response(r.ok ? '✅ /rugcheck and /follow are registered. Now set the Interactions Endpoint URL in the Developer Portal.' : '❌ Discord said ' + r.status + ': ' + (await r.text()).slice(0, 300),
+  return new Response(r.ok ? '✅ /rugcheck, /follow and /copybot are registered. Now set the Interactions Endpoint URL in the Developer Portal.' : '❌ Discord said ' + r.status + ': ' + (await r.text()).slice(0, 300),
     { status: r.ok ? 200 : 502, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 }
 
@@ -255,6 +288,10 @@ export default {
     if (i.type === 2 && i.data && i.data.name === FOLLOW.name) {
       try { return json({ type: 4, data: { allowed_mentions: { parse: [] }, ...(await followAnswer(i, env)) } }); }
       catch (e) { return json({ type: 4, data: { ...errorCard('The follow list couldn\'t be saved just now. Try again in a minute.'), flags: 64 } }); }
+    }
+    if (i.type === 2 && i.data && i.data.name === COPYBOT.name) {
+      try { return json({ type: 4, data: { allowed_mentions: { parse: [] }, ...(await copybotAnswer(i, env)) } }); }
+      catch (e) { return json({ type: 4, data: { ...errorCard('The copy bot switch couldn\'t be saved just now. Try again in a minute.'), flags: 64 } }); }
     }
     return json({ type: 4, data: { content: 'Unknown command.', flags: 64 } });
   },
