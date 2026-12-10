@@ -1156,12 +1156,37 @@ def update_bot_board(s, now, hook=None, post=post_message, edit=edit_message):
     if mid: b['id']=mid; b['sig']=sig; return 'posted'
     return 'post_failed'
 
-def update_lab_board(s, now, hook=None, post=post_message, edit=edit_message):
-    """Keep the 🧪 strategy lab board (private radar channel) up to date; edits only when its numbers change."""
-    hook=HOOK if hook is None else hook
+# 🥃 Whisk3y Meme Scanner (Dec 9): the lab board has its own private channel (#🥃┃whisk3y-meme-scanner) when this secret is set;
+# without it the board stays in the private radar channel. When it moves, the old board message is deleted.
+WHISK3Y_HOOK=os.environ.get('DISCORD_WHISK3Y_SCANNER_WEBHOOK','').strip()
+WHISK3Y_WHO={'username':'Odds & Ends · Whisk3y Meme Scanner','avatar_url':WHO['avatar_url']}
+
+def delete_message(hook, mid, opener=urllib.request.urlopen):
+    """DELETE an earlier webhook message. True when gone (deleted now or already)."""
+    base,q=_split(hook)
+    try:
+        req=urllib.request.Request(base+'/messages/'+mid+('?'+q if q else ''),headers={'User-Agent':'MemeRadar/1.0'},method='DELETE')
+        with opener(req,timeout=20) as r: return 200<=r.status<300
+    except urllib.error.HTTPError as e: return e.code==404
+    except Exception: return False
+
+def _hook_key(hook): return hook.split('/webhooks/')[-1].split('/')[0] if hook else ''
+
+def update_lab_board(s, now, hook=None, post=post_message, edit=edit_message, delete=delete_message):
+    """Keep the 🥃 Whisk3y Meme Scanner board (its own channel, else the private radar channel) up to date; edits only
+    when its numbers change."""
+    hook=(WHISK3Y_HOOK or HOOK) if hook is None else hook
     if not hook or not any(t.get('lab') for t in s['trades']): return 'no_webhook' if not hook else 'empty'
-    p={**WHO,'allowed_mentions':{'parse':[]},'embeds':[L.board_embed(s['trades'],now)]}
-    sig=json.dumps(p['embeds'][0]['fields'],sort_keys=True,ensure_ascii=False); b=s.setdefault('lab_board',{})
+    b=s.setdefault('lab_board',{})
+    if b.get('id') and b.get('hook',_hook_key(HOOK))!=_hook_key(hook):          # moved to a new channel: remove the old board
+        old=HOOK if b.get('hook',_hook_key(HOOK))==_hook_key(HOOK) else None
+        if old:
+            try: delete(old,b['id'])
+            except Exception: pass
+        b.clear()
+    b['hook']=_hook_key(hook)
+    p={**(WHISK3Y_WHO if hook==WHISK3Y_HOOK else WHO),'allowed_mentions':{'parse':[]},'embeds':[L.board_embed(s['trades'],now)]}
+    sig=json.dumps(p['embeds'][0]['fields'],sort_keys=True,ensure_ascii=False)
     if b.get('id') and b.get('sig')==sig: return 'unchanged'
     if b.get('id'):
         r=edit(hook,b['id'],p)
