@@ -1406,25 +1406,37 @@ def feed_once(s, now, only=None):
                           post=lambda p: post_message(CALLS.HOOK,p),edit=lambda mid,p: edit_message(CALLS.HOOK,mid,p))
         except Exception as e: print('call check error',type(e).__name__)
 
-def feed_loop(s, stop, every=None, woke=None, clock=time.monotonic):
+LIVE_GAP=float(os.environ.get('LIVE_GAP_SECONDS','3') or 3)   # a wallet is re-read on live alerts at most this often
+
+def feed_loop(s, stop, every=None, woke=None, clock=time.monotonic, gap=None):
     """A full look every `every` seconds (default FEED_EVERY) until `stop` is set, independent of the radar's scan. Between
-    looks, wallets put on `woke` (a queue.Queue fed by ⚡ live.py) are read straight away, within a second or two."""
+    looks, wallets put on `woke` (a queue.Queue fed by ⚡ live.py) are read straight away, within a second or two.
+    A wallet is read at most once every `gap` seconds (LIVE_GAP): extra alerts in between are folded into one read, so one
+    very busy wallet (dozens of transactions a minute) can't flood the RPC and hold up everyone else's trades (2026-12-10)."""
     every=SF.FEED_EVERY if every is None else every
+    gap=LIVE_GAP if gap is None else gap
     woke=woke if woke is not None else queue.Queue()
-    nxt=0.0
+    nxt=0.0; last={}; due={}
+    def want(w):
+        t=max(clock(),last.get(w,float('-inf'))+gap)
+        if w not in due or t<due[w]: due[w]=t
     while not stop.is_set():
         if clock()>=nxt:
             with FEED_LOCK:
                 try: feed_once(s,dt.datetime.now(dt.timezone.utc))
                 except Exception as e: print('feed loop error',type(e).__name__)
             nxt=clock()+every
-        try: w=woke.get(timeout=max(0.01,min(1.0,nxt-clock())))
-        except queue.Empty: continue
-        time.sleep(0.3)                                            # let a burst of alerts gather, then read them together
-        only={w}
+        soon=min([nxt]+list(due.values()))
+        try:
+            want(woke.get(timeout=max(0.01,min(1.0,soon-clock()))))
+            time.sleep(0.3)                                        # let a burst of alerts gather, then read them together
+        except queue.Empty: pass
         while True:
-            try: only.add(woke.get_nowait())
+            try: want(woke.get_nowait())
             except queue.Empty: break
+        now_=clock(); only={w for w,t in due.items() if t<=now_}
+        if not only: continue
+        for w in only: due.pop(w,None); last[w]=now_
         with FEED_LOCK:
             try: feed_once(s,dt.datetime.now(dt.timezone.utc),only=only)
             except Exception as e: print('feed loop error',type(e).__name__)
@@ -1465,6 +1477,6 @@ def main():
         stop.set()
         if feeder: feeder.join(timeout=90)
         with FEED_LOCK: keep(s,dt.datetime.now(dt.timezone.utc))
-    print('speed: scan every %ds · GeckoTerminal pacing waited %.0fs · rate-limited (429) answers: %s'%(POLL,GT_PACE.waited,RATE_LIMITED or 'none'))
+    print('speed: scan every %ds · GeckoTerminal pacing waited %.0fs · rate-limited (429) answers: %s · Solana RPC 429s: %d'%(POLL,GT_PACE.waited,RATE_LIMITED or 'none',SF.PACE.limited))
     print(json.dumps({'alerts':total,'record':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s),'missed':MS.summary(s),'census':CEN.summary(_CENSUS) if _CENSUS else None}))
 if __name__=='__main__': main()
