@@ -679,8 +679,10 @@ def with_picture(hook, p, opener, sleep, render=None):
     except Exception: return False
 
 def deliver(hook, p, opener=urllib.request.urlopen, sleep=time.sleep):
-    card=p.get('_card'); p={k:v for k,v in p.items() if k!='_card'}
+    card=p.get('_card'); html=p.get('_html'); fname=p.get('_file') or 'card.png'
+    p={k:v for k,v in p.items() if k not in ('_card','_html','_file')}
     if not hook: print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:600]); return True
+    if html and post_card(hook,p,html,fname,opener): return True     # 📣 call-check cards: ready-made card HTML
     if card:
         import cardkit as K
         if K.enabled() and with_picture(hook,dict(p,_card=card),opener,sleep): return True
@@ -1029,6 +1031,15 @@ def post_message(hook, p, opener=urllib.request.urlopen):
         except Exception: return None
     try: return send(url,p)
     except Exception: return None
+
+def post_call(hook, p, opener=urllib.request.urlopen):
+    """📣 A new call: posted on its picture card when it can be drawn ((message id, attachment id), so later edits keep the
+    card), otherwise as the plain message (message id). None on failure."""
+    html=p.get('_html'); fname=p.get('_file') or 'card.png'; p={k:v for k,v in p.items() if k not in ('_html','_file')}
+    if html:
+        r=post_card(hook,p,html,fname,opener)
+        if r: return r
+    return post_message(hook,p,opener)
 
 def edit_message(hook, mid, p, opener=urllib.request.urlopen):
     """PATCH an earlier webhook message. True, False (try later) or 'missing' (deleted: post a new one)."""
@@ -1401,8 +1412,15 @@ def feed_price(mint):
 def feed_symbol(mint):
     """The coin's ticker for the smart trades feed (DexScreener, cached; None if it can't be read). Never uses GeckoTerminal."""
     if mint not in _SYMBOLS:
-        _SYMBOLS[mint]=((dex_pair(mint) or {}).get('baseToken') or {}).get('symbol')
+        bt=(dex_pair(mint) or {}).get('baseToken') or {}
+        _SYMBOLS[mint]=bt.get('symbol'); _NAMES[mint]=bt.get('name')
     return _SYMBOLS[mint]
+
+_NAMES={}
+def feed_name(mint):
+    """The coin's full name ('dogwifhat' for $WIF) for 📣 call cards: read with the ticker, same cache. None if unknown."""
+    if mint not in _SYMBOLS: feed_symbol(mint)
+    return _NAMES.get(mint)
 
 FEED_LOCK=threading.Lock()                                       # the feed thread and save() never touch the state at the same time
 
@@ -1427,8 +1445,8 @@ def feed_once(s, now, only=None):
                      tag_of=lambda w: '📌' if w in SF.PINNED else '🎓' if w in SF.GRAD else '🤖')
         except Exception as e: print('pump feed error',type(e).__name__)
     if call_send:
-        try: CALLS.check_calls(s,now,SF.pinned(),CALLS.pump_get,call_send,symbol_of=feed_symbol,price_of=feed_price,
-                          post=lambda p: post_message(CALLS.HOOK,p),edit=lambda mid,p: edit_message(CALLS.HOOK,mid,p))
+        try: CALLS.check_calls(s,now,SF.pinned(),CALLS.pump_get,call_send,symbol_of=feed_symbol,price_of=feed_price,name_of=feed_name,
+                          post=lambda p: post_call(CALLS.HOOK,p),edit=lambda mid,p: edit_message(CALLS.HOOK,mid,p))
         except Exception as e: print('call check error',type(e).__name__)
 
 LIVE_GAP=float(os.environ.get('LIVE_GAP_SECONDS','3') or 3)   # a wallet is re-read on live alerts at most this often

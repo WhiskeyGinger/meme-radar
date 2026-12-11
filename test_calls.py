@@ -1,4 +1,5 @@
 import unittest, datetime as dt
+from unittest import mock
 import calls as C
 
 T0=dt.datetime(2026,12,8,12,tzinfo=dt.timezone.utc)
@@ -160,7 +161,7 @@ class FollowUps(unittest.TestCase):
 
     def test_card_updates_then_good_verdict_and_record(self):
         s,sent,posts,edits=self.run_calls([1.0,3.0,1.8,1.5],[75,375,1455])
-        self.assertIn('📣 kryptokingg called $URANUS',posts[1]['embeds'][0]['title'])               # posts[0] is the scoreboard
+        self.assertIn('📣 $URANUS · called by kryptokingg',posts[1]['embeds'][0]['title'])               # posts[0] is the scoreboard
         v=s['calls']['called'][W][M]; self.assertEqual(v['mid'],'CARD2'); self.assertEqual(v['verdict'],'good')
         cards=[p for mid,p in edits if mid=='CARD2']; self.assertEqual(len(cards),3)            # 1h, 6h, 24h
         last=cards[-1]['embeds'][0]['fields'][-1]['value']
@@ -186,5 +187,43 @@ class FollowUps(unittest.TestCase):
         c=C.state({}); c['called'][W]={M:{'at':at(-1500),'px0':1.0,'px1h':1.1,'px24h':0.5}}
         C.follow_up(c,T0,lambda m: 1/0,lambda p: True,names={W:'Trey'})
         self.assertEqual(c['log'][0]['verdict'],'bad'); self.assertEqual(c['log'][0]['name'],'Trey')
+
+class CallCards(unittest.TestCase):
+    """📣 New calls and 24h verdicts go out on the Odds & Ends card, the coin's ticker and full name up front."""
+    def test_coin_label(self):
+        self.assertEqual(C.coin_label(M,'WIF','dogwifhat'),'$WIF (dogwifhat)')
+        self.assertEqual(C.coin_label(M,'WIF','wif'),'$WIF'); self.assertEqual(C.coin_label(M,None,None),'$'+M[:4]+'…')
+
+    def test_new_call_posts_card_with_name_and_keeps_it_on_edits(self):
+        s={}; posts=[]; edits=[]; data=[{'items':[]}]
+        kw=dict(log=lambda *a:None,price_of=lambda m: 0.0000123,symbol_of=lambda m:'URANUS',name_of=lambda m:'Uranus 🚀 Coin',
+                post=lambda p: posts.append(p) or ('MID%d'%len(posts),'ATT%d'%len(posts)),edit=lambda mid,p: edits.append((mid,p)) or True)
+        C.check_calls(s,T0,{W:'kryptokingg'},lambda u: data[0],lambda p: True,**kw)
+        data[0]={'items':[{'mint':M,'createdAt':at(8)}]}
+        C.check_calls(s,T0+dt.timedelta(minutes=10),{W:'kryptokingg'},lambda u: data[0],lambda p: True,**kw)
+        call=[p for p in posts if '_html' in p][0]
+        self.assertEqual(call['_file'],'call.png'); self.assertIn('$URANUS (Uranus 🚀 Coin)',call['embeds'][0]['title'])
+        h=call['_html']; self.assertIn('$URANUS',h); self.assertIn('Uranus Coin',h); self.assertNotIn('🚀',h)
+        self.assertIn('PUMP CALLS',h); self.assertIn('kryptokingg',h); self.assertIn('$0.0000123',h)
+        v=s['calls']['called'][W][M]; self.assertEqual(v['att'],'ATT%d'%(posts.index(call)+1)); self.assertEqual(v['cname'],'Uranus 🚀 Coin')
+        C.check_calls(s,T0+dt.timedelta(minutes=80),{W:'kryptokingg'},lambda u: data[0],lambda p: True,**kw)
+        e=[p for mid,p in edits if mid==v['mid']][-1]
+        self.assertEqual(e['attachments'],[{'id':v['att']}]); self.assertEqual(e['embeds'][0]['image']['url'],'attachment://call.png')
+
+    def test_verdict_card(self):
+        c=C.state({}); c['called'][W]={M:{'at':at(-1500),'px0':1.0,'px1h':1.1,'px6h':1.2,'peak':2.0,'sym':'URANUS','cname':'Uranus','name':'Trey'}}
+        sent=[]; C.follow_up(c,T0,lambda m: 1.5,lambda p: sent.append(p) or True)
+        h=sent[0]['_html']; self.assertEqual(sent[0]['_file'],'verdict.png')
+        for x in ('$URANUS','GOOD CALL','+50%','+100%','100%','called by Trey'): self.assertIn(x,h)
+        self.assertNotIn('>Uranus ·',h)                                       # name same as ticker: not repeated
+
+    def test_card_failure_still_posts_text(self):
+        with mock.patch.object(C,'call_card',lambda *a: 1/0):
+            s={}; posts=[]; data=[{'items':[]}]
+            kw=dict(log=lambda *a:None,post=lambda p: posts.append(p) or 'X')
+            C.check_calls(s,T0,{W:'k'},lambda u: data[0],lambda p: True,**kw)
+            data[0]={'items':[{'mint':M,'createdAt':at(8)}]}
+            C.check_calls(s,T0+dt.timedelta(minutes=10),{W:'k'},lambda u: data[0],lambda p: True,**kw)
+        self.assertTrue(any('called by k' in p['embeds'][0]['title'] and '_html' not in p for p in posts))
 
 def _r(v): return C._ret(v,'px24h')

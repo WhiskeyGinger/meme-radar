@@ -45,4 +45,26 @@ class Cards(unittest.TestCase):
             self.assertTrue(R.deliver('https://hook',p,opener,lambda s:None))
         self.assertEqual(seen[0].headers.get('Content-type'),'application/json')
 
+
+class CallCardSending(unittest.TestCase):
+    """📣 call-check messages carrying ready-made card HTML (_html / _file)."""
+    def msg(self): return dict(R.payload([{'title':'📣 $URANUS'}],buy='Abcpump'),_html='<html>card</html>',_file='call.png')
+
+    def test_deliver_attaches_card(self):
+        seen=[]
+        class Got(Resp):
+            def read(self): return b'{"id":"9","attachments":[{"id":"77"}]}'
+        def opener(req,timeout=0): seen.append(req); return Got()
+        with mock.patch.dict(os.environ,{'DISCORD_PICK_IMAGES':'on'}), mock.patch.object(K,'render',lambda *a,**k: __file__):
+            self.assertTrue(R.deliver('https://hook',self.msg(),opener,lambda s:None))
+            self.assertEqual(R.post_call('https://hook',self.msg(),opener),('9','77'))
+        self.assertIn(b'attachment://call.png',seen[0].data); self.assertNotIn(b'_html',seen[0].data.split(b'files[0]')[0])
+
+    def test_post_call_falls_back_to_text(self):
+        seen=[]
+        def opener(req,timeout=0): seen.append(req); return Resp()
+        with mock.patch.dict(os.environ,{'DISCORD_PICK_IMAGES':'on'}), mock.patch.object(K,'render',lambda *a,**k: None):
+            self.assertEqual(R.post_call('https://hook',self.msg(),opener),'1')
+        body=json.loads(seen[-1].data); self.assertNotIn('_html',body); self.assertNotIn('_file',body)
+
 if __name__=='__main__': unittest.main()

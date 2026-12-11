@@ -72,6 +72,13 @@ refused. RugCheck safety lookups run side by side (`RC_WORKERS`, 3; were one at 
 lookups stay at 2 a minute. The end of each run's log prints a `speed:` line with how long pacing waited and how many
 rate-limit (429) answers came back. Everything used is free; the repo is public, so Actions minutes are free too.
 
+**🖼️ Call cards (from 2026-12-11).** In 📣 call-check, every new Pump.fun call and every 24h ✅/❌/➖ verdict posts on the
+Odds & Ends picture card: the coin's ticker is the headline (`$URANUS`) with its full name right under it, plus the caller,
+whether they bought first and the price at the call (verdicts: 24h move, best point, caller hit rate). Embed titles read
+`$TICKER (Coin Name) · called by …`. The coin's name comes from DexScreener with the ticker (no extra lookups). The card stays on
+the call message when its 📊 1h/6h/24h lines are edited in. With `DISCORD_PICK_IMAGES` off, or if a card can't be drawn,
+the same message posts as text.
+
 **⚡ Feed off GeckoTerminal (from 2026-12-09).** The 🧠 smart trades / 📣 call check feed thread read coin tickers and prices
 from GeckoTerminal outside the radar's pacing, which used up the free limit: one 6-hour run logged 2,080 rate-limit answers,
 each costing the radar's scan a 6–12 s wait, and alerts went out about 70 s (🐸 radar) to 145 s (🎓 graduates) after a coin

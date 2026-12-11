@@ -27,6 +27,9 @@ site's own (unofficial) endpoints, read defensively; if they stop answering the 
     (down BAD_PCT%+) or ➖ flat. If the coin can't be priced by 27 h it is logged as ❔ (it may have stopped trading).
   * 📒 call record: every judged call is kept for good in c['log'] (last LOG_MAX), shown per caller on the scoreboard
     (all-time ✅/❌ and hit rate) and published as calls.csv on the radar-data branch (calls_csv).
+  * 🖼️ picture cards (2026-12-11, owner's ask): each new call and each 24h verdict posts on the Odds & Ends card (cardkit),
+    the coin's ticker as the headline and its full name under it; titles read '$TICKER (Coin Name)'. The call card stays on
+    the message when its 📊 lines are edited. No card (no Chrome, DISCORD_PICK_IMAGES off) = the same message as text.
 Read-only: nothing here can trade. Research only, not advice.
 """
 import datetime as dt, json, os, re, time, urllib.request
@@ -204,14 +207,78 @@ def before_text(p, at):
     else: before='Not that we saw (tracking covers trades since the wallet was pinned).'
     return before
 
-def call_embed(name, mint, sym, at, p, before=None, v=None):
-    sym=(sym or mint[:4]+'…')[:20]; before=before or before_text(p,at)
-    e={'title':'📣 %s called $%s'%(name,sym),'color':GOLD,'url':DEX%mint,
-            'description':'**%s** called **$%s** on Pump.fun.\n**Bought before the call?** %s\nIts sells of this coin will show how long after the call it got out.'%(name,sym,before),
-            'fields':[{'name':'Coin','value':'`%s`'%mint,'inline':False}],
+def coin_label(mint, sym, cname=None):
+    """'$WIF (dogwifhat)': the ticker, plus the coin's full name when it says something the ticker doesn't."""
+    sym=(sym or mint[:4]+'…')[:20]; cname=(cname or '').strip()[:40]
+    return '$%s (%s)'%(sym,cname) if cname and cname.lower().lstrip('$')!=sym.lower() else '$'+sym
+
+def call_embed(name, mint, sym, at, p, before=None, v=None, cname=None):
+    coin=coin_label(mint,sym,cname or (v or {}).get('cname')); before=before or before_text(p,at)
+    e={'title':'📣 %s · called by %s'%(coin,name),'color':GOLD,'url':DEX%mint,
+            'description':'**%s** called **%s** on Pump.fun.\n**Bought before the call?** %s\nIts sells of this coin will show how long after the call it got out.'%(name,coin,before),
+            'fields':[{'name':'Coin','value':'**%s**\n`%s`'%(coin,mint),'inline':False}],
             'footer':{'text':'Call Check · research only, not advice'},'timestamp':at}
     if v and v.get('px0'): e['fields'].append({'name':'📊 Since the call','value':progress(v),'inline':False})
     return e
+
+# ── picture cards (Odds & Ends house style, cardkit) ──────────────────────────────────────────────────────────────────
+# Every new call and every 24h verdict posts on the themed card, with the coin's ticker as the headline and its full name
+# right under it, so the coin is the first thing you read. If the card can't be drawn the message goes out as text.
+CALL_PNG='call.png'; VERDICT_PNG='verdict.png'
+
+def plain(s):
+    """Text safe to draw on a card: emoji and symbol characters (the runner may lack the font) are dropped."""
+    keep=lambda o: not (0x2190<=o<=0x2BFF or 0x1F000<=o<=0x1FAFF or 0xFE00<=o<=0xFE0F or o in (0x200D,0x20E3))
+    return ' '.join(''.join(ch for ch in str(s or '') if keep(ord(ch))).split())
+
+def _usd(x):
+    if not x: return '—'
+    if x>=1: return '$%.2f'%x
+    d=2
+    while x*10**d<100 and d<14: d+=1
+    return '$%.*f'%(d,x)
+
+def _card_coin(mint, sym, cname):
+    """(headline, full-name line) for a card: '$WIF' over 'dogwifhat'."""
+    sym=plain(sym)[:20] or mint[:4]+'…'; cname=plain(cname)[:44]
+    return '$'+sym, (cname if cname and cname.lower().lstrip('$')!=sym.lower() else '')
+
+def call_card(name, mint, sym, cname, v):
+    import cardkit as K
+    head,full=_card_coin(mint,sym,cname); who=plain(name)[:18] or '?'
+    b=v.get('bought_before'); seen=bool((v.get('btxt') or '').startswith('No'))
+    tiles=[('CALLER',who,''),('BOUGHT FIRST?','YES' if b else 'NO' if seen else 'NOT SEEN','down' if b else ''),('PRICE AT CALL',_usd(v.get('px0')),'')]
+    line=(full+' · ' if full else '')+'called by '+who+' on Pump.fun'
+    return K.standard('PUMP CALLS','NEW CALL · '+mint[:6]+'…'+mint[-4:],head,line,tiles,pill='NEW CALL',
+                      foot_left='Tracked from when we saw the call',foot_right='Research only · not advice')
+
+VERDICT_PILL={'good':'GOOD CALL','bad':'BAD CALL','flat':'FLAT CALL','unknown':'NO PRICE'}
+
+def verdict_html(name, mint, v, rec=None):
+    import cardkit as K
+    head,full=_card_coin(mint,v.get('sym'),v.get('cname')); who=plain(name)[:18] or '?'
+    r24=_ret(v,'px24h'); best=(v['peak']/v['px0']-1)*100 if v.get('peak') and v.get('px0') and v['peak']>v['px0'] else None
+    scored=rec and rec['good']+rec['flat']+rec['bad']
+    tiles=[('AFTER 24H',_pct(r24),'up' if (r24 or 0)>0 else 'down' if (r24 or 0)<0 else ''),('BEST POINT',_pct(best),'up' if best else ''),
+           ('CALLER HIT RATE','%d%%'%round(rec['good']/scored*100) if scored else '—','')]
+    line=(full+' · ' if full else '')+'called by '+who
+    return K.standard('PUMP CALLS','24H VERDICT · '+mint[:6]+'…'+mint[-4:],head,line,tiles,pill=VERDICT_PILL[v['verdict']],
+                      foot_left='Good = up %d%%+ · bad = down %d%%+'%(GOOD_PCT,BAD_PCT),foot_right='Research only · not advice')
+
+def with_html(msg, html, fname):
+    """The message with its card attached for the sender (radar.deliver / post_call); dropped if the card can't be drawn."""
+    return {**msg,'_html':html,'_file':fname} if html else msg
+
+def keep_card(p, att, fname=CALL_PNG):
+    """An edit payload that keeps the card already on the message (by attachment id)."""
+    if not att: return p
+    es=[dict(e) for e in p.get('embeds') or []]
+    if es: es[0]['image']={'url':'attachment://'+fname}
+    return {**p,'embeds':es,'attachments':[{'id':att}]}
+
+def _safe(f, *a):
+    try: return f(*a)
+    except Exception: return None
 
 def progress(v):
     """The 📊 lines on a call card: price change at each checkpoint reached, best point so far, and the verdict once in."""
@@ -251,22 +318,23 @@ def follow_up(c, now, price_of, send, edit=None, log=print, names=None):
                 if v.get('px24h') or age>=1440+180:
                     v['verdict']=judge(v); log_call(c,w,m,v,nowi); sent+=verdict_card(c,w,m,v,send)
                 if v.get('mid') and edit:
-                    try: edit(v['mid'],{**WHO,'allowed_mentions':{'parse':[]},'embeds':[call_embed(v.get('name') or '?',m,v.get('sym'),v['at'],None,v.get('btxt'),v)],
-                                        'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%m}]}]})
+                    try: edit(v['mid'],keep_card({**WHO,'allowed_mentions':{'parse':[]},'embeds':[call_embed(v.get('name') or '?',m,v.get('sym'),v['at'],None,v.get('btxt'),v)],
+                                        'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%m}]}]},v.get('att')))
                     except Exception as e: log('call card edit: %s'%type(e).__name__)
     return sent
 
 def verdict_card(c, w, m, v, send):
-    name=v.get('name') or '?'; sym=(v.get('sym') or m[:4]+'…')[:20]; head,color=VERDICT[v['verdict']]
-    lines=['%s by **%s** on **$%s**.'%(head,name,sym)]
+    name=v.get('name') or '?'; coin=coin_label(m,v.get('sym'),v.get('cname')); head,color=VERDICT[v['verdict']]
+    lines=['%s by **%s** on **%s**.'%(head,name,coin)]
     if v['verdict']!='unknown':
         lines.append('24 hours after the call: **%s**%s'%(_pct(_ret(v,'px24h')),' · 1h %s · 6h %s'%(_pct(_ret(v,'px1h')),_pct(_ret(v,'px6h')))))
     if v.get('peak') and v['peak']>v['px0']: lines.append('Best point in that time: **%s**'%_pct((v['peak']/v['px0']-1)*100))
     rec=record(c,w)
     lines.append('📒 %s all-time: %s'%(name,record_line(rec)) if rec['n']>1 else '📒 First judged call for %s.'%name)
-    return 1 if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'%s · %s called $%s'%(head.replace('**',''),name,sym),'color':color,'url':DEX%m,
+    msg={**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'%s · %s · called by %s'%(head.replace('**',''),coin,name),'color':color,'url':DEX%m,
                      'description':'\n'.join(lines),'footer':{'text':'Call Check · ✅ up %d%%+ · ❌ down %d%%+ after 24h · research only, not advice'%(GOOD_PCT,BAD_PCT)}}],
-                     'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%m}]}]}) else 0
+                     'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%m}]}]}
+    return 1 if send(with_html(msg,_safe(verdict_html,name,m,v,rec),VERDICT_PNG)) else 0
 
 def log_call(c, w, m, v, nowi):
     c['log'].append({'w':w,'name':v.get('name'),'mint':m,'sym':v.get('sym'),'at':v['at'],'judged':nowi,'verdict':v['verdict'],
@@ -298,7 +366,7 @@ def calls_csv(s):
         wr.writerow([r['at'],r.get('name') or '',r['w'],r.get('sym') or '',r['mint'],r['verdict'],f(r.get('r1')),f(r.get('r6')),f(r.get('r24')),f(r.get('peak')),'yes' if r.get('before') else 'no'])
     return out.getvalue()
 
-def check_calls(s, now, pinned, fetch, send, symbol_of=lambda m: None, log=print, price_of=None, post=None, edit=None):
+def check_calls(s, now, pinned, fetch, send, symbol_of=lambda m: None, log=print, price_of=None, post=None, edit=None, name_of=lambda m: None):
     """Look at each pinned wallet's callouts every CALL_EVERY seconds; post new ones. Returns cards sent."""
     c=state(s); sent=0
     if c['at'].get('_') and (now-dt.datetime.fromisoformat(c['at']['_'])).total_seconds()<CALL_EVERY: return 0
@@ -319,12 +387,17 @@ def check_calls(s, now, pinned, fetch, send, symbol_of=lambda m: None, log=print
                 except Exception: pass
             try: sym=symbol_of(mint)
             except Exception: sym=None
+            try: cname=name_of(mint)
+            except Exception: cname=None
             v['sym']=sym; v['btxt']=before_text(p,at)
+            if cname: v['cname']=cname
             msg={**WHO,'allowed_mentions':{'parse':[]},'embeds':[call_embed(name,mint,sym,at,p,v['btxt'],v)],
                  'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%mint}]}]}
+            msg=with_html(msg,_safe(call_card,name,mint,sym,cname,v),CALL_PNG)
             if post:                                                          # keep the message id so its 📊 lines can be edited in
                 try: mid=post(msg)
                 except Exception: mid=None
+                if isinstance(mid,(tuple,list)): mid,v['att']=mid[0],mid[1]   # posted with its card: keep it on later edits
                 if mid: v['mid']=mid; sent+=1
             elif send(msg): sent+=1
     if price_of: sent+=follow_up(c,now,price_of,send,edit,log,names=pinned)
