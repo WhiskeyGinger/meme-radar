@@ -217,8 +217,9 @@ the list in the `XFeedStore` Durable Object. Status for the health board: `GET /
 **📣 #pump-calls relay (`rugbot/worker.js`, from 2026-12-11).** The owner's iPhone Shortcut forwards Pump.fun app notifications
 to `POST <worker>/pump` (header `X-Relay-Key`, JSON `{"title": …, "body": …}`) instead of straight to the channel. The Worker
 reads the coin out of the notification (`@x called BALLHOG`, `@x updated their POLYBEAR call`, `New popular coin: …`, `Now trending: …`,
-`N traders aped into …`) and posts an Odds & Ends card to #pump-calls with the ticker as the headline (`$BALLHOG`), the type, the
-caller and the message. Prediction-market calls (`Vikings vs. Patriots at 63%`) show as 🎯 market calls without a `$`. Anything
+`N traders aped into …`) and posts a 🧪 TESTING card to #pump-calls styled like the #graduates testing cards (blue, testing note in the footer), titled
+`🧪 TESTING · 📣 CALL · $BALLHOG` (or `✏️ CALL UPDATED`, `🔥 NEW POPULAR COIN`…), with the coin's name in bold in the call line and the
+quoted message. Prediction-market calls (`Vikings vs. Patriots at 63%`) show as 🎯 market calls without a `$`. Anything
 it can't read still posts, with the notification title as the headline. Secrets on the Worker: `PUMP_RELAY_KEY` (any long random
 text, also typed into the Shortcut) and `PUMP_CALLS_WEBHOOK` (the #pump-calls webhook link).
 

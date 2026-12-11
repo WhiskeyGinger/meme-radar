@@ -93,19 +93,25 @@ console.log('✅ follow tests passed');
 
 // 📣 #pump-calls relay
 {
-  const { parsePump, pumpCard, pumpRelay } = await import('./worker.js');
+  const { parsePump, pumpCard, pumpRelay, boldCoin } = await import('./worker.js');
   const t = (title, body) => pumpCard(title, body).embeds[0];
-  assert.equal(t('@kryptokingg called BALLHOG', 'Low key good').title, '$BALLHOG');
-  assert.match(t('@kryptokingg called BALLHOG', 'Low key good').description, /Called by \*\*@kryptokingg\*\*/);
+  const call = t('@kryptokingg called BALLHOG', 'Low key good, ballhog to the moon');
+  assert.equal(call.title, '🧪 TESTING · 📣 CALL · $BALLHOG');
+  assert.match(call.description, /\*\*@kryptokingg\*\* called \*\*\$BALLHOG\*\*/);
+  assert.match(call.description, /> Low key good, \*\*ballhog\*\* to the moon/);
+  assert.equal(call.color, 3447003); assert.match(call.footer.text, /^🧪 Testing/);
   const up = t('@schoen updated their POLYBEAR call', 'POLYBEAR: live on twitch');
-  assert.equal(up.title, '$POLYBEAR'); assert.match(up.description, /> live on twitch/); assert.match(up.author.name, /UPDATED/);
-  assert.equal(t('New popular coin: MOONCAT', 'MOONCAT is up 54x!').title, '$MOONCAT');
-  assert.equal(t('Now trending: mooncat', 'x').title, '$MOONCAT');
+  assert.equal(up.title, '🧪 TESTING · ✏️ CALL UPDATED · $POLYBEAR'); assert.match(up.description, /> live on twitch/);
+  assert.match(up.description, /\*\*@schoen\*\* updated their \*\*\$POLYBEAR\*\* call/);
+  const pop = t('New popular coin: MOONCAT', 'MOONCAT is up 54x!');
+  assert.equal(pop.title, '🧪 TESTING · 🔥 NEW POPULAR COIN · $MOONCAT'); assert.match(pop.description, /> \*\*MOONCAT\*\* is up 54x!/);
+  assert.equal(t('Now trending: mooncat', 'x').title, '🧪 TESTING · ⚡ TRENDING · $MOONCAT');
   assert.match(t('54 traders aped into MOONCAT', '$151.8k flowed in').description, /54 traders aped in/);
   const mk = t('@cupsey', 'called Vikings · Vikings vs. Patriots at 63% · Almost 2x');
-  assert.equal(mk.title, 'Vikings'); assert.match(mk.author.name, /MARKET/); assert.equal(mk.url, undefined);
+  assert.equal(mk.title, '🧪 TESTING · 🎯 MARKET CALL · Vikings'); assert.equal(mk.url, undefined);
   assert.equal(parsePump('@cupsey called Vikings · Vikings vs. Patriots at 63%', 'x').kind, 'market');
-  assert.equal(t('Something new', 'hello').title, 'Something new');
+  assert.equal(t('Something new', 'hello').title, '🧪 TESTING · 📣 PUMP.FUN · Something new');
+  assert.equal(boldCoin('the CATS and $CAT and cat', 'CAT'), 'the CATS and **$CAT** and **cat**');
   assert.deepEqual(pumpCard('a', 'b').allowed_mentions, { parse: [] });
 
   const sent = []; const f = async (u, o) => { sent.push([u, JSON.parse(o.body)]); return new Response('{}'); };
@@ -119,7 +125,7 @@ console.log('✅ follow tests passed');
   assert.equal((await pumpRelay(post('{"title":"Now trending: MOONCAT","body":"hi"}'), penv, f)).status, 200);
   assert.equal((await pumpRelay(post('@kryptokingg called BALLHOG\nLow key good'), penv, f)).status, 200);
   assert.equal(sent[0][0], 'https://discord.com/api/webhooks/1/x?wait=true');
-  assert.equal(sent[0][1].embeds[0].title, '$MOONCAT'); assert.equal(sent[1][1].embeds[0].title, '$BALLHOG');
+  assert.match(sent[0][1].embeds[0].title, /· \$MOONCAT$/); assert.match(sent[1][1].embeds[0].title, /· \$BALLHOG$/);
   assert.equal(sent[1][1].username, 'Odds & Ends · Pump Calls');
   const viaWorker = await worker.fetch(post('{"title":"Now trending: X1","body":"y"}'), { ...env, ...penv }, ctx);
   assert.equal(viaWorker.status, 200);
@@ -137,11 +143,11 @@ console.log('✅ follow tests passed');
   const m = P.match(/^\/api\/webhooks\/(\d+)\/(.+)$/);
   let r = await webhookPassthrough(req(JSON.stringify({ content: '📣 @kryptokingg called BALLHOG\nLow key good\nPump test' })), m, f);
   assert.equal(r.status, 200); assert.equal(sent[0][0], 'https://discord.com' + P + '?wait=true');
-  let card = JSON.parse(sent[0][1]); assert.equal(card.embeds[0].title, '$BALLHOG'); assert.equal(card.content, undefined);
+  let card = JSON.parse(sent[0][1]); assert.equal(card.embeds[0].title, '🧪 TESTING · 📣 CALL · $BALLHOG'); assert.equal(card.content, undefined);
   await webhookPassthrough(req('content=' + encodeURIComponent('⚡ Now trending: MOONCAT\nhi\nPump test'), 'application/x-www-form-urlencoded'), m, f);
-  assert.equal(JSON.parse(sent[1][1]).embeds[0].title, '$MOONCAT');
+  assert.match(JSON.parse(sent[1][1]).embeds[0].title, /· \$MOONCAT$/);
   await webhookPassthrough(req('🔥 54 traders aped into MOONCAT\n$151.8k flowed in', 'text/plain'), m, f);
-  assert.equal(JSON.parse(sent[2][1]).embeds[0].title, '$MOONCAT');
+  assert.match(JSON.parse(sent[2][1]).embeds[0].title, /· \$MOONCAT$/);
   const own = JSON.stringify({ embeds: [{ title: 'mine' }] });
   await webhookPassthrough(req(own), m, f); assert.equal(sent[3][1], own);                   // already a card: unchanged
   r = await worker.fetch(req(JSON.stringify({ content: '📣 @a called WIF\nx' })), env, ctx); assert.equal(r.status, 200);

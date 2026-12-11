@@ -246,10 +246,10 @@ async function register(env, f = fetch) {
 //   PUMP_CALLS_WEBHOOK  the #pump-calls webhook link (the one the Shortcut used before)
 const PUMP_WHO = { username: 'Odds & Ends · Pump Calls', avatar_url: 'https://raw.githubusercontent.com/WhiskeyGinger/prediction-contest/main/brand/avatars/frog.png' };
 const PUMP_KINDS = {
-  call:     { icon: '📣', label: 'New call',      color: 0xF2C230 },
+  call:     { icon: '📣', label: 'Call',      color: 0xF2C230 },
   market:   { icon: '🎯', label: 'Market call',   color: 0x5B8DEF },
   update:   { icon: '✏️', label: 'Call updated',  color: 0xE0962B },
-  popular:  { icon: '🔥', label: 'Popular coin',  color: 0xFF7A59 },
+  popular:  { icon: '🔥', label: 'New popular coin',  color: 0xFF7A59 },
   trending: { icon: '⚡', label: 'Trending',      color: 0x8BFF2E },
   aped:     { icon: '🦍', label: 'Traders aping', color: 0x8BFF2E },
   other:    { icon: '📣', label: 'Pump.fun',      color: 0xF2C230 },
@@ -277,18 +277,31 @@ export function parsePump(title, body) {
   return { kind, caller, coin, ticker, extra, body };
 }
 
+// 2026-12-11 (owner's job #2): the cards match the 🧪 TESTING cards in #graduates: same blue, a "🧪 TESTING · <TYPE> · $COIN"
+// title, the testing note first in the footer, and the coin's name in bold everywhere it appears (call line and quoted message).
+const PUMP_COLOR = 3447003;                                              // the 🎓 Graduates card blue
+const PUMP_TESTING_NOTE = '🧪 Testing: these calls are still being tested. Not advice.';
+const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function boldCoin(text, coin) {
+  if (!text || !coin) return text;
+  const bare = coin.replace(/^\$/, '');
+  return text.replace(new RegExp('(^|[^\\w$*])(\\$?' + escRe(bare) + ')(?![\\w*])', 'gi'), (_, pre, c) => `${pre}**${c}**`);
+}
+
 export function pumpCard(title, body, now = new Date()) {
   const p = parsePump(title, body), k = PUMP_KINDS[p.kind];
   const coin = p.coin ? (p.ticker ? '$' + p.coin.replace(/^\$/, '').toUpperCase() : p.coin) : null;
   const head = coin || clean(title) || 'Pump.fun';
   const lines = [];
-  if (p.caller) lines.push(`${p.kind === 'update' ? 'Updated by' : 'Called by'} **@${p.caller}**`);
+  if (p.caller && coin) lines.push(p.kind === 'update' ? `**@${p.caller}** updated their **${coin}** call` : `**@${p.caller}** called **${coin}**`);
+  else if (p.caller) lines.push(`Called by **@${p.caller}**`);
+  else if (coin) lines.push(`${k.icon} ${k.label}: **${coin}**`);
   if (p.extra) lines.push(`**${p.extra}**`);
-  if (p.body) lines.push('> ' + p.body.slice(0, 1500));
+  if (p.body) lines.push('> ' + boldCoin(p.body.slice(0, 1500), p.coin));
   if (!coin && clean(title) && !p.body) lines.push(clean(title));
-  const e = { author: { name: `${k.icon} ${k.label}`.toUpperCase() }, title: `${head}`.slice(0, 256), color: k.color,
+  const e = { title: `🧪 TESTING · ${k.icon} ${k.label.toUpperCase()} · ${head}`.slice(0, 256), color: PUMP_COLOR,
     description: lines.join('\n').slice(0, 4000) || undefined,
-    footer: { text: 'Odds & Ends · Pump Calls · from the Pump.fun app · research only, not advice' }, timestamp: now.toISOString() };
+    footer: { text: `${PUMP_TESTING_NOTE} · From the Pump.fun app · very high risk · not advice` }, timestamp: now.toISOString() };
   if (coin) {
     if (p.ticker) e.url = 'https://dexscreener.com/search?q=' + encodeURIComponent(p.coin.replace(/^\$/, ''));
     e.fields = [{ name: p.kind === 'market' ? 'Pick' : 'Coin', value: `**${coin}**`, inline: true }, { name: 'Type', value: `${k.icon} ${k.label}`, inline: true }];
