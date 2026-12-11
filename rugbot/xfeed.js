@@ -51,7 +51,7 @@ const note = (title, description, color = GOLD, eph = false) => ({ embeds: [{ ti
 const has = (perms, bit) => { try { return (BigInt(perms || '0') & bit) === bit; } catch { return false; } };
 const STATUS = {
   ok: '✅ coming through', waiting: '⏳ first check in a few minutes', blocked: '🚫 X is blocking reads of this account right now',
-  not_found: '❓ no such account (or it is private)', no_permission: '⚠️ the bot can\'t post in that channel', error: '⚠️ couldn\'t read it last time',
+  not_found: '❓ X shows no posts for it (wrong name, private, or a new account X hides from logged-out viewers)', no_permission: '⚠️ the bot can\'t post in that channel', error: '⚠️ couldn\'t read it last time',
 };
 
 // /xfeed — answered right away (type 4). i = Discord interaction.
@@ -97,15 +97,19 @@ export async function readAccount(a, f = fetch) {
   try { r = await f(FX.replace('%s', encodeURIComponent(a.handle)), { headers: { 'user-agent': 'OddsAndEnds-XFeed/1.0 (Discord bot)' } }); }
   catch { return { status: 'error' }; }
   if (r.status === 404) return { status: 'not_found' };
+  if (r.status === 204) return { status: 'ok', posts: [], newest: null };
   if (r.status === 401 || r.status === 403 || r.status === 429) return { status: 'blocked' };
   if (!r.ok) return { status: 'error' };
   let j; try { j = await r.json(); } catch { return { status: 'error' }; }
   if (j && j.code && j.code !== 200) return { status: j.code === 404 ? 'not_found' : 'blocked' };
   const all = ((j && j.results) || []).filter((x) => x && x.id && (!x.type || x.type === 'status'));
   const newest = all.reduce((m, x) => (!m || bigger(x.id, m) ? x.id : m), null);
-  if (!a.last_id) return { status: 'ok', posts: [], newest };                 // first look: start from the next post
+  // First look: post only what was posted after the account was added (no flood of old posts, but a first post made while
+  // the timeline was still empty or unreadable isn't lost). Fixed 2026-12-11: it used to skip everything on the first look.
+  const added = Date.parse(a.at || '') || Date.now();
+  const isNew = (x) => (a.last_id ? bigger(x.id, a.last_id) : (x.created_timestamp || 0) * 1000 > added);
   const own = (x) => !x.reposted_by && !x.replying_to && (!x.author || !x.author.screen_name || key(x.author.screen_name) === key(a.handle));
-  const fresh = all.filter((x) => bigger(x.id, a.last_id) && own(x) && (!a.only_coins || aboutCoins(x.text + ' ' + ((x.quote && x.quote.text) || ''))));
+  const fresh = all.filter((x) => isNew(x) && own(x) && (!a.only_coins || aboutCoins(x.text + ' ' + ((x.quote && x.quote.text) || ''))));
   fresh.sort((x, y) => (bigger(x.id, y.id) ? 1 : -1));
   return { status: 'ok', posts: fresh.slice(-XFEED_POSTS_PER_ACCOUNT), newest };
 }
