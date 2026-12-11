@@ -207,6 +207,13 @@ Deployed as Worker `rug-intel` (https://rug-intel.sphelps693.workers.dev), built
 Settings → Builds → Git repository `WhiskeyGinger/meme-radar`, branch `main`, path `rugbot`, deploy command `npx wrangler deploy`
 (`rugbot/wrangler.toml`). Every merge to `main` redeploys it.
 
+**🥃 X live feed · /xfeed (`rugbot/xfeed.js`, from 2026-12-11).** Admins type `/xfeed add account:<name>` (optional
+`only_coins`) in a channel and that X account's new posts are posted there by the Rug Intel bot; `/xfeed remove` and `/xfeed list`
+(shows whether X lets each account be read). The Worker's cron (every 2 min) reads FxTwitter's free API
+(`api.fxtwitter.com/2/profile/<name>/statuses`), skips replies and reposts, starts each new account from its next post, and keeps
+the list in the `XFeedStore` Durable Object. Status for the health board: `GET /xfeed.json`. Replaces the separate
+"Whisk3y Live Feed" Worker, whose code was never in a repo.
+
 **📣 #pump-calls relay (`rugbot/worker.js`, from 2026-12-11).** The owner's iPhone Shortcut forwards Pump.fun app notifications
 to `POST <worker>/pump` (header `X-Relay-Key`, JSON `{"title": …, "body": …}`) instead of straight to the channel. The Worker
 reads the coin out of the notification (`@x called BALLHOG`, `@x updated their POLYBEAR call`, `New popular coin: …`, `Now trending: …`,

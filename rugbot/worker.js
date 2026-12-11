@@ -12,6 +12,9 @@
 //   DISCORD_TOKEN           secret (Developer Portal → Bot → Reset Token); only used once, by /register
 // Then open https://<your worker>/register once, and set the Interactions Endpoint URL to https://<your worker>/
 
+import { XFEED, XFeedStore, xfeedAnswer, xfeedTick, xfeedStatus } from './xfeed.js';
+export { XFeedStore };
+
 const LIST_URL = 'https://raw.githubusercontent.com/WhiskeyGinger/meme-radar/wallets-data/flagged.json';
 const RUGCHECK_API = 'https://api.rugcheck.xyz/v1/tokens/%s/report';
 const API = 'https://discord.com/api/v10';
@@ -211,7 +214,7 @@ async function followUp(env, token, body, f = fetch) {
   });
 }
 
-export const COMMANDS = [COMMAND, FOLLOW];
+export const COMMANDS = [COMMAND, FOLLOW, XFEED];
 
 // Runs on the Worker's cron (wrangler.toml) so new commands appear without anyone opening /register: puts the commands only
 // when Discord's list is missing one of them.
@@ -229,7 +232,7 @@ async function register(env, f = fetch) {
   const r = await f(`${API}/applications/${env.DISCORD_APPLICATION_ID}/commands`, {
     method: 'PUT', headers: { 'content-type': 'application/json', authorization: 'Bot ' + env.DISCORD_TOKEN }, body: JSON.stringify(COMMANDS),
   });
-  return new Response(r.ok ? '✅ /rugcheck and /follow are registered. Now set the Interactions Endpoint URL in the Developer Portal.' : '❌ Discord said ' + r.status + ': ' + (await r.text()).slice(0, 300),
+  return new Response(r.ok ? '✅ /rugcheck, /follow and /xfeed are registered. Now set the Interactions Endpoint URL in the Developer Portal.' : '❌ Discord said ' + r.status + ': ' + (await r.text()).slice(0, 300),
     { status: r.ok ? 200 : 502, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 }
 
@@ -390,6 +393,8 @@ export default {
       const l = env.FOLLOW ? await getFollow(env) : { add: {}, removed: {} };
       return new Response(JSON.stringify(l), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
     }
+    if (req.method === 'GET' && url.pathname === '/xfeed.json')
+      return new Response(JSON.stringify(await xfeedStatus(env)), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
     if (req.method === 'GET') return new Response('🛡️ Rug Intel /rugcheck is running.', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
     const wh = url.pathname.match(WEBHOOK_PATH);
@@ -408,7 +413,14 @@ export default {
       try { return json({ type: 4, data: { allowed_mentions: { parse: [] }, ...(await followAnswer(i, env)) } }); }
       catch (e) { return json({ type: 4, data: { ...errorCard('The follow list couldn\'t be saved just now. Try again in a minute.'), flags: 64 } }); }
     }
+    if (i.type === 2 && i.data && i.data.name === XFEED.name) {
+      try { return json({ type: 4, data: { allowed_mentions: { parse: [] }, ...(await xfeedAnswer(i, env)) } }); }
+      catch (e) { return json({ type: 4, data: { ...errorCard('The X feed list couldn\'t be saved just now. Try again in a minute.'), flags: 64 } }); }
+    }
     return json({ type: 4, data: { content: 'Unknown command.', flags: 64 } });
   },
-  async scheduled(event, env, ctx) { ctx.waitUntil(ensureCommands(env).catch(() => false)); },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(xfeedTick(env).catch(() => null));                                // 🥃 X feed: every run (every 2 minutes)
+    if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 10 === 0) ctx.waitUntil(ensureCommands(env).catch(() => false));
+  },
 };
