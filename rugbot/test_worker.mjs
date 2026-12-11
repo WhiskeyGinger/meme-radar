@@ -125,3 +125,27 @@ console.log('✅ follow tests passed');
   assert.equal(viaWorker.status, 200);
   console.log('pump relay ok');
 }
+
+// 📣 #pump-calls: Shortcut posts to the Worker with its own webhook path
+{
+  const { splitNotification, webhookPassthrough } = await import('./worker.js');
+  assert.deepEqual(splitNotification('📣 @kryptokingg called BALLHOG\nLow key good\nPump test'), { title: '@kryptokingg called BALLHOG', body: 'Low key good' });
+  assert.deepEqual(splitNotification('🔥 New popular coin: MOONCAT\nMOONCAT is up 54x!\nPump test').title, 'New popular coin: MOONCAT');
+  const sent = []; const f = async (u, o) => { sent.push([u, o.body]); return new Response('{"id":"1"}'); };
+  const P = '/api/webhooks/123456789/abcdefghijklmnopqrstuvwxyz_-123';
+  const req = (body, ct = 'application/json') => new Request('https://w.example' + P + '?wait=true', { method: 'POST', body, headers: { 'content-type': ct } });
+  const m = P.match(/^\/api\/webhooks\/(\d+)\/(.+)$/);
+  let r = await webhookPassthrough(req(JSON.stringify({ content: '📣 @kryptokingg called BALLHOG\nLow key good\nPump test' })), m, f);
+  assert.equal(r.status, 200); assert.equal(sent[0][0], 'https://discord.com' + P + '?wait=true');
+  let card = JSON.parse(sent[0][1]); assert.equal(card.embeds[0].title, '$BALLHOG'); assert.equal(card.content, undefined);
+  await webhookPassthrough(req('content=' + encodeURIComponent('⚡ Now trending: MOONCAT\nhi\nPump test'), 'application/x-www-form-urlencoded'), m, f);
+  assert.equal(JSON.parse(sent[1][1]).embeds[0].title, '$MOONCAT');
+  await webhookPassthrough(req('🔥 54 traders aped into MOONCAT\n$151.8k flowed in', 'text/plain'), m, f);
+  assert.equal(JSON.parse(sent[2][1]).embeds[0].title, '$MOONCAT');
+  const own = JSON.stringify({ embeds: [{ title: 'mine' }] });
+  await webhookPassthrough(req(own), m, f); assert.equal(sent[3][1], own);                   // already a card: unchanged
+  r = await worker.fetch(req(JSON.stringify({ content: '📣 @a called WIF\nx' })), env, ctx); assert.equal(r.status, 200);
+  r = await worker.fetch(new Request('https://w.example/api/webhooks/1/short', { method: 'POST', body: '{}' }), env, ctx);
+  assert.notEqual(r.status, 200);                                                         // not a webhook link: not forwarded
+  console.log('pump passthrough ok');
+}

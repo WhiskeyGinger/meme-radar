@@ -314,6 +314,40 @@ export async function pumpRelay(req, env, f = fetch) {
   return r.ok ? say('Posted.', 200) : say('Discord said ' + r.status, 502);
 }
 
+// 📣 Easiest setup (2026-12-11): the Shortcut keeps its own Discord webhook link and only swaps the start of it,
+//   https://discord.com/api/webhooks/<id>/<token>  →  https://<worker>/api/webhooks/<id>/<token>
+// and keeps sending the same message. The Worker turns the message's text into the themed card and posts it to that same
+// webhook. No secrets to set: whoever holds a webhook link can post to it anyway, and the Worker only ever posts to
+// discord.com webhook links. A message that already has embeds or files is passed on unchanged.
+const WEBHOOK_PATH = /^\/api\/webhooks\/(\d{5,25})\/([A-Za-z0-9_\-]{20,120})\/?$/;
+const LEAD_SYMBOLS = /^[^\p{L}\p{N}@$#]+/u;                                  // a leading 📣 / 🔥 / ⚡ the Shortcut or app added
+
+export function splitNotification(content) {
+  const lines = String(content || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  while (lines.length > 1 && /^pump test$/i.test(lines[lines.length - 1])) lines.pop();   // the Shortcut's test label
+  const title = (lines.shift() || '').replace(LEAD_SYMBOLS, '').trim();
+  return { title, body: lines.join('\n') };
+}
+
+export async function webhookPassthrough(req, m, f = fetch) {
+  const hook = `https://discord.com/api/webhooks/${m[1]}/${m[2]}`;
+  const ct = req.headers.get('content-type') || ''; let content = '', raw = null, embeds = false;
+  if (ct.includes('multipart/form-data') || ct.includes('application/x-www-form-urlencoded')) {
+    const form = await req.formData(); const pj = form.get('payload_json');
+    const j = pj ? JSON.parse(pj) : {}; content = form.get('content') || j.content || '';
+    embeds = !!((j.embeds && j.embeds.length) || [...form.keys()].some((k) => k.startsWith('file')));
+    if (embeds) return new Response('Send messages with pictures straight to Discord.', { status: 400 });
+  } else {
+    raw = await req.text();
+    try { const j = JSON.parse(raw); content = j.content || ''; embeds = !!(j.embeds && j.embeds.length); }
+    catch { content = raw; }
+  }
+  const { title, body } = splitNotification(content);
+  const out = embeds || !title ? raw : JSON.stringify(pumpCard(title, body));
+  const r = await f(hook + '?wait=true', { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json' }, body: out });
+  return new Response(await r.text(), { status: r.status, headers: { 'content-type': 'application/json' } });
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -324,6 +358,8 @@ export default {
     }
     if (req.method === 'GET') return new Response('🛡️ Rug Intel /rugcheck is running.', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+    const wh = url.pathname.match(WEBHOOK_PATH);
+    if (wh) return webhookPassthrough(req, wh);                                       // 📣 #pump-calls: same link, Worker's domain
     if (url.pathname === '/pump') return pumpRelay(req, env);                         // 📣 #pump-calls relay (iPhone Shortcut)
     const body = await req.text();
     if (!(await verify(req, body, env.DISCORD_PUBLIC_KEY))) return new Response('Bad signature', { status: 401 });
