@@ -348,10 +348,44 @@ export async function webhookPassthrough(req, m, f = fetch) {
   return new Response(await r.text(), { status: r.status, headers: { 'content-type': 'application/json' } });
 }
 
+// 📰 Pump feed test page (2026-12-11): does Pump.fun answer this Worker? GitHub's servers get "Client not allowed", so the
+// Pump feed (followed callers' Pump.fun posts → #pump-feed) has been off since Dec 8. GET /pumpcheck asks Pump.fun for one
+// followed caller's posts and callouts and shows what came back (status and how many posts). Read-only, nothing is posted.
+const PUMP_TEST_WALLET = '69z4qTgQ5DBRTJvnQzx2h8jZhNsv5UgADotEwwKUm2JS';   // kryptokingg (built-in followed caller)
+export const PUMP_TEST_URLS = [
+  ['posts (replies)', 'https://frontend-api-v3.pump.fun/replies/user-replies/%s?limit=20&offset=0'],
+  ['posts (v3 replies)', 'https://frontend-api-v3.pump.fun/replies/%s?limit=20&offset=0'],
+  ['callouts (advanced)', 'https://advanced-api-v2.pump.fun/callout/list/%s?limit=20&sortBy=createdAt&sortOrder=desc'],
+  ['callouts (v3)', 'https://frontend-api-v3.pump.fun/callouts/user/%s?limit=20'],
+  ['profile', 'https://frontend-api-v3.pump.fun/users/%s'],
+];
+function countItems(j) {
+  let n = 0; const walk = (o) => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') {
+    if (['text', 'content', 'message', 'mint'].some((k) => typeof o[k] === 'string')) { n++; return; } Object.values(o).forEach(walk); } };
+  walk(j); return n;
+}
+export async function pumpCheck(f = fetch) {
+  const lines = ['📰 Pump feed test · does Pump.fun answer this Cloudflare Worker?', ''];
+  let ok = 0;
+  for (const [label, u] of PUMP_TEST_URLS) {
+    try {
+      const r = await f(u.replace('%s', PUMP_TEST_WALLET), { redirect: 'manual', headers: { accept: 'application/json', origin: 'https://pump.fun', referer: 'https://pump.fun/',
+        'user-agent': 'Mozilla/5.0 (compatible; OddsAndEnds-PumpFeed/1.0)' } });
+      const text = await r.text(); let items = null;
+      try { items = countItems(JSON.parse(text)); } catch {}
+      if (r.ok && items) ok++;
+      lines.push(`${r.ok && items ? '✅' : r.ok ? '🟡' : '❌'} ${label}: HTTP ${r.status}${items !== null ? ` · ${items} items` : ` · not JSON (${text.slice(0, 60).replace(/\s+/g, ' ')})`}`);
+    } catch (e) { lines.push(`❌ ${label}: ${e.name || 'error'}`); }
+  }
+  lines.push('', ok ? '✅ Pump.fun answers Cloudflare: the Pump feed can run from this Worker.' : '❌ Pump.fun did not give posts to Cloudflare either.');
+  return new Response(lines.join('\n'), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (req.method === 'GET' && url.pathname === '/register') return register(env);
+    if (req.method === 'GET' && url.pathname === '/pumpcheck') return pumpCheck();
     if (req.method === 'GET' && url.pathname === '/followed.json') {
       const l = env.FOLLOW ? await getFollow(env) : { add: {}, removed: {} };
       return new Response(JSON.stringify(l), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });

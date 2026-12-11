@@ -149,3 +149,14 @@ console.log('✅ follow tests passed');
   assert.notEqual(r.status, 200);                                                         // not a webhook link: not forwarded
   console.log('pump passthrough ok');
 }
+
+// 📰 /pumpcheck
+{
+  const { pumpCheck, PUMP_TEST_URLS } = await import('./worker.js');
+  let i = 0; const f = async () => (i++ === 0 ? new Response('[{"text":"gm","mint":"x"},{"text":"wif"}]') : new Response('Client not allowed', { status: 403 }));
+  const t = await (await pumpCheck(f)).text();
+  assert.match(t, /✅ posts \(replies\): HTTP 200 · 2 items/); assert.match(t, /❌ .*HTTP 403 · not JSON \(Client not allowed\)/);
+  assert.match(t, /can run from this Worker/); assert.equal(i, PUMP_TEST_URLS.length);
+  assert.match(await (await pumpCheck(async () => new Response('nope', { status: 404 }))).text(), /did not give posts/);
+  console.log('pumpcheck ok');
+}
