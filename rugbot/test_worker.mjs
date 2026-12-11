@@ -223,5 +223,18 @@ console.log('✅ follow tests passed');
   const r = await worker.fetch(await signed({ type: 2, ...ix('list') }), wenv, ctx);
   assert.match((await r.json()).data.embeds[0].title, /X feed · 1 account/);
   assert.ok(COMMANDS.some((c) => c.name === 'xfeed'));
+  // an account whose timeline was empty/unreadable when added still gets its first post (posted after it was added)
+  posts.length = 0; tl.newbie = null;
+  const fx2 = async (u, o = {}) => {
+    if (u.includes('/profile/newbie/')) return tl.newbie ? new Response(JSON.stringify({ code: 200, results: tl.newbie })) : new Response('{"code":404}', { status: 404 });
+    return fx(u, o);
+  };
+  await X.xfeedAnswer(ix('add', [['account', 'newbie']]), xenv);
+  await X.xfeedTick(xenv, fx2); assert.equal((await X.getFeed(xenv)).accounts.newbie.status, 'not_found');
+  const now = Math.floor(Date.now() / 1000) + 5;
+  tl.newbie = [st('51', 'my first post', { who: 'newbie', created_timestamp: now }), st('50', 'from last year', { who: 'newbie', created_timestamp: 1700000000 })];
+  await X.xfeedTick(xenv, fx2);
+  assert.deepEqual(posts.map((p) => p.embeds[0].description), ['my first post']);
+  await X.xfeedTick(xenv, fx2); assert.equal(posts.length, 1);
   console.log('xfeed ok');
 }
