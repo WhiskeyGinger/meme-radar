@@ -90,3 +90,38 @@ assert.equal(await ensureCommands(env, fake([COMMAND])), true); assert.equal(put
 assert.equal(await ensureCommands(env, fake(COMMANDS)), false); assert.equal(puts, 1);
 assert.equal(await ensureCommands({}, fake([])), false);
 console.log('✅ follow tests passed');
+
+// 📣 #pump-calls relay
+{
+  const { parsePump, pumpCard, pumpRelay } = await import('./worker.js');
+  const t = (title, body) => pumpCard(title, body).embeds[0];
+  assert.equal(t('@kryptokingg called BALLHOG', 'Low key good').title, '$BALLHOG');
+  assert.match(t('@kryptokingg called BALLHOG', 'Low key good').description, /Called by \*\*@kryptokingg\*\*/);
+  const up = t('@schoen updated their POLYBEAR call', 'POLYBEAR: live on twitch');
+  assert.equal(up.title, '$POLYBEAR'); assert.match(up.description, /> live on twitch/); assert.match(up.author.name, /UPDATED/);
+  assert.equal(t('New popular coin: MOONCAT', 'MOONCAT is up 54x!').title, '$MOONCAT');
+  assert.equal(t('Now trending: mooncat', 'x').title, '$MOONCAT');
+  assert.match(t('54 traders aped into MOONCAT', '$151.8k flowed in').description, /54 traders aped in/);
+  const mk = t('@cupsey', 'called Vikings · Vikings vs. Patriots at 63% · Almost 2x');
+  assert.equal(mk.title, 'Vikings'); assert.match(mk.author.name, /MARKET/); assert.equal(mk.url, undefined);
+  assert.equal(parsePump('@cupsey called Vikings · Vikings vs. Patriots at 63%', 'x').kind, 'market');
+  assert.equal(t('Something new', 'hello').title, 'Something new');
+  assert.deepEqual(pumpCard('a', 'b').allowed_mentions, { parse: [] });
+
+  const sent = []; const f = async (u, o) => { sent.push([u, JSON.parse(o.body)]); return new Response('{}'); };
+  const penv = { PUMP_RELAY_KEY: 'k3y', PUMP_CALLS_WEBHOOK: 'https://discord.com/api/webhooks/1/x' };
+  const post = (body, key = 'k3y') => new Request('https://w.example/pump', { method: 'POST', body, headers: key ? { 'x-relay-key': key } : {} });
+  assert.equal((await pumpRelay(post('{"title":"Now trending: MOONCAT","body":"hi"}', 'nope'), penv, f)).status, 401);
+  assert.equal((await pumpRelay(post('{"title":"x"}', null), penv, f)).status, 401);
+  assert.equal((await pumpRelay(post('{"title":"x"}'), {}, f)).status, 503);
+  assert.equal((await pumpRelay(post('{}'), penv, f)).status, 400);
+  assert.equal(sent.length, 0);
+  assert.equal((await pumpRelay(post('{"title":"Now trending: MOONCAT","body":"hi"}'), penv, f)).status, 200);
+  assert.equal((await pumpRelay(post('@kryptokingg called BALLHOG\nLow key good'), penv, f)).status, 200);
+  assert.equal(sent[0][0], 'https://discord.com/api/webhooks/1/x?wait=true');
+  assert.equal(sent[0][1].embeds[0].title, '$MOONCAT'); assert.equal(sent[1][1].embeds[0].title, '$BALLHOG');
+  assert.equal(sent[1][1].username, 'Odds & Ends · Pump Calls');
+  const viaWorker = await worker.fetch(post('{"title":"Now trending: X1","body":"y"}'), { ...env, ...penv }, ctx);
+  assert.equal(viaWorker.status, 200);
+  console.log('pump relay ok');
+}

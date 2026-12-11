@@ -233,6 +233,87 @@ async function register(env, f = fetch) {
     { status: r.ok ? 200 : 502, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 }
 
+// 📣 #pump-calls relay (added 2026-12-11, owner's ask "put the calls on our themed cards, easy to tell the coin's name").
+// The owner's iPhone Shortcut forwards each Pump.fun app notification here instead of straight to the channel's webhook:
+//   POST /pump   header X-Relay-Key: <PUMP_RELAY_KEY>   JSON body {"title": "...", "body": "..."}
+// The coin is read out of the notification ("@kryptokingg called BALLHOG", "Now trending: MOONCAT", "54 traders aped into
+// MOONCAT"…) and posted as an Odds & Ends themed card: the ticker is the headline, then the caller and the message.
+// A notification it can't read still posts, with the title as the headline. Set two secrets on the Worker:
+//   PUMP_RELAY_KEY      any long random text (also typed into the Shortcut)
+//   PUMP_CALLS_WEBHOOK  the #pump-calls webhook link (the one the Shortcut used before)
+const PUMP_WHO = { username: 'Odds & Ends · Pump Calls', avatar_url: 'https://raw.githubusercontent.com/WhiskeyGinger/prediction-contest/main/brand/avatars/frog.png' };
+const PUMP_KINDS = {
+  call:     { icon: '📣', label: 'New call',      color: 0xF2C230 },
+  market:   { icon: '🎯', label: 'Market call',   color: 0x5B8DEF },
+  update:   { icon: '✏️', label: 'Call updated',  color: 0xE0962B },
+  popular:  { icon: '🔥', label: 'Popular coin',  color: 0xFF7A59 },
+  trending: { icon: '⚡', label: 'Trending',      color: 0x8BFF2E },
+  aped:     { icon: '🦍', label: 'Traders aping', color: 0x8BFF2E },
+  other:    { icon: '📣', label: 'Pump.fun',      color: 0xF2C230 },
+};
+const TICKER = /^[A-Za-z0-9$][A-Za-z0-9_.\-]{0,19}$/;
+const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+
+export function parsePump(title, body) {
+  title = clean(title); body = clean(body);
+  let m, kind = 'other', caller = null, coin = null, extra = null;
+  const t = title.match(/^@?(\S+)$/) && /^called\s/i.test(body) ? `${title} ${body.split(/\s·\s|\n/)[0]}` : title;   // "@cupsey" + "called Vikings · …"
+  if ((m = t.match(/^@?(\S+) called (.+)$/i)))                    { kind = 'call'; caller = m[1]; coin = m[2]; }
+  else if ((m = t.match(/^@?(\S+) updated their (.+?) call$/i)))  { kind = 'update'; caller = m[1]; coin = m[2]; }
+  else if ((m = t.match(/^New popular coin:\s*(.+)$/i)))           { kind = 'popular'; coin = m[1]; }
+  else if ((m = t.match(/^Now trending:\s*(.+)$/i)))               { kind = 'trending'; coin = m[1]; }
+  else if ((m = t.match(/^([\d,.]+k?) traders aped into (.+)$/i))) { kind = 'aped'; coin = m[2]; extra = `${m[1]} traders aped in`; }
+  if (coin) {                                                        // "Vikings · Vikings vs. Patriots at 63%": coin, then the detail
+    const parts = coin.split(/\s·\s/); coin = parts[0].trim(); if (parts.length > 1) extra = parts.slice(1).join(' · ');
+  }
+  if (t !== title) body = body.replace(/^called\s+\S+(\s·\s)?/i, '').trim();
+  if (coin) body = body.replace(new RegExp('^\\$?' + coin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':\\s*', 'i'), '');   // "POLYBEAR: live on…"
+  const lead = (extra || body.split(/\s·\s/)[0] || '').slice(0, 120);                        // "Vikings vs. Patriots at 63%"
+  if (kind === 'call' && /\bvs\.?\s|\bat \d+(\.\d+)?%/i.test(lead)) kind = 'market';           // a prediction market, not a coin
+  const ticker = !!coin && kind !== 'market' && TICKER.test(coin);
+  return { kind, caller, coin, ticker, extra, body };
+}
+
+export function pumpCard(title, body, now = new Date()) {
+  const p = parsePump(title, body), k = PUMP_KINDS[p.kind];
+  const coin = p.coin ? (p.ticker ? '$' + p.coin.replace(/^\$/, '').toUpperCase() : p.coin) : null;
+  const head = coin || clean(title) || 'Pump.fun';
+  const lines = [];
+  if (p.caller) lines.push(`${p.kind === 'update' ? 'Updated by' : 'Called by'} **@${p.caller}**`);
+  if (p.extra) lines.push(`**${p.extra}**`);
+  if (p.body) lines.push('> ' + p.body.slice(0, 1500));
+  if (!coin && clean(title) && !p.body) lines.push(clean(title));
+  const e = { author: { name: `${k.icon} ${k.label}`.toUpperCase() }, title: `${head}`.slice(0, 256), color: k.color,
+    description: lines.join('\n').slice(0, 4000) || undefined,
+    footer: { text: 'Odds & Ends · Pump Calls · from the Pump.fun app · research only, not advice' }, timestamp: now.toISOString() };
+  if (coin) {
+    if (p.ticker) e.url = 'https://dexscreener.com/search?q=' + encodeURIComponent(p.coin.replace(/^\$/, ''));
+    e.fields = [{ name: p.kind === 'market' ? 'Pick' : 'Coin', value: `**${coin}**`, inline: true }, { name: 'Type', value: `${k.icon} ${k.label}`, inline: true }];
+    if (p.caller) e.fields.push({ name: 'Caller', value: '@' + p.caller, inline: true });
+  }
+  return { ...PUMP_WHO, allowed_mentions: { parse: [] }, embeds: [e] };
+}
+
+function sameKey(a, b) {
+  a = String(a || ''); b = String(b || ''); if (!a || !b || a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0;
+}
+
+export async function pumpRelay(req, env, f = fetch) {
+  const say = (msg, status) => new Response(JSON.stringify({ ok: status === 200, message: msg }), { status, headers: { 'content-type': 'application/json' } });
+  if (!env.PUMP_RELAY_KEY || !env.PUMP_CALLS_WEBHOOK) return say('Set PUMP_RELAY_KEY and PUMP_CALLS_WEBHOOK on the Worker first.', 503);
+  const key = req.headers.get('x-relay-key') || new URL(req.url).searchParams.get('key');
+  if (!sameKey(key, env.PUMP_RELAY_KEY)) return say('Wrong or missing key.', 401);
+  const raw = await req.text(); let title = '', body = '';
+  try { const j = JSON.parse(raw); title = j.title ?? j.Title ?? ''; body = j.body ?? j.Body ?? j.text ?? j.message ?? ''; }
+  catch { [title, ...body] = raw.split('\n'); body = body.join('\n'); }                    // plain text: first line is the title
+  if (!clean(title) && !clean(body)) return say('Empty notification.', 400);
+  if (!clean(title)) { [title, ...body] = clean(body).split(/\n/); body = body.join(' '); }
+  const r = await f(env.PUMP_CALLS_WEBHOOK + (env.PUMP_CALLS_WEBHOOK.includes('?') ? '&' : '?') + 'wait=true',
+    { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pumpCard(title, body)) });
+  return r.ok ? say('Posted.', 200) : say('Discord said ' + r.status, 502);
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -243,6 +324,7 @@ export default {
     }
     if (req.method === 'GET') return new Response('🛡️ Rug Intel /rugcheck is running.', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+    if (url.pathname === '/pump') return pumpRelay(req, env);                         // 📣 #pump-calls relay (iPhone Shortcut)
     const body = await req.text();
     if (!(await verify(req, body, env.DISCORD_PUBLIC_KEY))) return new Response('Bad signature', { status: 401 });
     const i = JSON.parse(body);

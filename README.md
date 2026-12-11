@@ -207,6 +207,14 @@ Deployed as Worker `rug-intel` (https://rug-intel.sphelps693.workers.dev), built
 Settings → Builds → Git repository `WhiskeyGinger/meme-radar`, branch `main`, path `rugbot`, deploy command `npx wrangler deploy`
 (`rugbot/wrangler.toml`). Every merge to `main` redeploys it.
 
+**📣 #pump-calls relay (`rugbot/worker.js`, from 2026-12-11).** The owner's iPhone Shortcut forwards Pump.fun app notifications
+to `POST <worker>/pump` (header `X-Relay-Key`, JSON `{"title": …, "body": …}`) instead of straight to the channel. The Worker
+reads the coin out of the notification (`@x called BALLHOG`, `@x updated their POLYBEAR call`, `New popular coin: …`, `Now trending: …`,
+`N traders aped into …`) and posts an Odds & Ends card to #pump-calls with the ticker as the headline (`$BALLHOG`), the type, the
+caller and the message. Prediction-market calls (`Vikings vs. Patriots at 63%`) show as 🎯 market calls without a `$`. Anything
+it can't read still posts, with the notification title as the headline. Secrets on the Worker: `PUMP_RELAY_KEY` (any long random
+text, also typed into the Shortcut) and `PUMP_CALLS_WEBHOOK` (the #pump-calls webhook link).
+
 **📌 /follow (`rugbot/worker.js`, from 2026-12-08).** In 🧠 smart-trades or 📣 call-check (the command answers only there):
 `/follow add wallet:<address> name:<name>`, `/follow remove wallet:<address or name>`, `/follow list`. The list is kept in the
 Worker's `FollowList` Durable Object (declared in `wrangler.toml`, no setup) and served at `<worker>/followed.json`;
