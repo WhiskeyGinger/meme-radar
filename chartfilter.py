@@ -174,9 +174,14 @@ def rug_checks(rc):
     checks.append(('Danger: '+', '.join(danger[:2]) if danger else 'No RugCheck dangers',not danger))
     return checks
 
+def one_pool(payload):
+    """GeckoTerminal's single-pool answer has data as one object, not a list; R.pools reads lists."""
+    if isinstance((payload or {}).get('data'),dict): payload=dict(payload,data=[payload['data']])
+    return payload or {}
+
 def judge(m, v, now, fetch, log=print, rpc=_rpc, helius=None):
     """One graduate through every filter. Returns {'ok','checks','p'} or None when it can't be judged yet."""
-    try: live=R.pools(fetch(GT+'pools/%s?include=base_token,dex'%v['pool']))
+    try: live=R.pools(one_pool(fetch(GT+'pools/%s?include=base_token,dex'%v['pool'])))
     except Exception as e: log('pool error',v['symbol'],type(e).__name__); return None
     finally: pause()
     if not live: return None
