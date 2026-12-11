@@ -1,0 +1,157 @@
+// 🥃 X live feed · /xfeed (added 2026-12-11, owner's ask: "a way to add X accounts from the channel").
+//
+//   /xfeed add account:<name> [only_coins:true]   follow an X account; its new posts go to the channel you typed it in
+//   /xfeed remove account:<name>                  stop following it
+//   /xfeed list                                   who's followed, where they post, and whether X is letting us read them
+//
+// Only server admins see and can use the command (default_member_permissions = Administrator, checked again here).
+// The list lives in a Durable Object (XFeedStore, declared in wrangler.toml, nothing to set up). The Worker's cron reads each
+// account's newest posts from FxTwitter's free API (api.fxtwitter.com/2/profile/<name>/statuses, no key) and the bot posts
+// them with DISCORD_TOKEN (already set for /rugcheck). Replies and reposts are skipped; only_coins keeps just posts about
+// coins/crypto. A newly added account starts from its next post (no flood of old ones). Read-only: nothing is traded.
+
+const API = 'https://discord.com/api/v10';
+const FX = 'https://api.fxtwitter.com/2/profile/%s/statuses?count=20';
+const GOLD = 0xF2C230, GREEN = 0x3BA55C, RED = 0xE03C3C, AMBER = 0xE0962B;
+const FOOTER = 'Whisk3y · live X feed · not advice';
+const HANDLE = /^[A-Za-z0-9_]{1,15}$/;
+export const XFEED_MAX = 25;          // accounts
+export const XFEED_PER_RUN = 12;      // accounts checked per cron run (round robin), well under the Worker's subrequest limit
+export const XFEED_POSTS_PER_ACCOUNT = 4;
+const ADMIN = 8n, VIEW = 1024n, SEND = 2048n, EMBED = 16384n;
+
+export const XFEED = {
+  name: 'xfeed', type: 1, contexts: [0], default_member_permissions: '8',
+  description: 'Add, remove or list the X accounts in the live X feed',
+  options: [
+    { type: 1, name: 'add', description: 'Follow an X account; its new posts go to this channel', options: [
+      { type: 3, name: 'account', description: 'X username, e.g. elonmusk (no @ needed)', required: true, max_length: 40 },
+      { type: 5, name: 'only_coins', description: 'Only post its coin/crypto posts (default: every post)' }] },
+    { type: 1, name: 'remove', description: 'Stop following an X account', options: [
+      { type: 3, name: 'account', description: 'X username', required: true, max_length: 40 }] },
+    { type: 1, name: 'list', description: 'Show the followed X accounts and whether each one is coming through' },
+  ],
+};
+
+export class XFeedStore {
+  constructor(state) { this.state = state; }
+  async fetch(req) {
+    let s = (await this.state.storage.get('feed')) || { accounts: {}, next: 0 };
+    if (req.method === 'POST') { s = await req.json(); await this.state.storage.put('feed', s); }
+    return new Response(JSON.stringify(s), { headers: { 'content-type': 'application/json' } });
+  }
+}
+const stub = (env) => env.XFEED.get(env.XFEED.idFromName('main'));
+export async function getFeed(env) { const s = await (await stub(env).fetch('https://do/')).json(); s.accounts = s.accounts || {}; return s; }
+export async function putFeed(env, s) { await stub(env).fetch('https://do/', { method: 'POST', body: JSON.stringify(s) }); }
+
+export const handleOf = (v) => String(v || '').trim().replace(/^https?:\/\/(www\.)?(x|twitter)\.com\//i, '').replace(/^@/, '').split(/[/?#]/)[0];
+const key = (h) => h.toLowerCase();
+const note = (title, description, color = GOLD, eph = false) => ({ embeds: [{ title, description, color, footer: { text: FOOTER } }], ...(eph ? { flags: 64 } : {}) });
+const has = (perms, bit) => { try { return (BigInt(perms || '0') & bit) === bit; } catch { return false; } };
+const STATUS = {
+  ok: '✅ coming through', waiting: '⏳ first check in a few minutes', blocked: '🚫 X is blocking reads of this account right now',
+  not_found: '❓ no such account (or it is private)', no_permission: '⚠️ the bot can\'t post in that channel', error: '⚠️ couldn\'t read it last time',
+};
+
+// /xfeed — answered right away (type 4). i = Discord interaction.
+export async function xfeedAnswer(i, env) {
+  if (!has(i.member && i.member.permissions, ADMIN)) return note('🥃 X feed', 'Only server admins can change the X feed.', AMBER, true);
+  const sub = (i.data.options || [])[0] || {}; const opt = (k) => ((sub.options || []).find((o) => o.name === k) || {}).value;
+  const who = ((i.member && i.member.user) || {}).username || 'admin';
+  const s = await getFeed(env);
+  if (sub.name === 'list') {
+    const rows = Object.values(s.accounts).sort((a, b) => a.handle.localeCompare(b.handle)).map((a) =>
+      `**@${a.handle}** → <#${a.channel}>${a.only_coins ? ' · coin posts only' : ''} · ${STATUS[a.status || 'waiting'] || a.status}`);
+    return note(`🥃 X feed · ${rows.length} account${rows.length === 1 ? '' : 's'}`,
+      ((rows.join('\n') || 'No accounts yet.') + '\n\nAdd one: `/xfeed add account:<name>` in the channel it should post to.').slice(0, 4000));
+  }
+  const h = handleOf(opt('account'));
+  if (!HANDLE.test(h)) return note('🥃 X feed', 'That doesn\'t look like an X username (letters, numbers and _ only, up to 15).', AMBER, true);
+  if (sub.name === 'add') {
+    const ap = i.app_permissions;
+    if (ap !== undefined && !(has(ap, VIEW) && has(ap, SEND) && has(ap, EMBED)))
+      return note('🥃 X feed', `The bot can't post in this channel yet. Channel settings → Permissions → add the bot and allow **View Channel**, **Send Messages** and **Embed Links**, then run this again.`, AMBER, true);
+    const old = s.accounts[key(h)];
+    if (!old && Object.keys(s.accounts).length >= XFEED_MAX) return note('🥃 X feed', `The feed is full (${XFEED_MAX} accounts). Remove one first.`, AMBER, true);
+    s.accounts[key(h)] = { ...(old || { status: 'waiting', last_id: null }), handle: h, channel: i.channel_id, only_coins: !!opt('only_coins'), by: who, at: new Date().toISOString() };
+    await putFeed(env, s);
+    return note(`🥃 Now following @${h}`, `Its new posts will show up here within a few minutes${opt('only_coins') ? ' (only the ones about coins/crypto)' : ''}. Replies and reposts are skipped.\nIf X blocks this account, \`/xfeed list\` will say so.`, GREEN);
+  }
+  if (sub.name === 'remove') {
+    const a = s.accounts[key(h)];
+    if (!a) return note('🥃 X feed', `@${h} isn't in the feed. \`/xfeed list\` shows who is.`, AMBER, true);
+    delete s.accounts[key(h)]; await putFeed(env, s);
+    return note(`🚫 Stopped following @${a.handle}`, 'No more posts from this account.', RED);
+  }
+  return note('🥃 X feed', 'Unknown option.', AMBER, true);
+}
+
+const COIN_WORDS = /(\$[A-Za-z][A-Za-z0-9]{1,9}\b)|\b(crypto|coin|coins|memecoin|meme coin|token|tokens|solana|sol|pump\.?fun|pumpfun|bitcoin|btc|ethereum|eth|doge|dogecoin|degen|airdrop|blockchain|onchain|on-chain|dex|ca)\b|\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/i;
+export const aboutCoins = (text) => COIN_WORDS.test(text || '');
+const bigger = (a, b) => { try { return BigInt(a) > BigInt(b); } catch { return String(a) > String(b); } };
+
+// One account's newest posts from FxTwitter → { status, posts (oldest first, new since last_id) , newest }
+export async function readAccount(a, f = fetch) {
+  let r;
+  try { r = await f(FX.replace('%s', encodeURIComponent(a.handle)), { headers: { 'user-agent': 'OddsAndEnds-XFeed/1.0 (Discord bot)' } }); }
+  catch { return { status: 'error' }; }
+  if (r.status === 404) return { status: 'not_found' };
+  if (r.status === 401 || r.status === 403 || r.status === 429) return { status: 'blocked' };
+  if (!r.ok) return { status: 'error' };
+  let j; try { j = await r.json(); } catch { return { status: 'error' }; }
+  if (j && j.code && j.code !== 200) return { status: j.code === 404 ? 'not_found' : 'blocked' };
+  const all = ((j && j.results) || []).filter((x) => x && x.id && (!x.type || x.type === 'status'));
+  const newest = all.reduce((m, x) => (!m || bigger(x.id, m) ? x.id : m), null);
+  if (!a.last_id) return { status: 'ok', posts: [], newest };                 // first look: start from the next post
+  const own = (x) => !x.reposted_by && !x.replying_to && (!x.author || !x.author.screen_name || key(x.author.screen_name) === key(a.handle));
+  const fresh = all.filter((x) => bigger(x.id, a.last_id) && own(x) && (!a.only_coins || aboutCoins(x.text + ' ' + ((x.quote && x.quote.text) || ''))));
+  fresh.sort((x, y) => (bigger(x.id, y.id) ? 1 : -1));
+  return { status: 'ok', posts: fresh.slice(-XFEED_POSTS_PER_ACCOUNT), newest };
+}
+
+export function xCard(a, x) {
+  const lines = [String(x.text || '').slice(0, 1800)];
+  if (x.quote && x.quote.text) lines.push('', `> **@${(x.quote.author && x.quote.author.screen_name) || '?'}:** ${String(x.quote.text).replace(/\s+/g, ' ').slice(0, 300)}`);
+  const url = x.url || `https://x.com/${a.handle}/status/${x.id}`;
+  const e = { title: `🥃 X LIVE FEED · @${(x.author && x.author.screen_name) || a.handle}`, url, color: GOLD,
+    description: lines.join('\n').trim().slice(0, 4000) || '(post with media only)',
+    fields: [{ name: 'Source', value: `X / @${a.handle}`, inline: false }, { name: 'Original post', value: `[View on X](${url})`, inline: false }],
+    footer: { text: FOOTER } };
+  const img = ((x.media && (x.media.photos || x.media.all)) || []).find((m) => m && m.url && (!m.type || m.type === 'photo'));
+  if (img) e.image = { url: img.url };
+  if (x.created_timestamp) e.timestamp = new Date(x.created_timestamp * 1000).toISOString();
+  return { embeds: [e], allowed_mentions: { parse: [] } };
+}
+
+// Cron: check up to XFEED_PER_RUN accounts (round robin) and post their new posts. Returns a small log.
+export async function xfeedTick(env, f = fetch) {
+  if (!env.XFEED || !env.DISCORD_TOKEN) return { skipped: true };
+  const s = await getFeed(env); const keys = Object.keys(s.accounts).sort();
+  if (!keys.length) return { accounts: 0 };
+  const start = (s.next || 0) % keys.length, pick = [];
+  for (let n = 0; n < Math.min(XFEED_PER_RUN, keys.length); n++) pick.push(keys[(start + n) % keys.length]);
+  s.next = (start + pick.length) % keys.length;
+  let sent = 0;
+  for (const k of pick) {
+    const a = s.accounts[k]; const got = await readAccount(a, f);
+    a.status = got.status; a.checked_at = new Date().toISOString();
+    if (got.status !== 'ok') continue;
+    for (const x of got.posts) {
+      const r = await f(`${API}/channels/${a.channel}/messages`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bot ' + env.DISCORD_TOKEN }, body: JSON.stringify(xCard(a, x)) }).catch(() => null);
+      if (r && (r.status === 403 || r.status === 404)) { a.status = 'no_permission'; break; }
+      if (!r || !r.ok) break;                                                  // try this post again next run
+      a.last_id = x.id; sent++;
+    }
+    if (got.newest && a.status === 'ok' && (!a.last_id || !got.posts.length)) a.last_id = !a.last_id || bigger(got.newest, a.last_id) ? got.newest : a.last_id;
+    if (a.status === 'ok') a.ok_at = a.checked_at;
+  }
+  await putFeed(env, s);
+  return { accounts: keys.length, checked: pick.length, sent };
+}
+
+// GET /xfeed.json — read-only status for the health board (no channel ids).
+export async function xfeedStatus(env) {
+  const s = env.XFEED ? await getFeed(env) : { accounts: {} };
+  return Object.values(s.accounts).map((a) => ({ handle: a.handle, status: a.status || 'waiting', checked_at: a.checked_at || null, ok_at: a.ok_at || null, only_coins: !!a.only_coins }));
+}

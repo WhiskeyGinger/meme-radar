@@ -160,3 +160,68 @@ console.log('✅ follow tests passed');
   assert.match(await (await pumpCheck(async () => new Response('nope', { status: 404 }))).text(), /did not give posts/);
   console.log('pumpcheck ok');
 }
+
+// 🥃 /xfeed
+{
+  const X = await import('./xfeed.js');
+  class Storage { constructor() { this.m = new Map(); } async get(k) { return this.m.get(k); } async put(k, v) { this.m.set(k, structuredClone(v)); } }
+  const store = new X.XFeedStore({ storage: new Storage() });
+  const xenv = { DISCORD_TOKEN: 'tok', XFEED: { idFromName: () => 'id', get: () => ({ fetch: (u, o) => store.fetch(new Request(u, o)) }) } };
+  const ALL = (1n << 50n) - 1n;
+  const ix = (sub, opts = [], perms = ALL, app = ALL) => ({ channel_id: '555', app_permissions: String(app), member: { permissions: String(perms), user: { username: 'owner' } },
+    data: { name: 'xfeed', options: [{ name: sub, options: opts.map(([name, value]) => ({ name, value })) }] } });
+  // only admins
+  assert.equal((await X.xfeedAnswer(ix('add', [['account', 'elonmusk']], 2048n), xenv)).flags, 64);
+  assert.equal(X.XFEED.default_member_permissions, '8');
+  // bot can't post here → tells how to fix, nothing saved
+  const noperm = await X.xfeedAnswer(ix('add', [['account', 'elonmusk']], ALL, 1024n), xenv);
+  assert.match(noperm.embeds[0].description, /Send Messages/); assert.equal((await X.getFeed(xenv)).accounts.elonmusk, undefined);
+  // bad name
+  assert.equal((await X.xfeedAnswer(ix('add', [['account', 'not a name!']]), xenv)).flags, 64);
+  assert.equal(X.handleOf('https://x.com/ElonMusk/status/1'), 'ElonMusk'); assert.equal(X.handleOf('@Tyrelle_AB'), 'Tyrelle_AB');
+  // add two
+  assert.match((await X.xfeedAnswer(ix('add', [['account', '@ElonMusk'], ['only_coins', true]]), xenv)).embeds[0].title, /Now following @ElonMusk/);
+  await X.xfeedAnswer(ix('add', [['account', 'TyrelleAB']]), xenv);
+  let feed = await X.getFeed(xenv);
+  assert.deepEqual(Object.keys(feed.accounts).sort(), ['elonmusk', 'tyrelleab']); assert.equal(feed.accounts.elonmusk.only_coins, true); assert.equal(feed.accounts.elonmusk.channel, '555');
+
+  // cron: first look records the newest post without posting; later only new own posts go out, oldest first
+  const posts = []; let tl = { elonmusk: [], tyrelleab: [] }; let blocked = false;
+  const st = (id, text, extra = {}) => ({ type: 'status', id, text, url: 'https://x.com/a/status/' + id, author: { screen_name: extra.who || 'TyrelleAB' }, created_timestamp: 1765400000, ...extra });
+  const fx = async (u, o = {}) => {
+    if (u.startsWith('https://api.fxtwitter.com/')) {
+      const h = decodeURIComponent(u.split('/profile/')[1].split('/')[0]).toLowerCase();
+      if (h === 'elonmusk' && blocked) return new Response('{}', { status: 403 });
+      return new Response(JSON.stringify({ code: 200, results: tl[h] }));
+    }
+    if (u.includes('/channels/555/messages')) { posts.push(JSON.parse(o.body)); return new Response('{}'); }
+    throw new Error(u);
+  };
+  tl.tyrelleab = [st('100', 'old one')]; tl.elonmusk = [st('900', 'old', { who: 'elonmusk' })];
+  assert.equal((await X.xfeedTick(xenv, fx)).sent, 0); assert.equal(posts.length, 0);
+  tl.tyrelleab = [st('103', 'third'), st('102', 'a reply', { replying_to: { screen_name: 'x' } }), st('101', 'second'), st('100', 'old one')];
+  tl.elonmusk = [st('902', 'Cybercab rides are $5', { who: 'elonmusk' }), st('901', 'buying more $DOGE', { who: 'elonmusk' }), st('900', 'old', { who: 'elonmusk' })];
+  const log = await X.xfeedTick(xenv, fx);
+  assert.equal(log.sent, 3);
+  assert.deepEqual(posts.map((p) => p.embeds[0].description), ['buying more $DOGE', 'second', 'third']);
+  assert.equal(posts[0].embeds[0].title, '🥃 X LIVE FEED · @elonmusk'); assert.deepEqual(posts[0].allowed_mentions, { parse: [] });
+  assert.equal(posts[1].embeds[0].fields[1].value, '[View on X](https://x.com/a/status/101)');
+  assert.equal((await X.xfeedTick(xenv, fx)).sent, 0);                                       // nothing new: nothing posted twice
+  // X blocks an account → list says so
+  blocked = true; await X.xfeedTick(xenv, fx);
+  const list = await X.xfeedAnswer(ix('list'), xenv);
+  assert.match(list.embeds[0].description, /\*\*@ElonMusk\*\* → <#555> · coin posts only · 🚫 X is blocking/);
+  assert.match(list.embeds[0].description, /\*\*@TyrelleAB\*\* → <#555> · ✅ coming through/);
+  assert.deepEqual((await X.xfeedStatus(xenv)).map((a) => a.status).sort(), ['blocked', 'ok']);
+  // remove
+  assert.match((await X.xfeedAnswer(ix('remove', [['account', 'elonmusk']]), xenv)).embeds[0].title, /Stopped following @ElonMusk/);
+  assert.equal((await X.xfeedAnswer(ix('remove', [['account', 'elonmusk']]), xenv)).flags, 64);
+  assert.ok(X.aboutCoins('new $PEPE launch') && X.aboutCoins('Solana is fast') && !X.aboutCoins('All Cybercab rides in Miami are $5'));
+
+  // through the Worker: signed /xfeed interaction answers; cron runs the feed
+  const wenv = { ...env, ...xenv };
+  const r = await worker.fetch(await signed({ type: 2, ...ix('list') }), wenv, ctx);
+  assert.match((await r.json()).data.embeds[0].title, /X feed · 1 account/);
+  assert.ok(COMMANDS.some((c) => c.name === 'xfeed'));
+  console.log('xfeed ok');
+}
