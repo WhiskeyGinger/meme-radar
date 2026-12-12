@@ -1,0 +1,20 @@
+{
+ "name": "Mitch's",
+ "version": "v1",
+ "version_text": "buy a forming floor; sell half at 2x (money back), moonbag rides to 10x or 14 days; \u221250% stop before that",
+ "scoreboard": {
+  "version": "v1",
+  "trades": 23,
+  "open": 3,
+  "closed": 20,
+  "wins": 0,
+  "win_rate": 0.0,
+  "avg_return": -0.7093,
+  "money_back": 2,
+  "pnl": -141.86,
+  "open_pnl": 5.9,
+  "best": -0.5160313802739707
+ },
+ "last_run": "2026-12-12T19:56:39.942376+00:00",
+ "paper_only": true
+}
