@@ -62,9 +62,8 @@ jobs:
           BOT_DRYRUN: ${{ vars.BOT_DRYRUN || 'on' }}             # 🤖 bot dry run: read-only quotes on every BUY/SELL (botsim.py)
           DISCORD_BOT_WEBHOOK: ${{ secrets.DISCORD_BOT_WEBHOOK }}   # optional: private 🤖 bot dry run channel
           DISCORD_ULTIMATE_DATA_WEBHOOK: ${{ secrets.DISCORD_ULTIMATE_DATA_WEBHOOK }}   # optional private research feed
-          DISCORD_WHISK3Y_SCANNER_WEBHOOK: ${{ secrets.DISCORD_WHISK3Y_SCANNER_WEBHOOK }}   # optional: 🥃 Whisk3y Meme Scanner channel (lab board)
-          DISCORD_ULTIMATE_DATA_WEBHOOK: ${{ secrets.DISCORD_ULTIMATE_DATA_WEBHOOK }}
-          DISCORD_SHOEN_WEBHOOK: ${{ secrets.DISCORD_SHOEN_WEBHOOK }}   # optional: 🥃 Grads + Shoen practice channel (test lab)
+          DISCORD_WHISK3Y_SCANNER_WEBHOOK: ${{ secrets.DISCORD_WHISK3Y_SCANNER_WEBHOOK }}   # optional: 🥃 Whisk3y Meme Scanner channel (lab board)          
+         DISCORD_SHOEN_WEBHOOK: ${{ secrets.DISCORD_SHOEN_WEBHOOK }}   # optional: 🥃 Grads + Shoen practice channel (test lab)
           DISCORD_SMART_TRADES_WEBHOOK: ${{ secrets.DISCORD_SMART_TRADES_WEBHOOK }}   # optional: 🧠 smart trades feed (private); without it the feed is off
           DISCORD_CALL_CHECK_WEBHOOK: ${{ secrets.DISCORD_CALL_CHECK_WEBHOOK }}       # optional: 📣 call check on pinned wallets (private); needs the feed on too
           DISCORD_SPEED_WEBHOOK: ${{ secrets.DISCORD_SPEED_WEBHOOK }}                 # optional: ⏱️ speed-check channel for the daily speed report (private)
