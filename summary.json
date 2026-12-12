@@ -1,0 +1,21 @@
+{
+ "version": "v2",
+ "version_text": "Murad's checklist: buy when a screened coin's holders climb while its price is flat, hold a year, no stop loss",
+ "scoreboard": {
+  "version": "v2",
+  "trades": 0,
+  "open": 0,
+  "closed": 0,
+  "wins": 0,
+  "avg_return": null,
+  "avg_vs_sol": null,
+  "pnl": 0,
+  "open_avg_return": null,
+  "open_avg_vs_sol": null,
+  "open_pnl": 0
+ },
+ "last_run": "2026-12-12T07:53:13.009097+00:00",
+ "passing": [],
+ "buy_trigger": [],
+ "paper_only": true
+}
