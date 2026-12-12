@@ -1,0 +1,55 @@
+{
+ "name": "Chart Filter",
+ "version": "v1",
+ "version_text": "graduates with real charts, 4+ SOL fees, no Mayhem; sell at +50%, \u221230% or after 30 minutes",
+ "filters": [
+  [
+   "\ud83c\udf93 Tab",
+   "Graduated (finished the bonding curve)"
+  ],
+  [
+   "\u26d3\ufe0f Chain",
+   "Solana"
+  ],
+  [
+   "\ud83d\ude80 Launchpads",
+   "Pump.fun \u00b7 Stonk.fun \u00b7 Raydium LaunchLab"
+  ],
+  [
+   "\ud83d\udcb0 Market cap",
+   "$10K or more"
+  ],
+  [
+   "\u26fd Global fees",
+   "4+ SOL paid (cuts fake, bot-made charts)"
+  ],
+  [
+   "\ud83d\ude48 Mayhem Mode",
+   "Hidden"
+  ],
+  [
+   "\ud83d\udcc9 Flat charts",
+   "Skipped: no real dip or movement = no call"
+  ],
+  [
+   "\ud83d\udcc8 Buy",
+   "Coins with real chart movement: real dips that get bought back, many buyers"
+  ]
+ ],
+ "scoreboard": {
+  "version": "v1",
+  "trades": 0,
+  "open": 0,
+  "closed": 0,
+  "wins": 0,
+  "losses": 0,
+  "win_rate": null,
+  "avg_return": null,
+  "pnl": 0,
+  "open_pnl": 0,
+  "best": null,
+  "worst": null
+ },
+ "last_run": "2026-12-12T20:03:00.643566+00:00",
+ "paper_only": true
+}
