@@ -1,0 +1,16 @@
+{
+ "updated": "2026-12-12T20:12:22.253230+00:00",
+ "rule": "5+ coins that ran 2x at a 40%+ runner rate, \u226425% collapsed",
+ "smart": [],
+ "watch": [],
+ "detail": {},
+ "coverage": {
+  "coins": 263,
+  "decided": 263,
+  "runners": 33,
+  "collapsed": 186,
+  "flat": 44,
+  "runner_rate": 0.1255,
+  "following": 0
+ }
+}

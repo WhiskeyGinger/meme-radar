@@ -1,0 +1,70 @@
+{
+ "updated": "2026-12-12T20:12:22.824759+00:00",
+ "rule": "2+ good coins at a 20%+ hit rate, under 80% dead",
+ "proven": [
+  "T1faJF769TsckA97cWdLiJDrJuuXkWty1jUt8ni8gvz"
+ ],
+ "flagged": [
+  "Fyod7DTnRkNALxUDJAdMpKDxHs2CU32bRqv2GRNnRUWE",
+  "FcSCwPNo9jEi6T2hpJyS6Qyf7gnbCQBMRp9j4EQq4G58",
+  "4PQ6do9VJsezttTJzxHM2JRbzy3Bwo9p9kuXzs7wLJWZ",
+  "F58wwimCdcgNsD2S8KshXPQaPLmiuxGn78GfLsyNpNKK"
+ ],
+ "detail": {
+  "T1faJF769TsckA97cWdLiJDrJuuXkWty1jUt8ni8gvz": {
+   "coins": 2,
+   "good": 2,
+   "hits": 0,
+   "runs": 2,
+   "dead": 0,
+   "rugs": 0,
+   "best": 0,
+   "rate": 1.0
+  },
+  "Fyod7DTnRkNALxUDJAdMpKDxHs2CU32bRqv2GRNnRUWE": {
+   "coins": 14,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 12,
+   "rugs": 1,
+   "best": 857378.93,
+   "rate": 0.0
+  },
+  "FcSCwPNo9jEi6T2hpJyS6Qyf7gnbCQBMRp9j4EQq4G58": {
+   "coins": 33,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 31,
+   "rugs": 1,
+   "best": 2221.61,
+   "rate": 0.0
+  },
+  "4PQ6do9VJsezttTJzxHM2JRbzy3Bwo9p9kuXzs7wLJWZ": {
+   "coins": 7,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 6,
+   "rugs": 1,
+   "best": 1773.06,
+   "rate": 0.0
+  },
+  "F58wwimCdcgNsD2S8KshXPQaPLmiuxGn78GfLsyNpNKK": {
+   "coins": 7,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 6,
+   "rugs": 1,
+   "best": 1738.32,
+   "rate": 0.0
+  }
+ },
+ "coverage": {
+  "creators": 133,
+  "history_checked": 8,
+  "coins": 144
+ }
+}
