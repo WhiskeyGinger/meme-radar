@@ -18,6 +18,7 @@ import pumpfeed as PF                                          # 📰 pump feed:
 import calls as CALLS                                           # 📣 call check: pinned wallets' sells and Pump.fun callouts, see calls.py
 import live as LIVE                                              # ⚡ live trade alerts (WebSocket), see live.py
 import shoen as SH                                              # 🥃 Grads + Shoen: Graduates + Shoen's copycat rules (practice), see shoen.py
+import ultimate_bridge as UB
 import speed as SPD                                             # ⏱️ speed: delay from trade to Discord post, see speed.py
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
@@ -132,6 +133,8 @@ def pools(payload):
                     'mcap':num(a.get('market_cap_usd')) or num(a.get('fdv_usd')),'vol_h1':num(vol.get('h1')),'buys':int(num(tx.get('buys'))),
                     'sells':int(num(tx.get('sells'))),'buyers':int(num(tx.get('buyers'))),'born':born,
                     'chg_h1':num((a.get('price_change_percentage') or {}).get('h1')),'dex':dex,
+                    'bridge_cap':UB.number(a.get('market_cap_usd')), 'bridge_fdv':UB.number(a.get('fdv_usd')),
+                    'bridge_reserve':UB.number(a.get('reserve_in_usd')), 'bridge_vol5':UB.number(vol.get('m5')),
                     'chg_m5':num((a.get('price_change_percentage') or {}).get('m5')),
                     'buys15':int(num(t15.get('buys'))),'sells15':int(num(t15.get('sells'))),'buyers15':int(num(t15.get('buyers'))),'vol15':num(vol.get('m15'))})
     return [p for p in out if p['mint'] and p['mint']!='So11111111111111111111111111111111111111112']
@@ -476,7 +479,7 @@ def grad_budget(s, now):
     if len(used)>=GRAD_LOOKUPS: return False
     used.append(now.isoformat()); return True
 
-def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
+def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=None):
     """Judge tracked graduates once their BOOST window is over. Returns alerts posted."""
     clock=clock or (lambda: now)
     g=s.get('grads') or {}; posts=0
@@ -494,6 +497,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
     lookups=0
     for _,m,v in ranked:
         p=live[m]; b=dt.datetime.fromisoformat(v['born'])
+        bridge_growth=bridge.sample(p,now) if bridge and not dry else None
         cache=v.get('deep')
         if not cache or cache['at']<(now-dt.timedelta(minutes=10)).isoformat():
             if lookups>=GRAD_LOOKUPS or not grad_budget(s,now): continue
@@ -526,6 +530,8 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
         safety=dict(cache['facts'],checked_at=cache['at'],sell_share=share,would_block=would_block(cache['facts'],share),
                     smart_holders=smart_holders(cache['facts']))
         if safety['would_block']: log('graduate test filters would block',p['symbol'],safety['would_block'])
+        if bridge and not dry and not safety['would_block']:
+            bridge.offer(p,sc,now,'graduate',bridge_growth)
         v['done']='traded'
         if quiet:                                                   # overnight: practice trade, not posted
             t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety)
@@ -1238,7 +1244,7 @@ def save_census(now):
         try: CEN.save(_CENSUS,now)
         except Exception as e: print('census save error',type(e).__name__)
 
-def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, post=None, edit=None):
+def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, post=None, edit=None, bridge=None):
     """clock() = the time right now (posts happen after the scan's `now`); post(payload) -> message id; edit(id, payload)."""
     fetch=fetch or paced                                               # live: GeckoTerminal calls paced to its free limit
     clock=clock or (lambda: dt.datetime.now(dt.timezone.utc))
@@ -1270,8 +1276,9 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
         hist=s['holders'].get(p['mint'],[]); ranked.append((score(p,now,trending,cluster(p),0)[0],p))
     ranked.sort(key=lambda x:-x[0])
     quiet=now.hour in QUIET_UTC
-    scored=[]
+    scored=[]; bridge_growth={}
     for _,p in ranked:
+        if bridge and not dry: bridge_growth[p['mint']]=bridge.sample(p,now)
         hist=s['holders'].get(p['mint'],[])
         growth=None
         if len(hist)>=2:
@@ -1301,6 +1308,8 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
         if not ok:
             if not dry: MS.record(s,p,sc,checks,now)                   # 🕳️ data only: never posted or traded
             continue
+        if bridge and not dry:
+            bridge.offer(p,sc,now,'radar',bridge_growth.get(p['mint']))
         if sc<ALERT_AT or quiet:                                          # near miss (or overnight): practice trade, never posted
             if sc>=PRACTICE_AT and not any(t['mint']==p['mint'] and t.get('practice') for t in s['trades']):
                 open_practice(s,p,now,fetch,clock,score_=sc)
@@ -1310,7 +1319,9 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
         if send(HOOK,dict(payload([alert(p,sc,parts,age,checks,holders,cluster(p)),buy_embed(p,now)],buy=p['mint']),_card={'p':p,'sc':sc})):
             s['alerted'][p['mint']]=now.isoformat(); open_after_post(s,p,now,fetch,clock,score_=sc,quote=quote,
                                                                          skip=flagged_holders(top_wallets(rep,p['pool']))); posts+=1
-    if GRAD_ON: posts+=check_graduates(s,now,fetch,send,log,dry,quiet,clock)
+    if GRAD_ON:
+        if bridge and not dry: posts+=check_graduates(s,now,fetch,send,log,dry,quiet,clock,bridge=bridge)
+        else: posts+=check_graduates(s,now,fetch,send,log,dry,quiet,clock)
     if not dry:
         try: follow_wallet_coins(s,now,fetch,log)
         except Exception as e: log('wallet follow error',type(e).__name__)
@@ -1479,11 +1490,12 @@ def main():
         if os.environ.get('LIVE','on').lower()!='off':                  # ⚡ live alerts; LIVE=off falls back to the 15 s look only
             threading.Thread(target=LIVE.run,args=(lambda: set(SF.wallets()),woke.put,stop),daemon=True).start()
     if not dry and not s.get('probe_marks_released'): print('released probe marks:',len(release_probe_marks(s)))
+    bridge=UB.from_env() if not dry else None
     keep=(lambda s_,t_: None) if dry else save    # probe = look only: never writes state (no alerted marks, no trades)
     try:
         while True:
             now=dt.datetime.now(dt.timezone.utc)
-            n,top=tick(s,now,dry=dry); total+=n
+            n,top=tick(s,now,dry=dry,bridge=bridge) if bridge else tick(s,now,dry=dry); total+=n
             if not dry: update_board(s,now,force=first)                # refresh once per run, then whenever a trade opens or closes
             if not dry and GRAD_HOOK: update_grad_board(s,now)
             if not dry and BOT_HOOK: update_bot_board(s,now)
@@ -1493,6 +1505,9 @@ def main():
                 with FEED_LOCK:
                     try: SPD.daily(s,now,lambda p: deliver(SPD.HOOK or HOOK,p),who=SPD.WHO)
                     except Exception as e: print('speed report error',type(e).__name__)
+            if bridge:
+                try: bridge.flush()
+                except Exception: print('ultimate bridge: unexpected delivery error')
             first=False
             if dry: print(now.strftime('%H:%M'),'top:',[(sc,sym,parts) for sc,sym,parts in top[:5]])
             if (time.time()-start)/60>=minutes: break
