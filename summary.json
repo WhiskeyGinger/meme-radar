@@ -1,0 +1,19 @@
+{
+ "name": "Volume Breakout",
+ "version": "v1",
+ "version_text": "buy a 1h volume breakout under $8M; sell at +50%, \u221225% stop or after 6 hours",
+ "scoreboard": {
+  "version": "v1",
+  "trades": 85,
+  "open": 2,
+  "closed": 83,
+  "wins": 56,
+  "win_rate": 0.675,
+  "avg_return": 892.0224,
+  "pnl": 740378.56,
+  "open_pnl": -2.95,
+  "best": 27364.70277108685
+ },
+ "last_run": "2026-12-12T19:52:16.265004+00:00",
+ "paper_only": true
+}
