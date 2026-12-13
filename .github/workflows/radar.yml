@@ -1,12 +1,12 @@
 name: Meme radar
 on:
   schedule:
-    - cron: "11 * * * *"   # around the clock so paper trades are watched overnight; alerts only 7 AM-11 PM Central (QUIET_HOURS_UTC)
+    - cron: "11 */6 * * *"   # one scheduled start per 345-minute watch; avoids redundant pending runs
   workflow_dispatch:
     inputs:
       mode:
         description: run, probe (watches ~12 minutes, posts nothing, saves nothing), or diagnose (prints live market data)
-        default: run   # hourly starts send no inputs; probe here silently stopped all alerts on 2026-12-01
+        default: run   # scheduled starts send no inputs; probe here silently stopped all alerts on 2026-12-01
       mint:
         description: (diagnose only) token mint to test the safety lookup
         default: ''
