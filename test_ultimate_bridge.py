@@ -63,6 +63,21 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(len(self.posts),1)
         self.assertNotIn(HOOK,self.path.read_text())
 
+    def test_eager_delivery_retains_freshness_and_pacing(self):
+        self.b.eager = True
+        self.b.offer(self.p,72,NOW,'radar',25.1)
+        self.assertEqual(len(self.posts),1)
+        self.assertEqual(self.b.stats['delivered'],1)
+        self.b.offer(dict(self.p,mint=MINT2),72,NOW,'radar',30)
+        self.assertEqual(len(self.posts),1)
+        self.now += 61
+        self.assertTrue(self.b.flush())
+        self.assertEqual(len(self.posts),2)
+        self.now += 181
+        self.b.offer(self.p,72,NOW,'radar',25.1)
+        self.assertGreaterEqual(self.b.stats['stale'],1)
+        self.assertEqual(len(self.posts),2)
+
     def test_incomplete_context_and_fdv(self):
         self.b.offer(dict(self.p,bridge_cap=None,bridge_fdv=20000),65,NOW,'graduate',None)
         self.assertTrue(self.b.flush())
