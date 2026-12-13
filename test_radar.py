@@ -517,6 +517,10 @@ class ProbeFix(unittest.TestCase):
     def test_workflow_defaults_to_run(self):
         y=Path(R.__file__).with_name('.github').joinpath('workflows','radar.yml').read_text()
         self.assertIn('default: run',y); self.assertNotIn('default: probe',y)
+    def test_census_published_gzipped(self):                             # plain census.json tripped push protection (2026-12-09)
+        y=Path(R.__file__).with_name('.github').joinpath('workflows','radar.yml').read_text()
+        self.assertIn('gzip -c .state/census.json > out/census.json.gz',y); self.assertNotIn('out/census.json ',y)
+        self.assertIn('FETCH_HEAD:census.json.gz | gunzip',y); self.assertIn('retrying without the census backup',y)
     def test_probe_saves_nothing(self):
         d=tempfile.mkdtemp(); path=Path(d,'radar.json'); path.write_text('{"alerted": {}, "trades": []}')
         saved=[]; orig=(R.save,R.tick,R.load,R.time.sleep,R.update_board)
