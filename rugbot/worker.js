@@ -12,6 +12,9 @@
 //   DISCORD_TOKEN           secret (Developer Portal → Bot → Reset Token); only used once, by /register
 // Then open https://<your worker>/register once, and set the Interactions Endpoint URL to https://<your worker>/
 
+import { XFEED, XFeedStore, xfeedAnswer, xfeedTick, xfeedStatus } from './xfeed.js';
+export { XFeedStore };
+
 const LIST_URL = 'https://raw.githubusercontent.com/WhiskeyGinger/meme-radar/wallets-data/flagged.json';
 const RUGCHECK_API = 'https://api.rugcheck.xyz/v1/tokens/%s/report';
 const API = 'https://discord.com/api/v10';
@@ -211,7 +214,7 @@ async function followUp(env, token, body, f = fetch) {
   });
 }
 
-export const COMMANDS = [COMMAND, FOLLOW];
+export const COMMANDS = [COMMAND, FOLLOW, XFEED];
 
 // Runs on the Worker's cron (wrangler.toml) so new commands appear without anyone opening /register: puts the commands only
 // when Discord's list is missing one of them.
@@ -229,20 +232,187 @@ async function register(env, f = fetch) {
   const r = await f(`${API}/applications/${env.DISCORD_APPLICATION_ID}/commands`, {
     method: 'PUT', headers: { 'content-type': 'application/json', authorization: 'Bot ' + env.DISCORD_TOKEN }, body: JSON.stringify(COMMANDS),
   });
-  return new Response(r.ok ? '✅ /rugcheck and /follow are registered. Now set the Interactions Endpoint URL in the Developer Portal.' : '❌ Discord said ' + r.status + ': ' + (await r.text()).slice(0, 300),
+  return new Response(r.ok ? '✅ /rugcheck, /follow and /xfeed are registered. Now set the Interactions Endpoint URL in the Developer Portal.' : '❌ Discord said ' + r.status + ': ' + (await r.text()).slice(0, 300),
     { status: r.ok ? 200 : 502, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+}
+
+// 📣 #pump-calls relay (added 2026-12-11, owner's ask "put the calls on our themed cards, easy to tell the coin's name").
+// The owner's iPhone Shortcut forwards each Pump.fun app notification here instead of straight to the channel's webhook:
+//   POST /pump   header X-Relay-Key: <PUMP_RELAY_KEY>   JSON body {"title": "...", "body": "..."}
+// The coin is read out of the notification ("@kryptokingg called BALLHOG", "Now trending: MOONCAT", "54 traders aped into
+// MOONCAT"…) and posted as an Odds & Ends themed card: the ticker is the headline, then the caller and the message.
+// A notification it can't read still posts, with the title as the headline. Set two secrets on the Worker:
+//   PUMP_RELAY_KEY      any long random text (also typed into the Shortcut)
+//   PUMP_CALLS_WEBHOOK  the #pump-calls webhook link (the one the Shortcut used before)
+const PUMP_WHO = { username: 'Odds & Ends · Pump Calls', avatar_url: 'https://raw.githubusercontent.com/WhiskeyGinger/prediction-contest/main/brand/avatars/frog.png' };
+const PUMP_KINDS = {
+  call:     { icon: '📣', label: 'Call',      color: 0xF2C230 },
+  market:   { icon: '🎯', label: 'Market call',   color: 0x5B8DEF },
+  update:   { icon: '✏️', label: 'Call updated',  color: 0xE0962B },
+  popular:  { icon: '🔥', label: 'New popular coin',  color: 0xFF7A59 },
+  trending: { icon: '⚡', label: 'Trending',      color: 0x8BFF2E },
+  aped:     { icon: '🦍', label: 'Traders aping', color: 0x8BFF2E },
+  other:    { icon: '📣', label: 'Pump.fun',      color: 0xF2C230 },
+};
+const TICKER = /^[A-Za-z0-9$][A-Za-z0-9_.\-]{0,19}$/;
+const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+
+export function parsePump(title, body) {
+  title = clean(title); body = clean(body);
+  let m, kind = 'other', caller = null, coin = null, extra = null;
+  const t = title.match(/^@?(\S+)$/) && /^called\s/i.test(body) ? `${title} ${body.split(/\s·\s|\n/)[0]}` : title;   // "@cupsey" + "called Vikings · …"
+  if ((m = t.match(/^@?(\S+) called (.+)$/i)))                    { kind = 'call'; caller = m[1]; coin = m[2]; }
+  else if ((m = t.match(/^@?(\S+) updated their (.+?) call$/i)))  { kind = 'update'; caller = m[1]; coin = m[2]; }
+  else if ((m = t.match(/^New popular coin:\s*(.+)$/i)))           { kind = 'popular'; coin = m[1]; }
+  else if ((m = t.match(/^Now trending:\s*(.+)$/i)))               { kind = 'trending'; coin = m[1]; }
+  else if ((m = t.match(/^([\d,.]+k?) traders aped into (.+)$/i))) { kind = 'aped'; coin = m[2]; extra = `${m[1]} traders aped in`; }
+  if (coin) {                                                        // "Vikings · Vikings vs. Patriots at 63%": coin, then the detail
+    const parts = coin.split(/\s·\s/); coin = parts[0].trim(); if (parts.length > 1) extra = parts.slice(1).join(' · ');
+  }
+  if (t !== title) body = body.replace(/^called\s+\S+(\s·\s)?/i, '').trim();
+  if (coin) body = body.replace(new RegExp('^\\$?' + coin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':\\s*', 'i'), '');   // "POLYBEAR: live on…"
+  const lead = (extra || body.split(/\s·\s/)[0] || '').slice(0, 120);                        // "Vikings vs. Patriots at 63%"
+  if (kind === 'call' && /\bvs\.?\s|\bat \d+(\.\d+)?%/i.test(lead)) kind = 'market';           // a prediction market, not a coin
+  const ticker = !!coin && kind !== 'market' && TICKER.test(coin);
+  return { kind, caller, coin, ticker, extra, body };
+}
+
+// 2026-12-11 (owner's job #2): the cards match the 🧪 TESTING cards in #graduates: same blue, a "🧪 TESTING · <TYPE> · $COIN"
+// title, the testing note first in the footer, and the coin's name in bold everywhere it appears (call line and quoted message).
+const PUMP_COLOR = 3447003;                                              // the 🎓 Graduates card blue
+const PUMP_TESTING_NOTE = '🧪 Testing: these calls are still being tested. Not advice.';
+const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function boldCoin(text, coin) {
+  if (!text || !coin) return text;
+  const bare = coin.replace(/^\$/, '');
+  return text.replace(new RegExp('(^|[^\\w$*])(\\$?' + escRe(bare) + ')(?![\\w*])', 'gi'), (_, pre, c) => `${pre}**${c}**`);
+}
+
+export function pumpCard(title, body, now = new Date()) {
+  const p = parsePump(title, body), k = PUMP_KINDS[p.kind];
+  const coin = p.coin ? (p.ticker ? '$' + p.coin.replace(/^\$/, '').toUpperCase() : p.coin) : null;
+  const head = coin || clean(title) || 'Pump.fun';
+  const lines = [];
+  if (p.caller && coin) lines.push(p.kind === 'update' ? `**@${p.caller}** updated their **${coin}** call` : `**@${p.caller}** called **${coin}**`);
+  else if (p.caller) lines.push(`Called by **@${p.caller}**`);
+  else if (coin) lines.push(`${k.icon} ${k.label}: **${coin}**`);
+  if (p.extra) lines.push(`**${p.extra}**`);
+  if (p.body) lines.push('> ' + boldCoin(p.body.slice(0, 1500), p.coin));
+  if (!coin && clean(title) && !p.body) lines.push(clean(title));
+  const e = { title: `🧪 TESTING · ${k.icon} ${k.label.toUpperCase()} · ${head}`.slice(0, 256), color: PUMP_COLOR,
+    description: lines.join('\n').slice(0, 4000) || undefined,
+    footer: { text: `${PUMP_TESTING_NOTE} · From the Pump.fun app · very high risk · not advice` }, timestamp: now.toISOString() };
+  if (coin) {
+    if (p.ticker) e.url = 'https://dexscreener.com/search?q=' + encodeURIComponent(p.coin.replace(/^\$/, ''));
+    e.fields = [{ name: p.kind === 'market' ? 'Pick' : 'Coin', value: `**${coin}**`, inline: true }, { name: 'Type', value: `${k.icon} ${k.label}`, inline: true }];
+    if (p.caller) e.fields.push({ name: 'Caller', value: '@' + p.caller, inline: true });
+  }
+  return { ...PUMP_WHO, allowed_mentions: { parse: [] }, embeds: [e] };
+}
+
+function sameKey(a, b) {
+  a = String(a || ''); b = String(b || ''); if (!a || !b || a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0;
+}
+
+export async function pumpRelay(req, env, f = fetch) {
+  const say = (msg, status) => new Response(JSON.stringify({ ok: status === 200, message: msg }), { status, headers: { 'content-type': 'application/json' } });
+  if (!env.PUMP_RELAY_KEY || !env.PUMP_CALLS_WEBHOOK) return say('Set PUMP_RELAY_KEY and PUMP_CALLS_WEBHOOK on the Worker first.', 503);
+  const key = req.headers.get('x-relay-key') || new URL(req.url).searchParams.get('key');
+  if (!sameKey(key, env.PUMP_RELAY_KEY)) return say('Wrong or missing key.', 401);
+  const raw = await req.text(); let title = '', body = '';
+  try { const j = JSON.parse(raw); title = j.title ?? j.Title ?? ''; body = j.body ?? j.Body ?? j.text ?? j.message ?? ''; }
+  catch { [title, ...body] = raw.split('\n'); body = body.join('\n'); }                    // plain text: first line is the title
+  if (!clean(title) && !clean(body)) return say('Empty notification.', 400);
+  if (!clean(title)) { [title, ...body] = clean(body).split(/\n/); body = body.join(' '); }
+  const r = await f(env.PUMP_CALLS_WEBHOOK + (env.PUMP_CALLS_WEBHOOK.includes('?') ? '&' : '?') + 'wait=true',
+    { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json' }, body: JSON.stringify(pumpCard(title, body)) });
+  return r.ok ? say('Posted.', 200) : say('Discord said ' + r.status, 502);
+}
+
+// 📣 Easiest setup (2026-12-11): the Shortcut keeps its own Discord webhook link and only swaps the start of it,
+//   https://discord.com/api/webhooks/<id>/<token>  →  https://<worker>/api/webhooks/<id>/<token>
+// and keeps sending the same message. The Worker turns the message's text into the themed card and posts it to that same
+// webhook. No secrets to set: whoever holds a webhook link can post to it anyway, and the Worker only ever posts to
+// discord.com webhook links. A message that already has embeds or files is passed on unchanged.
+const WEBHOOK_PATH = /^\/api\/webhooks\/(\d{5,25})\/([A-Za-z0-9_\-]{20,120})\/?$/;
+const LEAD_SYMBOLS = /^[^\p{L}\p{N}@$#]+/u;                                  // a leading 📣 / 🔥 / ⚡ the Shortcut or app added
+
+export function splitNotification(content) {
+  const lines = String(content || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  while (lines.length > 1 && /^pump test$/i.test(lines[lines.length - 1])) lines.pop();   // the Shortcut's test label
+  const title = (lines.shift() || '').replace(LEAD_SYMBOLS, '').trim();
+  return { title, body: lines.join('\n') };
+}
+
+export async function webhookPassthrough(req, m, f = fetch) {
+  const hook = `https://discord.com/api/webhooks/${m[1]}/${m[2]}`;
+  const ct = req.headers.get('content-type') || ''; let content = '', raw = null, embeds = false;
+  if (ct.includes('multipart/form-data') || ct.includes('application/x-www-form-urlencoded')) {
+    const form = await req.formData(); const pj = form.get('payload_json');
+    const j = pj ? JSON.parse(pj) : {}; content = form.get('content') || j.content || '';
+    embeds = !!((j.embeds && j.embeds.length) || [...form.keys()].some((k) => k.startsWith('file')));
+    if (embeds) return new Response('Send messages with pictures straight to Discord.', { status: 400 });
+  } else {
+    raw = await req.text();
+    try { const j = JSON.parse(raw); content = j.content || ''; embeds = !!(j.embeds && j.embeds.length); }
+    catch { content = raw; }
+  }
+  const { title, body } = splitNotification(content);
+  const out = embeds || !title ? raw : JSON.stringify(pumpCard(title, body));
+  const r = await f(hook + '?wait=true', { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/json' }, body: out });
+  return new Response(await r.text(), { status: r.status, headers: { 'content-type': 'application/json' } });
+}
+
+// 📰 Pump feed test page (2026-12-11): does Pump.fun answer this Worker? GitHub's servers get "Client not allowed", so the
+// Pump feed (followed callers' Pump.fun posts → #pump-feed) has been off since Dec 8. GET /pumpcheck asks Pump.fun for one
+// followed caller's posts and callouts and shows what came back (status and how many posts). Read-only, nothing is posted.
+const PUMP_TEST_WALLET = '69z4qTgQ5DBRTJvnQzx2h8jZhNsv5UgADotEwwKUm2JS';   // kryptokingg (built-in followed caller)
+export const PUMP_TEST_URLS = [
+  ['posts (replies)', 'https://frontend-api-v3.pump.fun/replies/user-replies/%s?limit=20&offset=0'],
+  ['posts (v3 replies)', 'https://frontend-api-v3.pump.fun/replies/%s?limit=20&offset=0'],
+  ['callouts (advanced)', 'https://advanced-api-v2.pump.fun/callout/list/%s?limit=20&sortBy=createdAt&sortOrder=desc'],
+  ['callouts (v3)', 'https://frontend-api-v3.pump.fun/callouts/user/%s?limit=20'],
+  ['profile', 'https://frontend-api-v3.pump.fun/users/%s'],
+];
+function countItems(j) {
+  let n = 0; const walk = (o) => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') {
+    if (['text', 'content', 'message', 'mint'].some((k) => typeof o[k] === 'string')) { n++; return; } Object.values(o).forEach(walk); } };
+  walk(j); return n;
+}
+export async function pumpCheck(f = fetch) {
+  const lines = ['📰 Pump feed test · does Pump.fun answer this Cloudflare Worker?', ''];
+  let ok = 0;
+  for (const [label, u] of PUMP_TEST_URLS) {
+    try {
+      const r = await f(u.replace('%s', PUMP_TEST_WALLET), { redirect: 'manual', headers: { accept: 'application/json', origin: 'https://pump.fun', referer: 'https://pump.fun/',
+        'user-agent': 'Mozilla/5.0 (compatible; OddsAndEnds-PumpFeed/1.0)' } });
+      const text = await r.text(); let items = null;
+      try { items = countItems(JSON.parse(text)); } catch {}
+      if (r.ok && items) ok++;
+      lines.push(`${r.ok && items ? '✅' : r.ok ? '🟡' : '❌'} ${label}: HTTP ${r.status}${items !== null ? ` · ${items} items` : ` · not JSON (${text.slice(0, 60).replace(/\s+/g, ' ')})`}`);
+    } catch (e) { lines.push(`❌ ${label}: ${e.name || 'error'}`); }
+  }
+  lines.push('', ok ? '✅ Pump.fun answers Cloudflare: the Pump feed can run from this Worker.' : '❌ Pump.fun did not give posts to Cloudflare either.');
+  return new Response(lines.join('\n'), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 }
 
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (req.method === 'GET' && url.pathname === '/register') return register(env);
+    if (req.method === 'GET' && url.pathname === '/pumpcheck') return pumpCheck();
     if (req.method === 'GET' && url.pathname === '/followed.json') {
       const l = env.FOLLOW ? await getFollow(env) : { add: {}, removed: {} };
       return new Response(JSON.stringify(l), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
     }
+    if (req.method === 'GET' && url.pathname === '/xfeed.json')
+      return new Response(JSON.stringify(await xfeedStatus(env)), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
     if (req.method === 'GET') return new Response('🛡️ Rug Intel /rugcheck is running.', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+    const wh = url.pathname.match(WEBHOOK_PATH);
+    if (wh) return webhookPassthrough(req, wh);                                       // 📣 #pump-calls: same link, Worker's domain
+    if (url.pathname === '/pump') return pumpRelay(req, env);                         // 📣 #pump-calls relay (iPhone Shortcut)
     const body = await req.text();
     if (!(await verify(req, body, env.DISCORD_PUBLIC_KEY))) return new Response('Bad signature', { status: 401 });
     const i = JSON.parse(body);
@@ -256,7 +426,14 @@ export default {
       try { return json({ type: 4, data: { allowed_mentions: { parse: [] }, ...(await followAnswer(i, env)) } }); }
       catch (e) { return json({ type: 4, data: { ...errorCard('The follow list couldn\'t be saved just now. Try again in a minute.'), flags: 64 } }); }
     }
+    if (i.type === 2 && i.data && i.data.name === XFEED.name) {
+      try { return json({ type: 4, data: { allowed_mentions: { parse: [] }, ...(await xfeedAnswer(i, env)) } }); }
+      catch (e) { return json({ type: 4, data: { ...errorCard('The X feed list couldn\'t be saved just now. Try again in a minute.'), flags: 64 } }); }
+    }
     return json({ type: 4, data: { content: 'Unknown command.', flags: 64 } });
   },
-  async scheduled(event, env, ctx) { ctx.waitUntil(ensureCommands(env).catch(() => false)); },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(xfeedTick(env).catch(() => null));                                // 🥃 X feed: every run (every 2 minutes)
+    if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 10 === 0) ctx.waitUntil(ensureCommands(env).catch(() => false));
+  },
 };

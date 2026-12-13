@@ -34,4 +34,15 @@ class FeedThread(unittest.TestCase):
         finally: R.get=orig; R._SYMBOLS.pop('MintNeverSeenBefore111',None)
         self.assertEqual(calls,[1])
 
+    def test_feed_reads_dexscreener_not_geckoterminal(self):
+        urls=[]; orig=R.get
+        pairs=[{'baseToken':{'address':'MintA','symbol':'SMALL'},'priceUsd':'0.5','liquidity':{'usd':100}},
+               {'baseToken':{'address':'MintA','symbol':'FROG'},'priceUsd':'0.002','liquidity':{'usd':90000}},
+               {'baseToken':{'address':'SOL','symbol':'SOL'},'priceUsd':'200','liquidity':{'usd':9e9}}]
+        def fake(url, tries=3, **k): urls.append(url); return pairs
+        R.get=fake
+        try: self.assertEqual(R.feed_symbol('MintA'),'FROG'); self.assertEqual(R.feed_price('MintA'),0.002)
+        finally: R.get=orig; R._SYMBOLS.pop('MintA',None)
+        self.assertTrue(urls and all('dexscreener.com' in u for u in urls))
+
 if __name__=='__main__': unittest.main()

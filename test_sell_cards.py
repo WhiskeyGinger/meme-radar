@@ -41,6 +41,16 @@ class PostCard(unittest.TestCase):
         self.assertTrue(q.headers['Content-type'].startswith('multipart/form-data')); self.assertIn(b'attachment://sell.png',q.data)
         self.assertIn('wait=true',q.full_url)
 
+    def test_posted_without_attachment_is_not_posted_again(self):
+        import io
+        class Resp(io.BytesIO):
+            def __enter__(s): return s
+            def __exit__(s,*a): return False
+        op=lambda req,timeout: Resp(json.dumps({'id':'111','attachments':[]}).encode())
+        got=R.post_card('https://d/api/webhooks/1/t',{'embeds':[{'title':'SELL'}]},'<html>',opener=op,render=self.fake)
+        self.assertEqual(got,('111',None))                                 # truthy: the caller won't send a plain copy
+        self.assertEqual(R.with_sell_card({'embeds':[{}]},None),{'embeds':[{}]})
+
     def test_failures_return_none(self):
         self.assertIsNone(R.post_card('https://d/api/webhooks/1/t',{'embeds':[{}]},'<html>',opener=self.opener(400),render=self.fake))
         self.assertIsNone(R.post_card('https://d/api/webhooks/1/t',{'embeds':[{}]},'<html>',opener=self.opener(),render=lambda p,n:None))
