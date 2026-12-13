@@ -61,12 +61,15 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 class Bridge:
     def __init__(self, hook, path=Path('.state/ultimate_bridge.json'),
-                 opener=None, clock=time.time, log=print):
+                 opener=None, clock=time.time, log=print, eager=False):
         if not valid_hook(hook):
             raise ValueError('invalid bridge webhook')
         self.hook, self.path, self.clock, self.log = hook, Path(path), clock, log
         self.opener = opener or urllib.request.build_opener(NoRedirect()).open
         self.samples, self.pending = {}, {}
+        self.eager = eager
+        self.stats = dict(samples=0, comparisons=0, offered=0, invalid=0, stale=0, deduped=0, queued=0, expired=0, delivered=0)
+        self.last_report = float("-inf")
         self.last_attempt = float('-inf')
         self.backoff = 0
         self.disabled = False
@@ -88,6 +91,7 @@ class Bridge:
         v = number(p.get('bridge_vol5'))
         if not address(mint) or not isinstance(pool, str) or not pool or v is None:
             return None
+        self.stats["samples"] += 1
         t = observed.timestamp()
         key = (mint, pool)
         hist = [(a, b) for a, b in self.samples.get(key, [])
@@ -105,17 +109,23 @@ class Bridge:
         if len(self.samples) > MAX_SAMPLES:
             oldest = min(self.samples, key=lambda k: self.samples[k][-1][0])
             del self.samples[oldest]
+        if growth is not None:
+            self.stats["comparisons"] += 1
         return growth
 
     def offer(self, p, score, observed, kind, growth=None):
         """Only callers with an already checked candidate may offer a research observation."""
+        self.stats['offered'] += 1
         mint = p.get('mint')
         t = observed.timestamp()
         if not address(mint) or kind not in ('radar', 'graduate'):
+            self.stats['invalid'] += 1
             return
         if self.clock() - t > MAX_AGE or t > self.clock() + 60:
+            self.stats['stale'] += 1
             return
         if t - self.sent.get(mint, -1e20) < COOLDOWN:
+            self.stats['deduped'] += 1
             return
         cap, fdv, liq = (number(p.get(k)) for k in
                          ('bridge_cap', 'bridge_fdv', 'bridge_reserve'))
@@ -158,8 +168,14 @@ class Bridge:
         if prev and prev[2] and not complete and t-prev[0] <= MAX_AGE:
             return
         self.pending[mint] = (t, payload, complete)
+        self.stats["queued"] += 1
         if len(self.pending) > MAX_PENDING:
             del self.pending[min(self.pending, key=lambda m: self.pending[m][0])]
+        # Production: send while the checked observation is fresh, before the
+        # long-running radar tick performs further market reads and board updates.
+        # flush retains all pacing, cooldown, budget and freshness safeguards.
+        if self.eager:
+            self.flush()
 
     def _save(self):
         # Private cache only. No webhook or raw wallet/Discord data persisted.
@@ -173,10 +189,14 @@ class Bridge:
 
     def flush(self):
         now = self.clock()
+        if now - self.last_report >= 300:
+            self.last_report = now
+            self.log("ultimate bridge: diagnostics " + json.dumps(dict(self.stats, pending=len(self.pending), daily_attempts=self.used, disabled=self.disabled), sort_keys=True))
         if self.disabled:
             return False
         day = dt.datetime.fromtimestamp(now, dt.timezone.utc).date().isoformat()
         self.sent = {m: t for m, t in self.sent.items() if 0 <= now-t < COOLDOWN}
+        self.stats["expired"] += sum(1 for val in self.pending.values() if now-val[0] > MAX_AGE)
         self.pending = {m: val for m, val in self.pending.items()
                         if 0 <= now-val[0] <= MAX_AGE and m not in self.sent}
         if self.day != day:
@@ -202,6 +222,7 @@ class Bridge:
             self.sent[mint] = now
             del self.pending[mint]
             self._save()
+            self.stats['delivered'] += 1
             self.log('ultimate bridge: token observation delivered')
             return True
         except urllib.error.HTTPError as e:
@@ -229,5 +250,5 @@ def from_env(log=print):
     if not valid_hook(hook):
         log('ultimate bridge: invalid webhook configuration')
         return None
-    log('ultimate bridge: enabled')
-    return Bridge(hook, log=log)
+    log('ultimate bridge: enabled (immediate paced delivery, aggregate diagnostics)')
+    return Bridge(hook, log=log, eager=True)
