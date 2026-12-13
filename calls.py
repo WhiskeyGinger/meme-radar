@@ -208,7 +208,7 @@ def call_embed(name, mint, sym, at, p, before=None, v=None):
     sym=(sym or mint[:4]+'…')[:20]; before=before or before_text(p,at)
     e={'title':'📣 %s called $%s'%(name,sym),'color':GOLD,'url':DEX%mint,
             'description':'**%s** called **$%s** on Pump.fun.\n**Bought before the call?** %s\nIts sells of this coin will show how long after the call it got out.'%(name,sym,before),
-            'fields':[{'name':'Coin','value':'`%s`'%mint,'inline':False}],
+            'fields':[{'name':'Contract address','value':'`%s`'%mint,'inline':False}],
             'footer':{'text':'Call Check · research only, not advice'},'timestamp':at}
     if v and v.get('px0'): e['fields'].append({'name':'📊 Since the call','value':progress(v),'inline':False})
     return e
