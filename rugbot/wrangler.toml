@@ -12,6 +12,15 @@ class_name = "FollowList"
 tag = "follow-v1"
 new_sqlite_classes = ["FollowList"]
 
-# registers new slash commands by itself (only when Discord is missing one)
+# 🥃 /xfeed list of X accounts (xfeed.js XFeedStore): a second free SQLite Durable Object, created on deploy
+[[durable_objects.bindings]]
+name = "XFEED"
+class_name = "XFeedStore"
+
+[[migrations]]
+tag = "xfeed-v1"
+new_sqlite_classes = ["XFeedStore"]
+
+# every 2 minutes: the 🥃 X feed checks its accounts; every 10 minutes: registers new slash commands (only when Discord is missing one)
 [triggers]
-crons = ["*/10 * * * *"]
+crons = ["*/2 * * * *"]

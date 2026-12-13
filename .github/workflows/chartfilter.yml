@@ -1,0 +1,63 @@
+name: Chart Filter
+on:
+  workflow_run:                    # GitHub skips this repo's own schedules, so start whenever the hourly Meme radar run starts
+    workflows: ["Meme radar"]
+    types: [requested]
+  schedule:
+    - cron: "8 * * * *"            # backup only; a start while one is running just waits
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: run (scans, posts, paper-trades, saves) or preview (prints what passes; posts, buys and saves nothing)
+        default: run
+concurrency:
+  group: chartfilter
+  cancel-in-progress: false
+permissions:
+  contents: write   # only to publish the paper record to the chartfilter-data branch
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 58
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest test_chartfilter
+      - uses: actions/cache/restore@v4
+        with:
+          path: .state
+          key: chartfilter-state-${{ github.run_id }}
+          restore-keys: chartfilter-state-
+      - name: Restore the paper record from chartfilter-data if the cache is gone
+        run: |
+          test -f .state/chartfilter.json && exit 0
+          mkdir -p .state
+          git fetch -q --depth=1 origin chartfilter-data && git show FETCH_HEAD:chartfilter.json > .state/chartfilter.json && echo "record restored" || rm -f .state/chartfilter.json
+      - name: Scan
+        env:
+          DISCORD_CHARTFILTER_WEBHOOK: ${{ secrets.DISCORD_CHARTFILTER_WEBHOOK }}   # 📊 chart-filter channel; otherwise the testing lab
+          HELIUS_API_KEY: ${{ secrets.HELIUS_API_KEY }}   # global-fees estimate
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          MODE: ${{ inputs.mode || 'run' }}
+          PASSES: ${{ inputs.mode == 'preview' && '1' || '28' }}   # 28 passes, 2 minutes apart
+        run: python chartfilter.py
+      - uses: actions/cache/save@v4
+        if: always() && inputs.mode != 'preview'
+        with:
+          path: .state
+          key: chartfilter-state-${{ github.run_id }}
+      - name: Publish paper record to the chartfilter-data branch
+        if: always() && inputs.mode != 'preview'
+        continue-on-error: true
+        run: |
+          test -f .state/chartfilter.json || exit 0
+          mkdir -p out && cp .state/chartfilter.json out/chartfilter.json
+          python -c "import json, chartfilter as B; json.dump(B.summary(json.load(open('out/chartfilter.json'))),open('out/summary.json','w'),indent=1)"
+          cd out
+          git init -q -b chartfilter-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Chart Filter paper record (run ${{ github.run_id }})"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" chartfilter-data
