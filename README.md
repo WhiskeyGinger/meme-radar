@@ -144,7 +144,10 @@ pile in around $10M. GMGN has no public feed, so it reads GeckoTerminal's Solana
 and freeze revoked, top 10 real wallets ≤ 35%, linked insiders ≤ 10%, no dangers besides LP). Paper $10: +50% take, −25% stop,
 sold after 6 h. Posts to `DISCORD_BREAKOUT_WEBHOOK`, else the testing lab (`DISCORD_WEBHOOK_URL`); record on `breakout-data`.
 
-**🪖 Mitch's (testing name; `mitch.py`, workflow `mitch.yml`, from 2026-12-04).** An early "trench" strategy in the style of Mitch
+**🪖 Mitch's (testing name; `mitch.py`, workflow `mitch.yml`, from 2026-12-04; RETIRED 2026-12-13).** Retired at the owner's ask
+after 0 wins in 21 finished trades (−70% per trade, −$147): no new scans or buys, the trades still open settle under their own
+rules (one short pass per hourly run), a 🏁 final scoreboard was posted once and the board shows the final record. History stays
+on `mitch-data`; `RETIRED=None` in `mitch.py` brings it back. An early "trench" strategy in the style of Mitch
 (@idrawline), every 15 minutes. It watches Solana trending and busy Pump.fun/meme coins with market cap $150K–$10M, $25K+ liquidity
 and a pool at least 3 hours old (each watched 24 hours after it was last a candidate) and records their holder counts. A coin is a
 🟢 BUY when a floor is forming: 30–90% below its peak, no new 24-hour low in the last 4 hours and 1.1x+ off that low; holders up 5%+
