@@ -30,6 +30,29 @@ class Pacing(unittest.TestCase):
         finally: R.GT_PACE,R.get=old
         self.assertEqual(calls,[1])
         self.assertIsNone(R._bot(R.paced)); self.assertIsNone(R._bot(R.get))  # live quotes go through botsim's own fetcher (API key)
+    def test_pace_drops_on_429_and_climbs_back(self):
+        p=R.Pacer(28,clock=lambda:0.0,sleep=lambda x:None,floor=8)
+        p.penalize(); self.assertEqual(p.per_min,19)
+        for _ in range(5): p.penalize()
+        self.assertEqual(p.per_min,8); self.assertEqual(p.low,8)           # never below the floor
+        for _ in range(40): p.ok()
+        self.assertEqual(p.per_min,9)                                       # +1 after 40 clean answers
+        for _ in range(40*30): p.ok()
+        self.assertEqual(p.per_min,28)                                      # never above the start
+    def test_geckoterminal_429_slows_the_pacer_and_honours_retry_after(self):
+        import io
+        old=R.GT_PACE; R.GT_PACE=R.Pacer(28,clock=lambda:0.0,sleep=lambda x:None); slept=[]; calls=[0]
+        def opener(req,timeout=None):
+            calls[0]+=1
+            if calls[0]==1: raise urllib.error.HTTPError(req.full_url,429,'slow down',{'Retry-After':'3'},None)
+            return io.BytesIO(b'{"ok": 1}')
+        try:
+            self.assertEqual(R.get(R.GT+'trending_pools',opener=opener,sleep=slept.append),{'ok':1})
+            self.assertEqual(slept,[3.0]); self.assertEqual(R.GT_PACE.per_min,19)
+            calls[0]=0; R.get('https://api.rugcheck.xyz/v1/x',opener=opener,sleep=slept.append)
+            self.assertEqual(R.GT_PACE.per_min,19)                          # other hosts don't touch GeckoTerminal's pace
+            self.assertEqual(slept[-1],3.0)
+        finally: R.GT_PACE=old
     def test_defaults(self):
         self.assertLessEqual(R.POLL,30); self.assertLess(R.GT_PER_MIN,30)
 

@@ -50,6 +50,10 @@ MAX_OPEN=int(env('MITCH_MAX_OPEN',10))
 VERSION='v1'
 VERSION_TEXT='buy a forming floor; sell half at 2x (money back), moonbag rides to 10x or 14 days; −50% stop before that'
 PAUSE=2.2
+# Retired 2026-12-13 at the owner's ask (0 wins in 21 finished trades, −70% per trade, −$147). No new scans or buys; the
+# trades still open settle under their own rules, the record stays on mitch-data, and one 🏁 final scoreboard is posted.
+# Set RETIRED=None to bring it back.
+RETIRED='2026-12-13'
 
 def pause(sec=PAUSE):
     if not os.environ.get('NO_SLEEP'): time.sleep(sec)
@@ -247,6 +251,7 @@ def event_embed(kind, t, now):
             'footer':{'text':'Paper trade only · not advice'},'timestamp':now.isoformat()}
 
 def board_payload(s, rows, now):
+    if RETIRED: return final_payload(s,now)
     b=scoreboard(s); opened=[t for t in s.get('trades',[]) if t['status']=='open']
     lines=['**Trades:** %d (%d open · %d finished) · 💰 money back on %d'%(b['trades'],b['open'],b['closed'],b['money_back'])]
     if b['closed']: lines.append('**Finished:** %s win rate · avg %s per trade · total %s · best %s'%(
@@ -259,6 +264,20 @@ def board_payload(s, rows, now):
           '(+%d%% in 4h), with no bundled insiders. **%s.** Watching %d coins.'%(R.usd(MAX_MCAP),DIP*100,HOLDERS_4H*100,VERSION_TEXT.capitalize(),len(s.get('watch',{}))))
     return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'🪖 %s · scoreboard'%NAME,'color':5763719,'description':desc,
             'fields':fields,'timestamp':now.isoformat(),'footer':{'text':'Testing · paper only · high risk · not advice · updates every 15 min'}}]}
+
+def final_payload(s, now):
+    """The retired test's scoreboard: the final record, plus any trades still open (they settle under their own rules)."""
+    b=scoreboard(s); opened=[t for t in s.get('trades',[]) if t['status']=='open']
+    lines=['**Trades:** %d (%d finished · %d still open) · 💰 money back on %d'%(b['trades'],b['closed'],b['open'],b['money_back'])]
+    if b['closed']: lines.append('**Finished:** %d wins · %s win rate · avg %s per trade · total %s'%(
+        b['wins'],'%.0f%%'%(100*b['win_rate']),R._pct(b['avg_return']),R._money(b['pnl'])))
+    if opened: lines.append('**Still open:** '+' · '.join('$%s %.2fx'%(t['symbol'][:10],t['last']/t['entry']) for t in opened[:8])+
+                            ' · %s if sold now · they close under their own rules, no new buys'%R._money(b['open_pnl']))
+    desc=('**Retired %s.** This early-trench test (in the style of Mitch, @idrawline) lost money on almost every trade, so it makes '
+          'no new buys. Rules it used: %s.'%(RETIRED,VERSION_TEXT))
+    return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'🏁 %s · final scoreboard'%NAME,'color':15548997,'description':desc,
+            'fields':[{'name':'📊 Final record · %s'%VERSION,'value':C.cut('\n'.join(lines)),'inline':False}],'timestamp':now.isoformat(),
+            'footer':{'text':'Retired test · paper only · not advice'}}]}
 
 def update_board(s, payload, post=None, edit=None):
     if not HOOK: return 'no_webhook'
@@ -293,6 +312,12 @@ def run(s, now, fetch=R.get, send=None, log=print, preview=False, clock=None):
             if px.get(t['pool']):
                 ev=step(t,px[t['pool']],now)
                 if ev: send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[event_embed(ev,t,now)],'components':R.buy_button(t['mint'],R.SELL_LABEL)})
+    if RETIRED:                                                                    # no scan, no new buys
+        if not preview:
+            if not s.get('final_posted') and send(final_payload(s,now)): s['final_posted']=now.isoformat()
+            s['last_run']=now.isoformat(); update_board(s,board_payload(s,[],now))
+        log('retired %s: no scan or new buys · %d trades still open'%(RETIRED,sum(1 for t in s['trades'] if t['status']=='open')))
+        return [],[]
     rows=scan(s,now,fetch,log)
     for r in rows: log('%s %-10s %s'%('BUY ' if r['ok'] else 'fail',r['symbol'][:10],'; '.join(t for t,ok in r['checks'] if not ok)))
     if preview: return rows,[]
@@ -313,13 +338,14 @@ def run(s, now, fetch=R.get, send=None, log=print, preview=False, clock=None):
     return rows,new
 
 def summary(s):
-    return {'name':NAME,'version':VERSION,'version_text':VERSION_TEXT,'scoreboard':scoreboard(s),'last_run':s.get('last_run'),'paper_only':True}
+    return {'name':NAME,'version':VERSION,'version_text':VERSION_TEXT,'scoreboard':scoreboard(s),'last_run':s.get('last_run'),'paper_only':True,
+            'retired':RETIRED}
 
 EVERY_MIN=15
 
 def main():
     """PASSES scans, EVERY_MIN minutes apart (one hourly start covers the hour); the record is saved after each."""
-    mode=os.environ.get('MODE','run'); passes=int(os.environ.get('PASSES','1') or 1); s=load()
+    mode=os.environ.get('MODE','run'); passes=1 if RETIRED else int(os.environ.get('PASSES','1') or 1); s=load()
     clock=lambda: dt.datetime.now(dt.timezone.utc); start=clock()
     for i in range(passes):
         if i: time.sleep(max(0,(start+dt.timedelta(minutes=EVERY_MIN*i)-clock()).total_seconds()))

@@ -2,3 +2,25 @@ name = "rug-intel"
 main = "worker.js"
 compatibility_date = "2026-11-01"
 keep_vars = true   # keep DISCORD_PUBLIC_KEY / DISCORD_APPLICATION_ID set in the dashboard when GitHub redeploys
+
+# 📌 /follow list (worker.js FollowList): a free SQLite Durable Object, created on deploy, nothing to set up
+[[durable_objects.bindings]]
+name = "FOLLOW"
+class_name = "FollowList"
+
+[[migrations]]
+tag = "follow-v1"
+new_sqlite_classes = ["FollowList"]
+
+# 🥃 /xfeed list of X accounts (xfeed.js XFeedStore): a second free SQLite Durable Object, created on deploy
+[[durable_objects.bindings]]
+name = "XFEED"
+class_name = "XFeedStore"
+
+[[migrations]]
+tag = "xfeed-v1"
+new_sqlite_classes = ["XFeedStore"]
+
+# every 2 minutes: the 🥃 X feed checks its accounts; every 10 minutes: registers new slash commands (only when Discord is missing one)
+[triggers]
+crons = ["*/2 * * * *"]

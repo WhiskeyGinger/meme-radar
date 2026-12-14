@@ -6,12 +6,20 @@ holder concentration). Every alert is paper-traded with $10 (v2, 2026-11-30): bo
 -30% (stop loss) or 24 hours after the BUY post, whichever comes first. PAPER ONLY: this file has no wallet, no keys
 and no swap or order code, and must never get any. High risk, research only. Not advice.
 """
-import collections, datetime as dt, json, os, re, sys, threading, time, urllib.error, urllib.request
+import collections, datetime as dt, json, os, queue, re, sys, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import census as CEN                                             # 📋 silent record of every coin the radar sees
 import missed as MS                                              # 🕳️ silent log of coins the safety checks turned down
+import lab as L                                                   # 🧪 strategy lab: silent side-by-side sell strategies, see lab.py
 import botsim as B                                               # bot dry run: read-only quotes, see botsim.py
+import smart_feed as SF                                         # 🧠 smart trades feed: listed wallets' buys/sells, see smart_feed.py
+import pumpfeed as PF                                          # 📰 pump feed: followed callers' Pump.fun posts, see pumpfeed.py
+import calls as CALLS                                           # 📣 call check: pinned wallets' sells and Pump.fun callouts, see calls.py
+import live as LIVE                                              # ⚡ live trade alerts (WebSocket), see live.py
+import shoen as SH                                              # 🥃 Grads + Shoen: Graduates + Shoen's copycat rules (practice), see shoen.py
+import ultimate_bridge as UB
+import speed as SPD                                             # ⏱️ speed: delay from trade to Discord post, see speed.py
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
 RC='https://api.rugcheck.xyz/v1/tokens/%s/report/summary'
@@ -20,7 +28,24 @@ HOOK=os.environ.get('DISCORD_WEBHOOK_URL','').strip()
 PING_ROLE_ID=os.environ.get('PING_ROLE_ID','').strip()
 GRAD_HOOK=os.environ.get('DISCORD_GRADUATES_WEBHOOK','').strip()   # optional members channel: 🎓 Graduates only (BUY, SELL, own scoreboard)
 GRAD_PING_ROLE_ID=os.environ.get('GRAD_PING_ROLE_ID','').strip()
+SHOEN_HOOK=os.environ.get('DISCORD_SHOEN_WEBHOOK','').strip()      # optional private 🧪 test-lab channel: 🥃 Grads + Shoen (shoen.py)
 BOT_HOOK=os.environ.get('DISCORD_BOT_WEBHOOK','').strip()            # optional private 🤖 bot dry run channel (botsim.py)   # role pinged in that channel (none if unset)
+# 🔔 Owner pings (2026-12-07): every new post in the owner's private 🧪 TEST LAB channels (the radar's own channel and the 🤖
+# bot dry run) @mentions the owner, so the server can sit on "Only @mentions". Edits never ping; members' channels
+# (🎓 graduates etc.) never do. OWNER_PINGS=off turns it off; OWNER_DISCORD_ID overrides the id.
+OWNER_ID='' if os.environ.get('OWNER_PINGS','').strip().lower()=='off' else (os.environ.get('OWNER_DISCORD_ID','').strip() or '1575909164377575586')
+
+def owner_ping(hook, p, owner=None, private=None):
+    """p with '<@owner>' at the start of its text when hook is one of the owner's private channels; else p unchanged."""
+    owner=OWNER_ID if owner is None else owner
+    private={h for h in (HOOK,BOT_HOOK) if h} if private is None else private
+    if not owner or not hook or hook not in private or hook==GRAD_HOOK: return p
+    p=dict(p); tag='<@%s>'%owner; text=p.get('content') or ''
+    if tag not in text: p['content']=(tag+' '+text).rstrip()[:2000]
+    am=dict(p.get('allowed_mentions') or {}); users=list(am.get('users') or [])
+    if owner not in users: users.append(owner)
+    am['parse']=[x for x in am.get('parse') or [] if x!='users']; am['users']=users; p['allowed_mentions']=am
+    return p
 ALERT_AT=int(os.environ.get('ALERT_SCORE','70') or 70)
 TOP_AT=int(os.environ.get('TOP_SCORE','85') or 85)          # 🔴 TOP SIGNAL: this score or more AND every safety check passed
 MIN_LIQ=float(os.environ.get('MIN_LIQUIDITY','40000') or 40000)
@@ -80,17 +105,38 @@ def get(url, opener=urllib.request.urlopen, tries=3, sleep=time.sleep):
             if e.code==429:
                 host=url.split('/')[2] if url.count('/')>=2 else url
                 RATE_LIMITED[host]=RATE_LIMITED.get(host,0)+1
-                if a<tries-1: sleep(6*(a+1)); continue
+                if host=='api.geckoterminal.com': getattr(GT_PACE,'penalize',lambda:None)()   # slow every later GeckoTerminal call, not just this one
+                if a<tries-1:
+                    w=retry_after(e,6*(a+1)); RETRY_WAITED[0]+=w; sleep(w); continue
             raise
+
+def retry_after(e, default):
+    """Seconds the server asked us to wait (Retry-After), 1-60, else `default`."""
+    try: return min(60.0,max(1.0,float((e.headers or {}).get('Retry-After'))))
+    except (TypeError,ValueError,AttributeError): return float(default)
 
 RATE_LIMITED={}                                                 # 429 answers per host this run (printed at the end of the run)
 GT_PER_MIN=int(os.environ.get('GT_PER_MIN','28') or 28)          # GeckoTerminal's free API allows 30 calls a minute; keep 2 spare
 RC_WORKERS=int(os.environ.get('RC_WORKERS','3') or 3)            # RugCheck safety lookups run side by side (was one by one, 1.5 s apart)
 
+RETRY_WAITED=[0.0]                                               # seconds slept after 429s this run (printed at the end)
+GT_MIN_PER_MIN=int(os.environ.get('GT_MIN_PER_MIN','8') or 8)    # adaptive pacing never drops below this
+
 class Pacer:
-    """Waits just long enough that no more than `per_min` calls start in any 60 seconds. Thread-safe."""
-    def __init__(self, per_min, clock=time.monotonic, sleep=time.sleep):
+    """Waits just long enough that no more than `per_min` calls start in any 60 seconds. Thread-safe.
+    Adaptive (2026-12-06): GeckoTerminal answered ~2,150 calls a run with 429 (rate-limited) while we stayed under 28 a
+    minute, so its real limit for GitHub's shared runners is lower. Each 429 cuts the pace by 30% (not below `floor`);
+    every 40 answers in a row without one raise it by 1 again, up to the starting pace."""
+    def __init__(self, per_min, clock=time.monotonic, sleep=time.sleep, floor=None):
         self.per_min=per_min; self.clock=clock; self.sleep=sleep; self.calls=collections.deque(); self.lock=threading.Lock(); self.waited=0.0
+        self.top=per_min; self.floor=min(per_min,GT_MIN_PER_MIN if floor is None else floor); self.low=per_min; self.streak=0
+    def penalize(self):
+        with self.lock:
+            self.per_min=max(self.floor,int(self.per_min*0.7)); self.low=min(self.low,self.per_min); self.streak=0
+    def ok(self):
+        with self.lock:
+            self.streak+=1
+            if self.streak>=40 and self.per_min<self.top: self.per_min+=1; self.streak=0
     def wait(self):
         with self.lock:
             while True:
@@ -102,8 +148,10 @@ class Pacer:
 GT_PACE=Pacer(GT_PER_MIN)
 def paced(url):
     """get() for the live loop: GeckoTerminal calls are spread out so the faster scan stays under the free limit."""
-    if url.startswith('https://api.geckoterminal.com/'): GT_PACE.wait()
-    return get(url)
+    if not url.startswith('https://api.geckoterminal.com/'): return get(url)
+    GT_PACE.wait(); r=get(url)
+    getattr(GT_PACE,'ok',lambda:None)()
+    return r
 paced.live=True
 
 def fetch_all(fetch, urls, workers=None):
@@ -135,6 +183,9 @@ def pools(payload):
                     'mcap':num(a.get('market_cap_usd')) or num(a.get('fdv_usd')),'vol_h1':num(vol.get('h1')),'buys':int(num(tx.get('buys'))),
                     'sells':int(num(tx.get('sells'))),'buyers':int(num(tx.get('buyers'))),'born':born,
                     'chg_h1':num((a.get('price_change_percentage') or {}).get('h1')),'dex':dex,
+                    'bridge_cap':UB.number(a.get('market_cap_usd')), 'bridge_fdv':UB.number(a.get('fdv_usd')),
+                    'bridge_reserve':UB.number(a.get('reserve_in_usd')), 'bridge_vol5':UB.number(vol.get('m5')),
+                    'chg_m5':num((a.get('price_change_percentage') or {}).get('m5')),
                     'buys15':int(num(t15.get('buys'))),'sells15':int(num(t15.get('sells'))),'buyers15':int(num(t15.get('buyers'))),'vol15':num(vol.get('m15'))})
     return [p for p in out if p['mint'] and p['mint']!='So11111111111111111111111111111111111111112']
 
@@ -443,6 +494,12 @@ def socials_of(info):
     names=[n for n,k in (('X','twitter_handle'),('Telegram','telegram_handle'),('website','websites')) if info.get(k)]
     return pts, names
 
+def why_line(sc, checks):
+    """💡 Why: one plain-English line for beginners on graduate alerts (2026-12-07). Wording only."""
+    ok=sum(1 for _,good in checks if good)
+    return ('💡 **Why:** buyers kept coming after it left Pump.fun (score %d/100) and it passed %d of %d safety checks. '
+            'Most new coins still crash fast, so this is a $10 paper test with a stop loss, never advice.')%(sc,ok,len(checks))
+
 def grad_alert(p, sc, held, age_min, speed_min, checks, holders, names):
     lines=['Left Pump.fun **%dm ago**%s · Liquidity %s · MC %s'%(age_min,' (filled its curve in %s)'%_held(dt.timedelta(minutes=speed_min)) if speed_min is not None else '',usd(p['liq']),usd(p['mcap'])),
            'Last 15m: %d buyers · %d%% buys · volume %s'%(p['buyers15'],round(100*p['buys15']/max(1,p['buys15']+p['sells15'])),usd(p['vol15'])),
@@ -450,7 +507,7 @@ def grad_alert(p, sc, held, age_min, speed_min, checks, holders, names):
            ' · '.join(('✅ ' if ok else '⚠️ ')+t for t,ok in checks)]
     if holders: lines.append('👥 %s holders'%f'{holders:,}')
     lines.append('🔗 '+(', '.join(names) if names else 'no socials listed'))
-    lines+=['Score **%d**/100'%sc,
+    lines+=['Score **%d**/100'%sc,why_line(sc,checks),
             '[DexScreener](https://dexscreener.com/solana/%s) · [RugCheck](https://rugcheck.xyz/tokens/%s)'%(p['pool'],p['mint']),'`%s`'%p['mint']]
     return {'title':'🎓 GRADUATE · $%s'%p['symbol'][:20],'description':'\n'.join(lines),'color':3447003,
             'footer':{'text':'Just left Pump.fun · very high risk · paper trade only · not advice'}}
@@ -472,7 +529,7 @@ def grad_budget(s, now):
     if len(used)>=GRAD_LOOKUPS: return False
     used.append(now.isoformat()); return True
 
-def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
+def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=None):
     """Judge tracked graduates once their BOOST window is over. Returns alerts posted."""
     clock=clock or (lambda: now)
     g=s.get('grads') or {}; posts=0
@@ -490,6 +547,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
     lookups=0
     for _,m,v in ranked:
         p=live[m]; b=dt.datetime.fromisoformat(v['born'])
+        bridge_growth=bridge.sample(p,now) if bridge and not dry else None
         cache=v.get('deep')
         if not cache or cache['at']<(now-dt.timedelta(minutes=10)).isoformat():
             if lookups>=GRAD_LOOKUPS or not grad_budget(s,now): continue
@@ -522,19 +580,69 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
         safety=dict(cache['facts'],checked_at=cache['at'],sell_share=share,would_block=would_block(cache['facts'],share),
                     smart_holders=smart_holders(cache['facts']))
         if safety['would_block']: log('graduate test filters would block',p['symbol'],safety['would_block'])
+        if bridge and not dry and not safety['would_block']:
+            bridge.offer(p,sc,now,'graduate',bridge_growth)
         v['done']='traded'
         if quiet:                                                   # overnight: practice trade, not posted
-            t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety); continue
+            t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety)
+            shoen_open(s,t,p,cache,v,sc,fetch,now,True,log); continue
         if dry: log('WOULD ALERT GRADUATE',p['symbol'],sc); s['alerted'][m]=now.isoformat(); continue
         age=int((now-b).total_seconds()//60)
         msg=payload([grad_alert(p,sc,held,age,speed,cache['checks'],cache['holders'],cache['names']),buy_embed(p,now,'graduate')],buy=p['mint'])
+        msg['_card']={'p':p,'sc':sc,'strategy':'graduate'}
         quote=early_quote(p,fetch,clock)                                # 🤖 quoted before the post, like a real bot would buy
         if send(HOOK,msg):
             if GRAD_HOOK: send(GRAD_HOOK,for_members(msg))             # members channel: same card, its own ping; never blocks the trade
-            s['alerted'][m]=now.isoformat(); t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate',quote=quote); posts+=1
-            t.update(checks=cache['checks'],safety=safety)
+            s['alerted'][m]=now.isoformat(); t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate',quote=quote,
+                                                                     skip=flagged_holders(cache['facts'].get('wallets'))); posts+=1
+            t.update(checks=cache['checks'],safety=safety); shoen_open(s,t,p,cache,v,sc,fetch,now,False,log)
         else: v['done']=None
     return posts
+
+# --- 🥃 Grads + Shoen (practice, shoen.py) -------------------------------------------------------------------------------------
+SHOEN_WHO={'username':'Odds & Ends · Grads + Shoen','avatar_url':WHO['avatar_url']}
+
+def shoen_open(s, t, p, cache, v, sc, fetch, now, quiet, log=print):
+    """Label a just-opened graduate trade with Shoen's copycat check; post a 🟢 practice BUY to the test-lab channel when it's
+    an original (daytime only, like Graduates). Never raises and never changes the Graduates trade."""
+    try:
+        launched=s.get('pumpborn',{}).get(p['mint'])
+        born=dt.datetime.fromtimestamp(launched,dt.timezone.utc) if launched else dt.datetime.fromisoformat(v['born'])
+        dex=get if (fetch is get or getattr(fetch,'live',False)) else fetch      # plain fetcher: DexScreener isn't GeckoTerminal-paced
+        rec=SH.check(t,p,(cache.get('facts') or {}).get('wallets'),born,dex,SF.PINNED,CALLS.state(s)['pos'],log)
+        s['shoen_dirty']=True
+        if not rec['take'] or quiet or not SHOEN_HOOK: return rec
+        m=payload([SH.buy_embed(t,p,'bought at %s'%price(t['entry']) if t.get('entry') else 'price right after the post',rules_text())]); m.update(SHOEN_WHO)
+        got=post_card(SHOEN_HOOK,m,SH.buy_card(t,p,sc),'shoen.png')
+        mid=got[0] if got else post_message(SHOEN_HOOK,m)
+        if mid: rec['msg']=mid if isinstance(mid,str) else True
+        return rec
+    except Exception as e: log('shoen error',type(e).__name__); return None
+
+def shoen_sync(s, now, post=None, edit=None):
+    """Post each finished 🥃 trade's result (once) and keep the scoreboard message up to date. Never raises."""
+    if not SHOEN_HOOK: return 0
+    post=post or (lambda p: post_message(SHOEN_HOOK,p)); edit=edit or (lambda mid,p: edit_message(SHOEN_HOOK,mid,p)); sent=0
+    try:
+        for t in s['trades']:
+            sh=t.get('shoen')
+            if not (SH.eligible(t) and sh.get('take') and sh.get('msg') and t['status']=='closed' and not sh.get('result')): continue
+            why=REASONS.get(t.get('reason'),t.get('reason') or 'Sold')
+            held=_held(dt.datetime.fromisoformat(t['closed'])-dt.datetime.fromisoformat(t['opened']))
+            m=payload([SH.result_embed(t,why)],ping=False); m.update(SHOEN_WHO)
+            got=post_card(SHOEN_HOOK,m,SH.result_card(t,why,held),'shoen.png')
+            if got or post(m): sh['result']=now.isoformat(); sent+=1; s['shoen_dirty']=True
+        el=[t for t in s['trades'] if SH.eligible(t)]; sig='%d/%d'%(len(el),sum(1 for t in el if t['status']=='closed'))
+        b=s.setdefault('shoen_board',{})
+        if s.get('shoen_dirty') or not b.get('id') or b.get('sig')!=sig:     # new trade, a finish, or no board yet
+            b['sig']=sig; p={**SHOEN_WHO,'allowed_mentions':{'parse':[]},'embeds':[SH.board(s['trades'],now)]}
+            r=edit(b['id'],p) if b.get('id') else 'missing'
+            if r=='missing':
+                mid=post(p)
+                if isinstance(mid,str): b['id']=mid; r=True
+            if r is True: s['shoen_dirty']=False
+    except Exception as e: print('shoen sync error',type(e).__name__)
+    return sent
 
 # --- messages -----------------------------------------------------------------------------------------------------------------
 def usd(x):
@@ -580,9 +688,22 @@ def without_button(p):
     if links: q['content']='\n'.join(([q['content']] if q.get('content') else [])+links)
     return q
 
+# 🧪 2026-12-07: members' Graduates signals are labelled as testing until the strategy lab finds rules that make money
+# (MEMBERS_TESTING=off removes the label). Only the members channel copy changes; the owner's channel and trades don't.
+MEMBERS_TESTING=os.environ.get('MEMBERS_TESTING','on').lower()!='off'
+TESTING_NOTE='🧪 Testing: these signals are still being tested and have lost money on paper so far. Not advice.'
+def testing_label(e):
+    e=dict(e); t=e.get('title') or ''
+    if t and not t.startswith('🧪'): e['title']=('🧪 TESTING · '+t)[:256]
+    f=(e.get('footer') or {}).get('text') or ''
+    if TESTING_NOTE not in f: e['footer']={**(e.get('footer') or {}),'text':(TESTING_NOTE+(' · '+f if f else ''))[:2048]}
+    return e
+
 def for_members(p):
     """The same message for the 🎓 Graduates members channel: the owner's role ping is swapped for GRAD_PING_ROLE_ID (or dropped)."""
     q={k:v for k,v in p.items() if k!='content'}; q['allowed_mentions']={'parse':[]}
+    if MEMBERS_TESTING: q['embeds']=[testing_label(e) for e in q.get('embeds') or []]
+    if MEMBERS_TESTING and q.get('_card'): q['_card']=dict(q['_card'],testing=True)
     if p.get('content') and GRAD_PING_ROLE_ID.isdigit(): q['content']='<@&%s>'%GRAD_PING_ROLE_ID; q['allowed_mentions']={'parse':[],'roles':[GRAD_PING_ROLE_ID]}
     return q
 
@@ -599,8 +720,27 @@ def _post(url, p, opener, sleep):
         sleep(2**a)
     return False
 
+def with_picture(hook, p, opener, sleep, render=None):
+    """Send p with its Odds & Ends picture card (p['_card'] = meme_card arguments). True when Discord took it, else False
+    (no Chrome, render failed, upload refused): the caller then sends the normal message. Never raises."""
+    import cardkit as K
+    try:
+        c=p['_card']; path=(render or K.render)(meme_card(c['p'],c['sc'],c.get('strategy','radar'),c.get('testing',False)),'meme.png')
+        if not path: return False
+        q={k:v for k,v in p.items() if k!='_card'}; es=[dict(e) for e in q.get('embeds') or []]
+        if not es: return False
+        es[0]['image']={'url':'attachment://meme.png'}; q['embeds']=es
+        if q.get('components') and K.post_files(hook+('&' if '?' in hook else '?')+'with_components=true',q,[('meme.png',path)],opener,sleep,3,'MemeRadar/1.0'): return True
+        return bool(K.post_files(hook,without_button(q) if q.get('components') else q,[('meme.png',path)],opener,sleep,3,'MemeRadar/1.0'))
+    except Exception: return False
+
 def deliver(hook, p, opener=urllib.request.urlopen, sleep=time.sleep):
+    card=p.get('_card'); p={k:v for k,v in p.items() if k!='_card'}
+    p=owner_ping(hook,p)
     if not hook: print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:600]); return True
+    if card:
+        import cardkit as K
+        if K.enabled() and with_picture(hook,dict(p,_card=card),opener,sleep): return True
     url=hook+('&' if '?' in hook else '?')+'wait=true'
     if p.get('components'):                                          # webhooks only send components with with_components=true
         r=_post(url+'&with_components=true',p,opener,sleep)
@@ -625,7 +765,9 @@ def open_trade(s, p, now, practice=False, score_=None, strategy='radar'):
     c=cost_for(p); fill=p['price']*(1+c)
     s['trades'].append({'mint':p['mint'],'pool':p['pool'],'symbol':p['symbol'],'entry':p['price'],'fill':fill,'opened':now.isoformat(),
                         'units':STAKE/fill if fill else 0,'cash':0.0,'half_out':False,'status':'open','checks':[],'practice':practice,'score':score_,
-                        'tp':TAKE_PROFIT,'sl':STOP_LOSS,'max_hours':MAX_HOURS,'strategy':strategy,'cost':c})
+                        'tp':TAKE_PROFIT,'sl':STOP_LOSS,'max_hours':MAX_HOURS,'strategy':strategy,'cost':c,
+                        # 🧪 data only (Dec 9): how far the coin had already run when spotted, to test a "don't chase" buy rule later
+                        'run_up':{'m5':p.get('chg_m5'),'h1':p.get('chg_h1')}})
     s['board_dirty']=True
     return s['trades'][-1]
 
@@ -663,15 +805,21 @@ def early_quote(p, fetch, clock):
     try: return B.buy({'mint':p['mint']},clock(),_bot(fetch))
     except Exception: return None
 
-def open_after_post(s, p, spotted, fetch, clock, score_=None, strategy='radar', quote=None):
+def flagged_holders(wallets, flagged=None):
+    """[[address, % of supply], ...] for top wallets on the 🛡️ Rug Intel flagged list: the 🤖 dry-run bot skips these coins."""
+    flagged=FLAGGED if flagged is None else flagged
+    return [[w[0],w[1]] for w in wallets or [] if w[0] in flagged]
+
+def open_after_post(s, p, spotted, fetch, clock, score_=None, strategy='radar', quote=None, skip=None):
     """v2 paper buy, called right after the 🟢 BUY post succeeded: priced at the coin's price fetched now, clock starts now.
     If the price can't be read, the trade waits ('buying') and is filled at the next price check. `quote` = the 🤖 dry-run
     quote already taken before the post (early_quote); without one the bot is quoted right after the paper buy, as before."""
     posted=clock()
     t=open_trade(s,p,posted,score_=score_,strategy=strategy)
     t.update(version=VERSION,spotted_at=spotted.isoformat(),spotted_price=p['price'],posted_at=posted.isoformat(),entry=None,fill=None,units=0)
+    if skip: t['bot_skip']={'reason':'flagged_wallet','wallets':skip}     # 🤖 skip = flagged_holders(...): the bot wouldn't buy
     if quote:
-        t['dry']=quote
+        t['dry']=quote; B.mark_skip(t)
         if quote.get('at'): quote['after_spot_s']=_secs(spotted.isoformat(),quote['at'])
     px=price_now(fetch,p['pool'])
     if px: _fill(t,px,clock()); B.buy(t,clock(),_bot(fetch)); bot_post(t,B.buy_embed)
@@ -760,13 +908,14 @@ def summary(s):
             'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),
             'practice_v2_scoreboard':scoreboard(s,practice=True,version='v2'),'graduate_practice_v2_scoreboard':scoreboard(s,practice=True,strategy='graduate',version='v2'),
             'creator_practice_scoreboard':scoreboard(s,practice=True,strategy='creator'),
-            'graduate_filters':filter_report(s),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
+            'graduate_filters':filter_report(s),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'strategy_lab':L.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
             'stake':STAKE,'cost_per_side':COST,'cost_per_side_mid':COST_MID,'cost_per_side_thin':COST_THIN,'text':rules_text()},'paper_only':True}
 
 LEDGER_COLS=('opened','closed','symbol','mint','strategy','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours',
              'version','spotted_at','spotted_price','posted_at','entry_at','buy_move_pct','signal_at','signal_price','sell_posted_at','sell_move_pct',
              'would_block','insiders','biggest_network','top10','clone_group','creator_tokens','sell_share','smart_holders',
-             'bot_roundtrip_cost_pct','bot_pnl','bot_note','bot_quote_after_spot_s','bot_quote_before_paper_s','bot_sell_before_paper_s')
+             'bot_roundtrip_cost_pct','bot_pnl','bot_note','bot_quote_after_spot_s','bot_quote_before_paper_s','bot_sell_before_paper_s',
+             'run_up_m5_pct','run_up_h1_pct')
 def ledger_csv(s):
     """Every paper trade, one row each (published as ledger.csv on the radar-data branch)."""
     import csv, io
@@ -779,7 +928,9 @@ def ledger_csv(s):
                  **({k:sf.get(k) for k in ('insiders','biggest_network','top10','clone_group','creator_tokens','sell_share','smart_holders')} if sf else {}),
                  would_block=('+'.join(sf.get('would_block') or []) or 'none') if sf else None,
                  bot_roundtrip_cost_pct=pct((t.get('dry') or {}).get('roundtrip_cost')),bot_pnl=(t.get('dry') or {}).get('pnl'),
-                 bot_note=next((v for k,v in (t.get('dry') or {}).items() if k.endswith('error')),None),
+                 bot_note=next((v for k,v in (t.get('dry') or {}).items() if k.endswith('error')),None) or
+                          ('skipped: '+t['dry']['skipped'] if (t.get('dry') or {}).get('skipped') else None),
+                 run_up_m5_pct=(t.get('run_up') or {}).get('m5'),run_up_h1_pct=(t.get('run_up') or {}).get('h1'),
                  bot_quote_after_spot_s=(t.get('dry') or {}).get('after_spot_s'),bot_quote_before_paper_s=(t.get('dry') or {}).get('lead_s'),
                  bot_sell_before_paper_s=(t.get('dry') or {}).get('sell_lead_s'))
         w.writerow([row.get(c,'') if row.get(c) is not None else '' for c in LEDGER_COLS])
@@ -803,6 +954,64 @@ def buy_embed(p, now, strategy='radar'):
             'description':'Spotted at **%s**. Simulated **$10** buy at the price right after this post (plus %.1f%% fees/slippage); '
                           'the 🔴 SELL post shows it.\nSell rules, whichever comes first, timed from this post: %s\n'
                           '_Paper only: no real coins are bought._'%(price(p["price"]),cost_for(p)*100,rules_text()),'timestamp':now.isoformat()}
+
+def meme_card(p, sc, strategy='radar', testing=False):
+    """Odds & Ends picture card for a BUY alert (cardkit). Plain text only: no emoji (the runner may lack the font)."""
+    import cardkit as K
+    grad=strategy=='graduate'
+    tag='MEME RADAR' if not grad else 'GRADUATES'
+    pill='TESTING' if testing else 'PAPER BUY'
+    ctx=('JUST LEFT PUMP.FUN' if grad else 'SOLANA MEME COIN')+' · PAPER TRADE '+VERSION
+    tiles=[('SCORE','%d/100'%sc,'up' if sc>=TOP_AT else ''),('MARKET CAP',usd(p.get('mcap') or 0),''),('LIQUIDITY',usd(p.get('liq') or 0),'')]
+    return K.standard(tag,ctx,'$'+str(p['symbol'])[:20],'Spotted at %s · simulated $10 buy right after this post'%price(p['price']),tiles,
+                      pill=pill,foot_left='Very high risk · most go to zero',foot_right='Paper only · not advice')
+
+def sell_card(t, testing=False):
+    """Odds & Ends picture card for a v2 🔴 SELL signal (cardkit): the coin, why it's selling and the move since the buy.
+    Drawn before the sale, so it shows the signal; the embed under it is edited with the final result. No emoji."""
+    import cardkit as K
+    sig=t['signal']; grad=strategy_of(t)=='graduate'
+    reason=REASONS.get(sig.get('reason'),sig.get('reason') or 'Sell signal')
+    reason=''.join(ch for ch in reason if ord(ch)<0x2000).strip()             # drop the emoji: the runner may lack the font
+    move=sig['price']/t['entry']-1 if t.get('entry') else None
+    held=_held(dt.datetime.fromisoformat(sig['at'])-dt.datetime.fromisoformat(t['opened'])) if t.get('opened') else '—'
+    tiles=[('SINCE BUY',_pct(move),'up' if (move or 0)>0 else 'down' if (move or 0)<0 else ''),('BOUGHT AT',price(t['entry']),''),('HELD',held,'')]
+    return K.standard('GRADUATES' if grad else 'MEME RADAR',('SELL SIGNAL · '+reason).upper(),'$'+str(t['symbol'])[:20],
+                      'Signal at %s · selling the $10 paper trade right after this post'%price(sig['price']),tiles,
+                      pill='TESTING' if testing else 'PAPER SELL',foot_left='Very high risk · most go to zero',foot_right='Paper only · not advice')
+
+def post_card(hook, p, card_html, name='sell.png', opener=urllib.request.urlopen, render=None):
+    """POST p with its picture card attached. (message id, attachment id) when Discord took it, else None: the caller
+    then posts the plain message. If Discord posted the message but lists no attachment, (message id, None): the message is
+    already in the channel, so the caller must not post it a second time (2026-12-09: 🎓 SELL posts appeared twice). Never raises."""
+    import cardkit as K
+    try:
+        if not hook or not K.enabled(): return None
+        path=(render or K.render)(card_html,name)
+        if not path: return None
+        q=dict(p); es=[dict(e) for e in q.get('embeds') or []]
+        if not es: return None
+        es[0]['image']={'url':'attachment://'+name}; q['embeds']=es
+        base,qs=_split(hook); url=base+'?wait=true'+('&'+qs if qs else '')
+        for body,u in ((q,url+'&with_components=true'),(without_button(q),url)) if q.get('components') else ((q,url),):
+            data,ctype=K.multipart(body,[(name,path)])
+            req=urllib.request.Request(u,data=data,headers={'Content-Type':ctype,'User-Agent':'MemeRadar/1.0'},method='POST')
+            try:
+                with opener(req,timeout=60) as r: m=json.loads(r.read().decode())
+                att=(m.get('attachments') or [{}])[0].get('id')
+                return (m.get('id'),att) if m.get('id') else None
+            except urllib.error.HTTPError as e:
+                if e.code==429 or e.code>=500: return None
+        return None
+    except Exception: return None
+
+def with_sell_card(p, att, name='sell.png'):
+    """An edit payload that keeps the SELL card: the attachment is kept by id and shown in the first embed."""
+    if not att: return p
+    q=dict(p); es=[dict(e) for e in q.get('embeds') or []]
+    if es: es[0]['image']={'url':'attachment://'+name}
+    q['embeds']=es; q['attachments']=[{'id':att}]
+    return q
 
 def sell_embed(t, now, s):
     win=t['pnl']>0; label=REASONS.get(t.get('reason'),t.get('reason') or 'Sold')
@@ -847,6 +1056,8 @@ def board_payload(s, now):
     if GRAD_ON or g['trades']: fields.append({'name':'🎓 Graduates (just left Pump.fun) · %s'%VERSION,'value':_board_rows(g),'inline':False})
     bot=B.board_rows(s['trades'])
     if bot: fields.append({'name':'🤖 Bot dry run (what a real buy bot would have got)','value':bot,'inline':False})
+    lab=L.board_rows(s['trades'])
+    if lab: fields.append({'name':'🧪 Strategy lab (silent test: every strategy on the same coins)','value':lab[:1024],'inline':False})
     notes=[]
     v1=[scoreboard(s,version='v1'),scoreboard(s,strategy='graduate',version='v1')]
     if sum(x['trades'] for x in v1):
@@ -864,7 +1075,7 @@ def _split(hook):
 def post_message(hook, p, opener=urllib.request.urlopen):
     """POST and return the new message id (None on failure). A message with a button is sent with with_components=true;
     if Discord refuses the button (4xx other than 429), it is posted again with a plain link instead."""
-    base,q=_split(hook); url=base+'?wait=true'+('&'+q if q else '')
+    p=owner_ping(hook,p); base,q=_split(hook); url=base+'?wait=true'+('&'+q if q else '')
     def send(u, body):
         req=urllib.request.Request(u,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','User-Agent':'MemeRadar/1.0'},method='POST')
         with opener(req,timeout=20) as r: return json.loads(r.read().decode()).get('id')
@@ -907,7 +1118,7 @@ def grad_board_payload(s, now):
     fields=[{'name':'🎓 Graduates (just left Pump.fun) · %s'%VERSION,'value':_board_rows(g),'inline':False}]
     if g['closed']<30: fields.append({'name':'Notes','value':'_Small sample: give it a few weeks before reading much into this._','inline':False})
     return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'📊 🎓 Graduates paper scoreboard','color':15844367,
-            'description':'Every alert here is paper-traded: a simulated **$10** buy right after the 🟢 BUY post and a sell right after the '
+            'description':('🧪 **Testing:** these signals are still being tested and are down on paper so far. Not advice.\n' if MEMBERS_TESTING else '')+'Every alert here is paper-traded: a simulated **$10** buy right after the 🟢 BUY post and a sell right after the '
                           '🔴 SELL post, fees included.\n**Rules:** %s (timed from the BUY post)'%rules_text(),'fields':fields,'timestamp':now.isoformat(),
             'footer':{'text':'Paper trades only · most meme coins go to zero · not advice · updates itself'}}]}
 
@@ -959,9 +1170,14 @@ def sell_after_post(s, t, px, now, fetch, clock, post, edit):
     if fetch:                                                          # 🤖 a real bot sells the moment the rule hits, before the post
         try: B.sell(t,clock(),_bot(fetch))
         except Exception: pass
-    msg=payload([signal_embed(t)],sell=t['mint']); mid=post(msg)       # pings the role, like a BUY: it's the cue to sell
+    msg=payload([signal_embed(t)],sell=t['mint'])                     # pings the role, like a BUY: it's the cue to sell
+    got=post_card(HOOK,msg,sell_card(t)) if post is _post_id else None   # 🖼️ picture card (tests pass their own post)
+    if got: mid,t['signal']['card']=got
+    else: mid=post(msg)
     if GRAD_HOOK and strategy_of(t)=='graduate':                       # members channel gets the same cue
-        gmid=post_message(GRAD_HOOK,for_members(msg))
+        gm=for_members(msg); got=post_card(GRAD_HOOK,gm,sell_card(t,MEMBERS_TESTING)) if post is _post_id else None
+        if got: gmid,t['signal']['gcard']=got
+        else: gmid=post_message(GRAD_HOOK,gm)
         if isinstance(gmid,str): t['signal']['gmsg']=gmid
     t['signal']['posted_at']=clock().isoformat()
     if mid: t['signal']['msg']=mid if isinstance(mid,str) else None
@@ -998,6 +1214,46 @@ def update_bot_board(s, now, hook=None, post=post_message, edit=edit_message):
     if mid: b['id']=mid; b['sig']=sig; return 'posted'
     return 'post_failed'
 
+# 🥃 Whisk3y Meme Scanner (Dec 9): the lab board has its own private channel (#🥃┃whisk3y-meme-scanner) when this secret is set;
+# without it the board stays in the private radar channel. When it moves, the old board message is deleted.
+WHISK3Y_HOOK=os.environ.get('DISCORD_WHISK3Y_SCANNER_WEBHOOK','').strip()
+WHISK3Y_WHO={'username':'Odds & Ends · Whisk3y Meme Scanner','avatar_url':WHO['avatar_url']}
+
+def delete_message(hook, mid, opener=urllib.request.urlopen):
+    """DELETE an earlier webhook message. True when gone (deleted now or already)."""
+    base,q=_split(hook)
+    try:
+        req=urllib.request.Request(base+'/messages/'+mid+('?'+q if q else ''),headers={'User-Agent':'MemeRadar/1.0'},method='DELETE')
+        with opener(req,timeout=20) as r: return 200<=r.status<300
+    except urllib.error.HTTPError as e: return e.code==404
+    except Exception: return False
+
+def _hook_key(hook): return hook.split('/webhooks/')[-1].split('/')[0] if hook else ''
+
+def update_lab_board(s, now, hook=None, post=post_message, edit=edit_message, delete=delete_message):
+    """Keep the 🥃 Whisk3y Meme Scanner board (its own channel, else the private radar channel) up to date; edits only
+    when its numbers change."""
+    hook=(WHISK3Y_HOOK or HOOK) if hook is None else hook
+    if not hook or not any(t.get('lab') for t in s['trades']): return 'no_webhook' if not hook else 'empty'
+    b=s.setdefault('lab_board',{})
+    if b.get('id') and b.get('hook',_hook_key(HOOK))!=_hook_key(hook):          # moved to a new channel: remove the old board
+        old=HOOK if b.get('hook',_hook_key(HOOK))==_hook_key(HOOK) else None
+        if old:
+            try: delete(old,b['id'])
+            except Exception: pass
+        b.clear()
+    b['hook']=_hook_key(hook)
+    p={**(WHISK3Y_WHO if hook==WHISK3Y_HOOK else WHO),'allowed_mentions':{'parse':[]},'embeds':[L.board_embed(s['trades'],now)]}
+    sig=json.dumps(p['embeds'][0]['fields'],sort_keys=True,ensure_ascii=False)
+    if b.get('id') and b.get('sig')==sig: return 'unchanged'
+    if b.get('id'):
+        r=edit(hook,b['id'],p)
+        if r is True: b['sig']=sig; return 'edited'
+        if r!='missing': return 'edit_failed'
+    mid=post(hook,p)
+    if mid: b['id']=mid; b['sig']=sig; return 'posted'
+    return 'post_failed'
+
 def _bot(fetch):
     """The bot dry run uses its own fetcher for quotes (it may need a header); tests pass a fake."""
     return None if fetch is get or getattr(fetch,'live',False) else fetch
@@ -1009,9 +1265,13 @@ def complete_sell(s, t, px, at, edit, fetch=None):
         if 'sell_lead_s' not in d: d['sell_lead_s']=_secs(d['sold_at'],at.isoformat())
         bot_post(t,B.sell_embed)
     mid=t['signal'].get('msg')
-    if mid: edit(mid,payload([sell_embed(t,at,s)],ping=False,sell=t['mint']))   # no content key: the ping isn't sent again
+    if mid:                                                            # no content key: the ping isn't sent again
+        p=payload([sell_embed(t,at,s)],ping=False,sell=t['mint'])
+        if edit(mid,with_sell_card(p,t['signal'].get('card'))) is False and t['signal'].get('card'): edit(mid,p)   # card refused: result still lands
     gmid=t['signal'].get('gmsg')
-    if gmid and GRAD_HOOK: edit_message(GRAD_HOOK,gmid,for_members(payload([sell_embed(t,at,s)],ping=False,sell=t['mint'])))
+    if gmid and GRAD_HOOK:
+        p=for_members(payload([sell_embed(t,at,s)],ping=False,sell=t['mint']))
+        if edit_message(GRAD_HOOK,gmid,with_sell_card(p,t['signal'].get('gcard'))) is False and t['signal'].get('gcard'): edit_message(GRAD_HOOK,gmid,p)
 
 def _post_id(p):
     if not HOOK: print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:600]); return True
@@ -1036,7 +1296,7 @@ def save_census(now):
         try: CEN.save(_CENSUS,now)
         except Exception as e: print('census save error',type(e).__name__)
 
-def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, post=None, edit=None):
+def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, post=None, edit=None, bridge=None):
     """clock() = the time right now (posts happen after the scan's `now`); post(payload) -> message id; edit(id, payload)."""
     fetch=fetch or paced                                               # live: GeckoTerminal calls paced to its free limit
     clock=clock or (lambda: dt.datetime.now(dt.timezone.utc))
@@ -1068,8 +1328,9 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
         hist=s['holders'].get(p['mint'],[]); ranked.append((score(p,now,trending,cluster(p),0)[0],p))
     ranked.sort(key=lambda x:-x[0])
     quiet=now.hour in QUIET_UTC
-    scored=[]
+    scored=[]; bridge_growth={}
     for _,p in ranked:
+        if bridge and not dry: bridge_growth[p['mint']]=bridge.sample(p,now)
         hist=s['holders'].get(p['mint'],[])
         growth=None
         if len(hist)>=2:
@@ -1099,15 +1360,20 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
         if not ok:
             if not dry: MS.record(s,p,sc,checks,now)                   # 🕳️ data only: never posted or traded
             continue
+        if bridge and not dry:
+            bridge.offer(p,sc,now,'radar',bridge_growth.get(p['mint']))
         if sc<ALERT_AT or quiet:                                          # near miss (or overnight): practice trade, never posted
             if sc>=PRACTICE_AT and not any(t['mint']==p['mint'] and t.get('practice') for t in s['trades']):
                 open_practice(s,p,now,fetch,clock,score_=sc)
             continue
         if dry: log('WOULD ALERT',p['symbol'],sc,parts,checks); s['alerted'][p['mint']]=now.isoformat(); continue
         quote=early_quote(p,fetch,clock)                                # 🤖 quoted before the post, like a real bot would buy
-        if send(HOOK,payload([alert(p,sc,parts,age,checks,holders,cluster(p)),buy_embed(p,now)],buy=p['mint'])):
-            s['alerted'][p['mint']]=now.isoformat(); open_after_post(s,p,now,fetch,clock,score_=sc,quote=quote); posts+=1
-    if GRAD_ON: posts+=check_graduates(s,now,fetch,send,log,dry,quiet,clock)
+        if send(HOOK,dict(payload([alert(p,sc,parts,age,checks,holders,cluster(p)),buy_embed(p,now)],buy=p['mint']),_card={'p':p,'sc':sc})):
+            s['alerted'][p['mint']]=now.isoformat(); open_after_post(s,p,now,fetch,clock,score_=sc,quote=quote,
+                                                                         skip=flagged_holders(top_wallets(rep,p['pool']))); posts+=1
+    if GRAD_ON:
+        if bridge and not dry: posts+=check_graduates(s,now,fetch,send,log,dry,quiet,clock,bridge=bridge)
+        else: posts+=check_graduates(s,now,fetch,send,log,dry,quiet,clock)
     if not dry:
         try: follow_wallet_coins(s,now,fetch,log)
         except Exception as e: log('wallet follow error',type(e).__name__)
@@ -1115,13 +1381,15 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
         try: MS.follow(s,now,fetch,pools,GT,inc)
         except Exception as e: log('missed follow error',type(e).__name__)
     # paper trades: refresh prices for open positions (up to 30 pools per call)
-    opens=[t for t in s['trades'] if t['status'] in ('open','buying','selling')]
+    opens=[t for t in s['trades'] if t['status'] in ('open','buying','selling') or L.is_open(t)]   # 🧪 shadows outlive their trade
     for i in range(0,len(opens),30):
         chunk=opens[i:i+30]
         try: px={q['pool']:q['price'] for q in pools(fetch(GT+'pools/multi/'+','.join(t['pool'] for t in chunk)+inc))}
         except Exception as e: log('price error',type(e).__name__); continue
         for t in chunk:
             q=px.get(t['pool'])
+            if t['status']!='buying': L.start(t,rate(t)); L.update(t,q,now)   # 🧪 never changes the trade itself
+            if t['status']=='closed': continue
             if t['status']=='buying':                                   # v2 buy whose after-post price couldn't be read
                 if q: _fill(t,q,now); B.buy(t,now,_bot(fetch)); bot_post(t,B.buy_embed); s['board_dirty']=True
                 continue
@@ -1172,27 +1440,137 @@ def release_probe_marks(s, since=PROBE_FIX_FROM):
     s['probe_marks_released']=True
     return gone
 
+_SYMBOLS={}
+# Speed (Dec 9): the feed thread used to read tickers and prices from GeckoTerminal outside the radar's pacing. With many
+# smart-wallet trades that used up GeckoTerminal's free 30/min, so the radar's own calls got 429s and slept 6-12 s per retry
+# (one 6-hour run logged 2,080), and alerts went out ~1-2.5 min after a coin was spotted. The feed now reads DexScreener
+# (free, a much higher limit, already used by the census); GeckoTerminal is kept for the radar's scan.
+DEX_TOKENS='https://api.dexscreener.com/tokens/v1/solana/%s'
+
+def dex_pair(mint, fetch=None):
+    """The coin's most liquid DexScreener pair (dict) or None. One try: a slow answer must not hold up a feed post."""
+    try: pairs=(fetch or (lambda u: get(u,tries=1)))(DEX_TOKENS%mint)
+    except Exception: return None
+    pairs=[x for x in pairs or [] if isinstance(x,dict) and ((x.get('baseToken') or {}).get('address')==mint)]
+    return max(pairs,key=lambda x:num((x.get('liquidity') or {}).get('usd')),default=None)
+
+def feed_price(mint):
+    """The coin's USD price now for the 📣 call-check scoreboard: DexScreener, then GeckoTerminal (paced) if DexScreener has
+    none. Raises when it can't be read."""
+    px=num((dex_pair(mint) or {}).get('priceUsd'))
+    if px>0: return px
+    return float(paced(GT+'tokens/%s'%mint)['data']['attributes']['price_usd'])
+
+def feed_symbol(mint):
+    """The coin's ticker for the smart trades feed (DexScreener, cached; None if it can't be read). Never uses GeckoTerminal."""
+    if mint not in _SYMBOLS:
+        _SYMBOLS[mint]=((dex_pair(mint) or {}).get('baseToken') or {}).get('symbol')
+    return _SYMBOLS[mint]
+
+FEED_LOCK=threading.Lock()                                       # the feed thread and save() never touch the state at the same time
+
+def feed_once(s, now, only=None):
+    """only={wallets}: ⚡ a live alert said they just traded; read just those (their trades and 📣 sell cards) and return.
+    🧠 smart trades, 📰 pump feed and 📣 call check: one look. Runs on its own thread (feed_loop), not after the radar scan,
+    so a slow scan (GeckoTerminal waits) can't hold trades and calls back. Touches only s['feed'] and s['calls']."""
+    if CALLS.HOOK:                                              # 🤖 top Pump.fun callers, refreshed daily
+        try: SF.AUTO=CALLS.refresh_auto(s,now,CALLS.pump_get,keep=set(SF.PINNED)); SF.GRAD=dict(CALLS.state(s)['grad'])
+        except Exception as e: print('leaderboard error',type(e).__name__)
+    call_send=(lambda p: deliver(CALLS.HOOK,p)) if CALLS.HOOK else None
+    if only is not None:
+        pinned=(lambda w,n,side,m,sol,at,sym,sig,toks=None: CALLS.on_swap(s,w,n,side,m,sol,at,sym,sig,call_send,toks)) if call_send else None
+        try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol,on_pinned=pinned,only=only)
+        except Exception as e: print('live feed error',type(e).__name__)
+        return
+    pinned=(lambda w,n,side,m,sol,at,sym,sig,toks=None: CALLS.on_swap(s,w,n,side,m,sol,at,sym,sig,call_send,toks)) if call_send else None
+    try: SF.tick(s,now,lambda p: deliver(SF.HOOK,p),symbol_of=feed_symbol,on_pinned=pinned)
+    except Exception as e: print('smart feed error',type(e).__name__)
+    if PF.HOOK:                                                 # 📰 followed callers' Pump.fun posts (private)
+        try: PF.tick(s,now,SF.pinned(),CALLS.pump_get,lambda p: deliver(PF.HOOK,p),symbol_of=feed_symbol,
+                     tag_of=lambda w: '📌' if w in SF.PINNED else '🎓' if w in SF.GRAD else '🤖')
+        except Exception as e: print('pump feed error',type(e).__name__)
+    if call_send:
+        try: CALLS.check_calls(s,now,SF.pinned(),CALLS.pump_get,call_send,symbol_of=feed_symbol,price_of=feed_price,
+                          post=lambda p: post_message(CALLS.HOOK,p),edit=lambda mid,p: edit_message(CALLS.HOOK,mid,p))
+        except Exception as e: print('call check error',type(e).__name__)
+
+LIVE_GAP=float(os.environ.get('LIVE_GAP_SECONDS','3') or 3)   # a wallet is re-read on live alerts at most this often
+
+def feed_loop(s, stop, every=None, woke=None, clock=time.monotonic, gap=None):
+    """A full look every `every` seconds (default FEED_EVERY) until `stop` is set, independent of the radar's scan. Between
+    looks, wallets put on `woke` (a queue.Queue fed by ⚡ live.py) are read straight away, within a second or two.
+    A wallet is read at most once every `gap` seconds (LIVE_GAP): extra alerts in between are folded into one read, so one
+    very busy wallet (dozens of transactions a minute) can't flood the RPC and hold up everyone else's trades (2026-12-10)."""
+    every=SF.FEED_EVERY if every is None else every
+    gap=LIVE_GAP if gap is None else gap
+    woke=woke if woke is not None else queue.Queue()
+    nxt=0.0; last={}; due={}
+    def want(w):
+        t=max(clock(),last.get(w,float('-inf'))+gap)
+        if w not in due or t<due[w]: due[w]=t
+    while not stop.is_set():
+        if clock()>=nxt:
+            with FEED_LOCK:
+                try: feed_once(s,dt.datetime.now(dt.timezone.utc))
+                except Exception as e: print('feed loop error',type(e).__name__)
+            nxt=clock()+every
+        soon=min([nxt]+list(due.values()))
+        try:
+            want(woke.get(timeout=max(0.01,min(1.0,soon-clock()))))
+            time.sleep(0.3)                                        # let a burst of alerts gather, then read them together
+        except queue.Empty: pass
+        while True:
+            try: want(woke.get_nowait())
+            except queue.Empty: break
+        now_=clock(); only={w for w,t in due.items() if t<=now_}
+        if not only: continue
+        for w in only: due.pop(w,None); last[w]=now_
+        with FEED_LOCK:
+            try: feed_once(s,dt.datetime.now(dt.timezone.utc),only=only)
+            except Exception as e: print('feed loop error',type(e).__name__)
+
 def main():
     mode=os.environ.get('MODE','run'); dry=mode=='probe'
     if mode=='diagnose': diagnose(); return
     minutes=int(os.environ.get('PROBE_MINUTES','12')) if dry else MAX_MINUTES
     s=load(); start=time.time(); total=0; first=True; last_pub=start
+    stop=threading.Event(); feeder=None
+    if not dry and SPD.HOOK: SPD.SEND=lambda p: deliver(SPD.HOOK,p)    # ⏱️ live timing lines in speed-check
+    if not dry and SF.HOOK:                                           # 🧠/📣 feed on its own fast loop (see feed_loop)
+        woke=queue.Queue()
+        feeder=threading.Thread(target=feed_loop,args=(s,stop),kwargs={'woke':woke},daemon=True); feeder.start()
+        if os.environ.get('LIVE','on').lower()!='off':                  # ⚡ live alerts; LIVE=off falls back to the 15 s look only
+            threading.Thread(target=LIVE.run,args=(lambda: set(SF.wallets()),woke.put,stop),daemon=True).start()
     if not dry and not s.get('probe_marks_released'): print('released probe marks:',len(release_probe_marks(s)))
+    bridge=UB.from_env() if not dry else None
     keep=(lambda s_,t_: None) if dry else save    # probe = look only: never writes state (no alerted marks, no trades)
     try:
         while True:
             now=dt.datetime.now(dt.timezone.utc)
-            n,top=tick(s,now,dry=dry); total+=n
+            n,top=tick(s,now,dry=dry,bridge=bridge) if bridge else tick(s,now,dry=dry); total+=n
             if not dry: update_board(s,now,force=first)                # refresh once per run, then whenever a trade opens or closes
             if not dry and GRAD_HOOK: update_grad_board(s,now)
             if not dry and BOT_HOOK: update_bot_board(s,now)
+            if not dry: update_lab_board(s,now)                            # 🧪 private radar channel only
+            if not dry: shoen_sync(s,now)                                  # 🥃 Grads + Shoen practice channel (test lab)
+            if not dry and SF.HOOK:                                       # ⏱️ daily speed report (⏱️ speed-check; testing lab until it exists)
+                with FEED_LOCK:
+                    try: SPD.daily(s,now,lambda p: deliver(SPD.HOOK or HOOK,p),who=SPD.WHO)
+                    except Exception as e: print('speed report error',type(e).__name__)
+            if bridge:
+                try: bridge.flush()
+                except Exception: print('ultimate bridge: unexpected delivery error')
             first=False
             if dry: print(now.strftime('%H:%M'),'top:',[(sc,sym,parts) for sc,sym,parts in top[:5]])
             if (time.time()-start)/60>=minutes: break
-            keep(s,now)
-            if not dry and publish_due(last_pub,time.time()): publish(); last_pub=time.time()
+            with FEED_LOCK: keep(s,now)
+            if not dry and publish_due(last_pub,time.time()): publish(); last_pub=time.time()   # file is saved; publish reads only the file
             time.sleep(POLL)
-    finally: keep(s,dt.datetime.now(dt.timezone.utc))
-    print('speed: scan every %ds · GeckoTerminal pacing waited %.0fs · rate-limited (429) answers: %s'%(POLL,GT_PACE.waited,RATE_LIMITED or 'none'))
+    finally:
+        stop.set()
+        if feeder: feeder.join(timeout=90)
+        with FEED_LOCK: keep(s,dt.datetime.now(dt.timezone.utc))
+    print('speed: scan every %ds · GeckoTerminal pacing waited %.0fs · rate-limited (429) answers: %s · waited after 429s %.0fs · GeckoTerminal pace %d/min (lowest %d) · Solana RPC 429s: %d'
+          %(POLL,GT_PACE.waited,RATE_LIMITED or 'none',RETRY_WAITED[0],GT_PACE.per_min,GT_PACE.low,SF.PACE.limited))
     print(json.dumps({'alerts':total,'record':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s),'missed':MS.summary(s),'census':CEN.summary(_CENSUS) if _CENSUS else None}))
 if __name__=='__main__': main()

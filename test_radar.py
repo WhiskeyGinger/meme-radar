@@ -408,7 +408,7 @@ class GraduatesMembersChannel(unittest.TestCase):
         self.assertEqual(n,1); self.assertEqual(len(sent),2)          # owner's channel, then the members channel
         own,mem=sent
         self.assertEqual(own['content'],'<@&123>'); self.assertEqual(mem['content'],'<@&777>')
-        self.assertEqual(mem['allowed_mentions'],{'parse':[],'roles':['777']}); self.assertEqual(mem['embeds'],own['embeds'])
+        self.assertEqual(mem['allowed_mentions'],{'parse':[],'roles':['777']}); self.assertEqual(mem['embeds'],[R.testing_label(e) for e in own['embeds']])
         self.assertEqual(mem['components'],own['components']); self.assertEqual(len(s['trades']),1)
     def test_no_members_role_means_no_ping(self):
         R.GRAD_PING_ROLE_ID=''
@@ -517,6 +517,12 @@ class ProbeFix(unittest.TestCase):
     def test_workflow_defaults_to_run(self):
         y=Path(R.__file__).with_name('.github').joinpath('workflows','radar.yml').read_text()
         self.assertIn('default: run',y); self.assertNotIn('default: probe',y)
+    def test_census_published_gzipped(self):                             # plain census.json tripped push protection (2026-12-09)
+        y=Path(R.__file__).with_name('.github').joinpath('workflows','radar.yml').read_text()
+        sh=Path(R.__file__).with_name('publish_radar.sh').read_text()   # publish steps live here since the hourly hand-off
+        self.assertIn('./publish_radar.sh',y); self.assertIn('FETCH_HEAD:census.json.gz | gunzip',y)
+        self.assertIn('gzip -c .state/census.json > "$out/census.json.gz"',sh); self.assertNotIn('census.json"',sh.replace('census.json.gz"',''))
+        self.assertIn('retrying without the census backup',sh); self.assertIn('calls_csv',sh)
     def test_probe_saves_nothing(self):
         d=tempfile.mkdtemp(); path=Path(d,'radar.json'); path.write_text('{"alerted": {}, "trades": []}')
         saved=[]; orig=(R.save,R.tick,R.load,R.time.sleep,R.update_board)
