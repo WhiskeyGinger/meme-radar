@@ -1,4 +1,5 @@
 import unittest, datetime as dt, os
+from unittest import mock
 os.environ['NO_SLEEP']='1'
 import lab as L, radar as R
 from test_radar import pool, tok, zero_costs
@@ -13,17 +14,57 @@ def run(t, prices, cost=0.0):
     for h,px in prices: L.update(t,px,at(h))
     return {k:(p.get('pnl'),p.get('reason')) for k,p in t['lab']['pos'].items()}
 
+DIP={'id':'dip','name':'dip','tp':0.5,'sl':0.3,'hours':24,'enter':{'dip':0.3,'within':60}}
+def with_dip(f):
+    def w(self):
+        S=L.STRATEGIES+[DIP]
+        with mock.patch.object(L,'STRATEGIES',S), mock.patch.object(L,'BY_ID',{x['id']:x for x in S}): f(self)
+    return w
+
+
+# The rule tests below exercise every exit/entry mechanic, including those of strategies retired from the live lab on Dec 9,
+# so they run with the retired ones put back. LiveConfig checks the real list.
+_ALL=None
+def setUpModule():
+    global _ALL
+    S=L.STRATEGIES+L.RETIRED_DEC9
+    _ALL=[mock.patch.object(L,'STRATEGIES',S),mock.patch.object(L,'BY_ID',{x['id']:x for x in S})]
+    for m in _ALL: m.start()
+def tearDownModule():
+    for m in _ALL: m.stop()
+
 class NewStrategies(unittest.TestCase):
-    def test_money_back_ladder_and_wide(self):
-        r=run(trade(),[(0.1,2.0),(0.2,5.5),(0.3,3.5)])
-        self.assertEqual(r['money_back'],(round(10+5*3.5-10,2),'trailing_stop'))   # half at 2x ($10 back), rest at 3.5 after the 30% trail from 5.5
-        self.assertEqual(r['ladder'],(round(5*2.0+2.5*5.5+2.5*3.5-10,2),'trailing_stop'))
-        self.assertEqual(r['wide'],(10.0,'take_profit'))
+    def test_wide_half_hour_and_small_win(self):
+        r=run(trade(),[(0.1,1.25),(0.2,2.0),(0.3,1.0)])
+        self.assertEqual(r['wide'],(10.0,'take_profit')); self.assertEqual(r['small_win'],(2.5,'take_profit'))
+        self.assertEqual(r['half_hour'],(10.0,'take_profit'))
+        r=run(trade(),[(0.2,1.1),(0.6,1.15)])
+        self.assertEqual(r['half_hour'],(1.5,'time_limit')); self.assertEqual(r['small_win'],(None,None))
+    def test_half_hour_family(self):
+        r=run(trade(),[(0.05,1.3),(0.1,1.04)])                                    # up 30%, falls back: the lock sells at +4%
+        self.assertEqual(r['hh_lock'][1],'profit_lock'); self.assertEqual(r['hh_small'][1],'take_profit')
+        r=run(trade(),[(0.05,0.84)])
+        self.assertEqual(r['hh_tight'][1],'stop_loss'); self.assertEqual(r['half_hour'],(None,None))
+        r=run(trade(),[(0.1,1.1),(0.3,1.12)])
+        self.assertEqual(r['hh_quick'][1],'time_limit'); self.assertEqual(r['half_hour'],(None,None))
+    @with_dip
     def test_dip_buy(self):
-        r=run(trade(),[(0.2,0.65),(0.4,1.0)])                              # dropped 35% within the hour: bought at 0.65
-        self.assertEqual(r['dip_buy'],(round(10/0.65*1.0-10,2),'take_profit'))
+        r=run(trade(),[(0.2,0.65),(0.4,1.1)])                              # dropped 35% within the hour: limit buy fills at 0.70
+        self.assertEqual(r['dip'],(round(10/0.7*1.1-10,2),'take_profit'))
         t=trade(); run(t,[(0.5,0.9),(1.2,0.95)])
-        self.assertEqual(t['lab']['pos']['dip_buy'].get('skipped'),'no_dip')
+        self.assertEqual(t['lab']['pos']['dip'].get('skipped'),'no_dip')
+    @with_dip
+    def test_wicks_never_start_a_delayed_buy(self):
+        t=trade(); L.start(t,0); L.update(t,0.001,at(0.1),can_enter=False); L.update(t,1.0,at(0.11))
+        self.assertTrue(t['lab']['pos']['dip'].get('pending'))            # the one-trade wick to 0.001 was not a fill
+        L.update(t,0.001,at(0.2)); self.assertEqual(t['lab']['pos']['dip']['entry'],0.7)   # a real price that low fills at the limit
+    def test_retired_shadows_stop(self):
+        t=trade(); L.start(t,0); t['lab']['pos']['ladder']={'units':10.0,'cash':0.0,'high':1.0,'half':False}
+        for k in list(t['lab']['pos']):
+            if k!='ladder': t['lab']['pos'][k]['pnl']=0.0
+        self.assertFalse(L.is_open(t))
+        L.update(t,1.1,at(0.1)); self.assertEqual(t['lab']['pos']['ladder']['skipped'],'retired')
+        self.assertNotIn('ladder',L.report([t])['strategies'])
     def test_confirm(self):
         t=trade(); run(t,[(0.1,1.1),(0.2,1.05),(0.3,1.6)])                 # still up after 10 minutes: bought at 1.05
         self.assertEqual(t['lab']['pos']['confirm']['entry'],1.05)
@@ -48,16 +89,15 @@ class Lab(unittest.TestCase):
         r=run(trade(),[(0.1,1.35),(0.2,1.6),(0.3,2.2),(0.5,3.0),(0.7,2.05),(30,2.0)])
         self.assertEqual(r['now'],(6.0,'take_profit')); self.assertEqual(r['scalp'],(3.5,'take_profit'))
         self.assertEqual(r['tp100'],(12.0,'take_profit'))
-        self.assertEqual(r['trail'],(10.5,'trailing_stop'))             # high 3.0, sold at 2.05 (past the 25% trail)
-        self.assertEqual(r['half_trail'],(8.25,'trailing_stop'))         # half sold at 1.6 ($8), the rest at 2.05 ($10.25)
+        self.assertEqual(r['wide'],(12.0,'take_profit')); self.assertEqual(r['fast'],(6.0,'take_profit'))
     def test_time_limits_and_no_price(self):
         r=run(trade(),[(0.5,1.1),(1.0,1.2),(24.9,None)])
         self.assertEqual(r['fast'],(2.0,'time_limit'))
         self.assertEqual(r['now'],(None,None))   # 24.9h without a price: still within the grace hour
         t=trade(); run(t,[(0.5,1.1),(24.5,None)]); self.assertTrue(L.is_open(t))
         L.update(t,None,at(25.1)); self.assertEqual(t['lab']['pos']['now']['reason'],'no_price')
-        self.assertTrue(L.is_open(t))                                     # the 7-day ladder is still open
-        L.update(t,None,at(169.1)); self.assertFalse(L.is_open(t))
+        self.assertTrue(L.is_open(t))                                     # 'confirm' bought 30 min in: its grace hour runs later
+        L.update(t,None,at(25.6)); self.assertFalse(L.is_open(t))
     def test_costs(self):
         r=run(trade(fill=1.03),[(0.1,1.6)],cost=0.03)
         self.assertEqual(r['now'][0],round(10/1.03*1.6*0.97-10,2))
@@ -85,13 +125,57 @@ class RadarHook(unittest.TestCase):
             px['v']=v; opens=[x for x in s['trades'] if x['status'] in ('open','buying','selling') or L.is_open(x)]
             self.assertEqual(opens,[t])
             q=v; L.update(t,q,at(h))
-        self.assertEqual(t['lab']['pos']['trail']['reason'],'trailing_stop'); self.assertEqual(t['pnl'],6.0)  # the trade itself untouched
+        self.assertEqual(t['lab']['pos']['tp100']['reason'],'take_profit'); self.assertEqual(t['pnl'],6.0)  # the trade itself untouched
         self.assertIn('strategy_lab',R.summary(s))
         names=[f['name'] for f in R.board_payload(s,at(1))['embeds'][0]['fields']]; self.assertTrue(any(n.startswith('🧪') for n in names))
         sent=[]; post=lambda h,p: sent.append(p) or 'id1'; edit=lambda h,m,p: sent.append(p) or True
         self.assertEqual(R.update_lab_board(s,at(1),'hook',post,edit),'posted'); self.assertEqual(R.update_lab_board(s,at(1),'hook',post,edit),'unchanged')
-        e=sent[0]['embeds'][0]; self.assertIn('Strategy lab',e['title']); self.assertEqual(len(e['fields']),len(L.STRATEGIES))
+        e=sent[0]['embeds'][0]; self.assertIn('Whisk3y Meme Scanner',e['title']); self.assertEqual(len(e['fields']),len(L.STRATEGIES))
         self.assertTrue(e['fields'][0]['name'].startswith('🥇')); self.assertIn('Overnight',e['fields'][0]['value'])
         self.assertEqual(R.update_lab_board({'trades':[]},at(1),'hook',post,edit),'empty')
+        # 🥃 moving to the Whisk3y Meme Scanner channel deletes the old board and posts a new one there
+        gone=[]; old_hook,R.HOOK=R.HOOK,'https://discord.com/api/webhooks/1/old'
+        try:
+            s2={'trades':s['trades'],'lab_board':{'id':'OLD','sig':'x'}}
+            self.assertEqual(R.update_lab_board(s2,at(1),'https://discord.com/api/webhooks/2/new',post,edit,delete=lambda h,m: gone.append((h,m)) or True),'posted')
+            self.assertEqual(gone,[('https://discord.com/api/webhooks/1/old','OLD')]); self.assertEqual(s2['lab_board']['hook'],'2')
+        finally: R.HOOK=old_hook
 
 if __name__=='__main__': unittest.main()
+
+
+class BuyRules(unittest.TestCase):
+    def test_red_hot_coins_are_passed_on(self):
+        t=trade(score=93); r=run(t,[(0.1,1.6)])
+        self.assertEqual(t['lab']['pos']['hh_no90'].get('skipped'),'buy_rule'); self.assertEqual(r['half_hour'][1],'take_profit')
+        t=trade(score=89); r=run(t,[(0.1,1.6)]); self.assertEqual(r['hh_no90'][1],'take_profit')
+        t=trade(); r=run(t,[(0.1,1.6)]); self.assertEqual(r['hh_no90'][1],'take_profit')      # no score recorded: bought
+    def test_clone_filter_only_skips_flagged_graduates(self):
+        t=trade(safety={'would_block':['clone_balances','heavy_selling']}); run(t,[(0.1,1.6)])
+        self.assertEqual(t['lab']['pos']['hh_clone'].get('skipped'),'buy_rule')
+        t=trade(safety={'would_block':['heavy_selling']}); r=run(t,[(0.1,1.6)]); self.assertEqual(r['hh_clone'][1],'take_profit')
+        t=trade(); r=run(t,[(0.1,1.6)]); self.assertEqual(r['hh_clone'][1],'take_profit')    # 🐸 radar coin: no safety record
+    def test_skips_are_counted_not_scored(self):
+        ts=[trade(score=95),trade(score=60)]
+        for t in ts: run(t,[(0.1,1.6)])
+        v=L.report(ts)['strategies']['hh_no90']; self.assertEqual(v['all']['finished'],1); self.assertEqual(v['skipped'],1)
+        e=L.board_embed(ts,at(1)); f=next(x for x in e['fields'] if 'red-hot' in x['name'])
+        self.assertIn('Passed on by its buy rule: 1',f['value'])
+    def test_rule_applies_to_strategies_added_mid_trade(self):
+        t=trade(score=95); L.start(t,0); del t['lab']['pos']['hh_no90']; L.add_new(t)
+        self.assertEqual(t['lab']['pos']['hh_no90'].get('skipped'),'buy_rule')
+
+class LiveConfig(unittest.TestCase):
+    def test_only_half_hour_family(self):
+        tearDownModule()
+        try: self.assertEqual([x['id'] for x in L.STRATEGIES],['half_hour','hh_tight','hh_lock','hh_small','hh_quick','hh_no90','hh_clone'])
+        finally: setUpModule()
+
+
+class RunUpData(unittest.TestCase):
+    def test_trades_record_how_far_the_coin_already_ran(self):
+        p=R.pools({'data':[pool('P1','M1','FROG')],'included':[tok('M1','FROG')]})[0]
+        self.assertEqual((p['chg_h1'],p['chg_m5']),(40.0,0.0))
+        s={'trades':[]}; t=R.open_trade(s,p,T0); self.assertEqual(t['run_up'],{'m5':0.0,'h1':40.0})
+        head,row=R.ledger_csv(s).splitlines()[:2]
+        cols=head.split(','); vals=row.split(','); self.assertEqual(vals[cols.index('run_up_h1_pct')],'40.0')

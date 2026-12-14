@@ -46,14 +46,15 @@ def candles_for(t, fetch, pause):
 def replay(t, cs, cost=COST):
     """Run every strategy over the candles. Returns the shadow trade (with t['lab']) or None."""
     sh={'version':'v2','entry':t['entry'],'fill':t['fill'],'entry_at':t['entry_at'],'opened':t['opened'],
-        'safety':t.get('safety'),'dry':t.get('dry'),'mint':t['mint'],'symbol':t.get('symbol')}
+        'safety':t.get('safety'),'dry':t.get('dry'),'mint':t['mint'],'symbol':t.get('symbol'),'score':t.get('score'),
+        'strategy':t.get('strategy')}
     L.start(sh,t.get('cost',cost),since='')
     if 'lab' not in sh: return None
     first=ts(t['entry_at'])
     for c in cs:
         if c[0]<=first: continue                                        # the trade's own minute: price before the buy is unknown
         at=dt.datetime.fromtimestamp(c[0]+30,dt.timezone.utc)
-        for px in (c[1],c[3],c[2],c[4]): L.update(sh,px,at)
+        for i,px in enumerate((c[1],c[3],c[2],c[4])): L.update(sh,px,at,can_enter=i in (0,3))   # a delayed buy needs a real open/close
     end=dt.datetime.fromisoformat(t['entry_at'])+dt.timedelta(hours=HOURS+1)
     L.update(sh,None,end)                                               # anything still open closes at its last price
     return sh

@@ -21,9 +21,18 @@ site's own (unofficial) endpoints, read defensively; if they stop answering the 
     an 🤖 auto caller starts posting in 🧠 smart-trades (and stays followed even off the leaderboard), and every caller who
     meets the bar gets one 🎓 "ready for Smart Money" card. Adding a caller to the public 🧠 Smart Money list needs the owner's
     OK. A graduate that falls below the bar again drops back (⬇️ card).
+  * 📊 call follow-ups (added 2026-12-08, owner's ask "see if they make good calls"): every new call's own card is edited
+    in place at 1 h, 6 h and 24 h with how the coin has done since we saw the call and its best point so far (price checked
+    every PEAK_EVERY seconds for the first 24 h). At 24 h one verdict card posts: ✅ good call (up GOOD_PCT%+), ❌ bad call
+    (down BAD_PCT%+) or ➖ flat. If the coin can't be priced by 27 h it is logged as ❔ (it may have stopped trading).
+  * 📒 call record: every judged call is kept for good in c['log'] (last LOG_MAX), shown per caller on the scoreboard
+    (all-time ✅/❌ and hit rate) and published as calls.csv on the radar-data branch (calls_csv).
 Read-only: nothing here can trade. Research only, not advice.
 """
-import datetime as dt, json, os, re, urllib.request
+import datetime as dt, json, os, re, time, urllib.request
+from email.utils import parsedate_to_datetime
+from hashlib import sha256
+import speed as SPD
 
 HOOK=os.environ.get('DISCORD_CALL_CHECK_WEBHOOK','').strip()
 QUICK_MINUTES=int(os.environ.get('CALL_QUICK_MINUTES','60') or 60)
@@ -45,6 +54,12 @@ GRAD_DAYS=int(os.environ.get('CALL_GRAD_DAYS','14') or 14)
 GRAD_CALLS=int(os.environ.get('CALL_GRAD_CALLS','10') or 10)
 GRAD_UP_RATE=float(os.environ.get('CALL_GRAD_UP_RATE','0.55') or 0.55)
 GRAD_FARM_RATE=float(os.environ.get('CALL_GRAD_FARM_RATE','0.1') or 0.1)
+PEAK_EVERY=int(os.environ.get('CALL_PEAK_EVERY_SECONDS','1800') or 1800)
+CHECKS=(('px1h',60,'1h'),('px6h',360,'6h'),('px24h',1440,'24h'))
+GOOD_PCT=float(os.environ.get('CALL_GOOD_PCT','20') or 20)
+BAD_PCT=float(os.environ.get('CALL_BAD_PCT','20') or 20)
+LOG_MAX=5000
+RECORD_URL='https://github.com/WhiskeyGinger/meme-radar/blob/radar-data/calls.csv'
 WHO={'username':'Odds & Ends · Call Check','avatar_url':'https://raw.githubusercontent.com/WhiskeyGinger/meme-radar/main/brand/smart-money.png'}
 GREEN=0x3DDC84; RED=0xFF5A5A; GOLD=0xF5C542
 DEX='https://dexscreener.com/solana/%s'; SOLSCAN_TX='https://solscan.io/tx/%s'
@@ -69,7 +84,7 @@ def _span(m):
 
 def state(s):
     c=s.setdefault('calls',{'pos':{},'called':{},'at':{}})
-    c.setdefault('sells',{}); c.setdefault('board',{}); c.setdefault('since',{}); c.setdefault('grad',{}); c.setdefault('ready',{}); return c
+    c.setdefault('sells',{}); c.setdefault('board',{}); c.setdefault('since',{}); c.setdefault('grad',{}); c.setdefault('ready',{}); c.setdefault('log',[]); return c
 
 # ── trades ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -94,11 +109,14 @@ def on_swap(s, w, name, side, mint, sol, at, sym, sig, send, tokens=None):
     held=_mins(p['first'],at) if p['first'] else None
     c['sells'].setdefault(w,[]).append({'at':at,'mint':mint,'held':held,'quick':held is not None and held<QUICK_MINUTES,'profit':profit,
         'after_call':_mins(call['at'],at) if call and call.get('at') else None,'farm':bool(call and call.get('bought_before'))})
-    return bool(send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[sell_embed(name,mint,sym,sol,at,p,call,profit)],
+    lag=SPD.lag_since(at,time.time())                                       # ⏱️ seconds since the sell confirmed
+    ok=bool(send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[sell_embed(name,mint,sym,sol,at,p,call,profit,lag)],
                       'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%mint},
                                                             {'type':2,'style':5,'label':'Transaction','url':SOLSCAN_TX%sig}]}]}))
+    if ok: SPD.record(s,'call',lag,dt.datetime.now(dt.timezone.utc),who=name,side='SELL',sym=sym or mint[:4]+'…')
+    return ok
 
-def sell_embed(name, mint, sym, sol, at, p, call=None, profit=None):
+def sell_embed(name, mint, sym, sol, at, p, call=None, profit=None, lag=None):
     sym=(sym or mint[:4]+'…')[:20]; lines=['**%s** sold **%.2f SOL** of $%s.'%(name,sol,sym)]; quick=False
     if p['first']:
         held=_mins(p['first'],at); quick=held<QUICK_MINUTES
@@ -112,7 +130,7 @@ def sell_embed(name, mint, sym, sol, at, p, call=None, profit=None):
         lines.append('📣 Sold **%s after calling it** on Pump.fun'%_span(_mins(call['at'],at)))
         if call.get('bought_before'): lines.append('⚠️ It bought **before** the call, then sold after it: the follower-farming pattern.')
     return {'title':'🔴 %s sold $%s'%(name,sym),'color':RED if quick or (call or {}).get('bought_before') else GOLD,'url':DEX%mint,
-            'description':'\n'.join(lines),'footer':{'text':'Call Check · research only, not advice'},'timestamp':at}
+            'description':'\n'.join(lines),'footer':{'text':SPD.with_stamp('Call Check · research only, not advice',lag)},'timestamp':at}
 
 def find_callers(data):
     """[(address, username)] in leaderboard order from any JSON: every object with a wallet address and a name."""
@@ -170,36 +188,161 @@ def find_calls(data):
             for v in o: walk(v)
     walk(data); return out
 
-def callouts(w, fetch, log=print):
-    """The wallet's callouts from the first CALLOUT_URLS endpoint that has any; [] when one answered with none; None when none answered."""
+def _callout_failure(state, now, exc, host, log):
+    """Bound retries for one endpoint, without interrupting the tracked-wallet feed."""
+    code=getattr(exc,'code',None)
+    state['failures']=min(8,state.get('failures',0)+1)
+    state['last_error']='http_%s'%code if code else type(exc).__name__
+    delay=0
+    if code in (401,403): delay=3600
+    elif code==429:
+        delay=900
+        raw=(getattr(exc,'headers',None) or {}).get('Retry-After')
+        if raw:
+            try: delay=max(delay,int(raw))
+            except (ValueError,TypeError):
+                try: delay=max(delay,int((parsedate_to_datetime(raw)-now).total_seconds()))
+                except (ValueError,TypeError,OverflowError): pass
+    elif state['failures']>=3: delay=min(3600,600*2**(state['failures']-3))
+    if delay:
+        delay=min(delay,7*86400)
+        state['retry_at']=now.timestamp()+delay
+        log('callouts: %s %s; provider cooldown %ds'%(host,state['last_error'],delay))
+    else: log('callouts: %s %s'%(host,state['last_error']))
+
+def callouts(w, fetch, log=print, provider=None, now=None):
+    """Return [] for confirmed empty results; None when data is unavailable or in cooldown."""
+    provider={} if provider is None else provider
+    now=now or dt.datetime.now(dt.timezone.utc)
     answered=False
     for u in CALLOUT_URLS:
+        # Key by template, not by wallet: an unhealthy endpoint must not be hammered once per wallet.
+        key=sha256(u.encode()).hexdigest()[:24]
+        st=provider.setdefault(key,{})
+        if now.timestamp()<st.get('retry_at',0): continue
         try: d=fetch(u.strip().format(w=w))
-        except Exception as e: log('callouts: %s %s'%(u.split('/')[2],type(e).__name__)); continue
+        except Exception as e:
+            _callout_failure(st,now,e,u.split('/')[2],log); continue
+        st.clear()
         got=find_calls(d)
         if got: return got
-        answered=answered or isinstance(d,(list,dict)) and bool(d)
+        answered=answered or isinstance(d,list) or isinstance(d,dict) and bool(d)
     return [] if answered else None
 
-def call_embed(name, mint, sym, at, p):
-    sym=(sym or mint[:4]+'…')[:20]
+def before_text(p, at):
     if p and p.get('first') and p['first']<=at:
         before='⚠️ **Yes**: first bought %s before the call (%.2f SOL so far).'%(_span(_mins(p['first'],at)),p['in'])
     elif p and p.get('first'): before='No: it bought %s after the call.'%_span(_mins(at,p['first']))
     else: before='Not that we saw (tracking covers trades since the wallet was pinned).'
-    return {'title':'📣 %s called $%s'%(name,sym),'color':GOLD,'url':DEX%mint,
+    return before
+
+def call_embed(name, mint, sym, at, p, before=None, v=None):
+    sym=(sym or mint[:4]+'…')[:20]; before=before or before_text(p,at)
+    e={'title':'📣 %s called $%s'%(name,sym),'color':GOLD,'url':DEX%mint,
             'description':'**%s** called **$%s** on Pump.fun.\n**Bought before the call?** %s\nIts sells of this coin will show how long after the call it got out.'%(name,sym,before),
-            'fields':[{'name':'Coin','value':'`%s`'%mint,'inline':False}],
+            'fields':[{'name':'Contract address','value':'`%s`'%mint,'inline':False}],
             'footer':{'text':'Call Check · research only, not advice'},'timestamp':at}
+    if v and v.get('px0'): e['fields'].append({'name':'📊 Since the call','value':progress(v),'inline':False})
+    return e
+
+def progress(v):
+    """The 📊 lines on a call card: price change at each checkpoint reached, best point so far, and the verdict once in."""
+    parts=['%s **%s**'%(lab,_pct(_ret(v,k))) for k,_,lab in CHECKS if v.get(k)]
+    out=[' · '.join(parts) if parts else 'First check 1 hour after the call.']
+    if v.get('peak') and v['peak']>v['px0']: out.append('Best point so far: **%s**'%_pct((v['peak']/v['px0']-1)*100))
+    if v.get('verdict'): out.append(VERDICT[v['verdict']][0])
+    return '\n'.join(out)
+
+VERDICT={'good':('✅ **Good call**',GREEN),'bad':('❌ **Bad call**',RED),'flat':('➖ **Flat call**',GOLD),'unknown':('❔ **No price** (the coin may have stopped trading)',GOLD)}
+
+def judge(v):
+    r=_ret(v,'px24h')
+    if r is None: return 'unknown'
+    return 'good' if r>=GOOD_PCT else 'bad' if r<=-BAD_PCT else 'flat'
+
+def follow_up(c, now, price_of, send, edit=None, log=print, names=None):
+    """📊 Re-price each new call: every PEAK_EVERY seconds (best point), at 1h / 6h / 24h (its card is edited), then the 24h
+    verdict card and a 📒 log row. Returns verdict cards sent."""
+    sent=0; nowi=now.isoformat()
+    for w,calls in c['called'].items():
+        for m,v in calls.items():
+            if v.get('old') or not v.get('px0') or v.get('verdict'): continue
+            if names and not v.get('name'): v['name']=names.get(w)
+            if v.get('px24h'):                                                # priced at 24h before follow-ups existed: judge it now
+                v['verdict']=judge(v); log_call(c,w,m,v,nowi); continue
+            age=_mins(v.get('seen') or v['at'],nowi)
+            due=[(k,lab) for k,mins,lab in CHECKS if v.get(k) is None and age>=mins]
+            if not due and v.get('chk') and _mins(v['chk'],nowi)*60<PEAK_EVERY: continue
+            try: px=float(price_of(m))
+            except Exception: px=None
+            v['chk']=nowi
+            if px and px>0:
+                v['peak']=max(v.get('peak') or v['px0'],px)
+                for k,_ in due: v[k]=px
+            if px and px>0 and due or age>=1440+180:
+                if v.get('px24h') or age>=1440+180:
+                    v['verdict']=judge(v); log_call(c,w,m,v,nowi); sent+=verdict_card(c,w,m,v,send)
+                if v.get('mid') and edit:
+                    try: edit(v['mid'],{**WHO,'allowed_mentions':{'parse':[]},'embeds':[call_embed(v.get('name') or '?',m,v.get('sym'),v['at'],None,v.get('btxt'),v)],
+                                        'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%m}]}]})
+                    except Exception as e: log('call card edit: %s'%type(e).__name__)
+    return sent
+
+def verdict_card(c, w, m, v, send):
+    name=v.get('name') or '?'; sym=(v.get('sym') or m[:4]+'…')[:20]; head,color=VERDICT[v['verdict']]
+    lines=['%s by **%s** on **$%s**.'%(head,name,sym)]
+    if v['verdict']!='unknown':
+        lines.append('24 hours after the call: **%s**%s'%(_pct(_ret(v,'px24h')),' · 1h %s · 6h %s'%(_pct(_ret(v,'px1h')),_pct(_ret(v,'px6h')))))
+    if v.get('peak') and v['peak']>v['px0']: lines.append('Best point in that time: **%s**'%_pct((v['peak']/v['px0']-1)*100))
+    rec=record(c,w)
+    lines.append('📒 %s all-time: %s'%(name,record_line(rec)) if rec['n']>1 else '📒 First judged call for %s.'%name)
+    return 1 if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'%s · %s called $%s'%(head.replace('**',''),name,sym),'color':color,'url':DEX%m,
+                     'description':'\n'.join(lines),'footer':{'text':'Call Check · ✅ up %d%%+ · ❌ down %d%%+ after 24h · research only, not advice'%(GOOD_PCT,BAD_PCT)}}],
+                     'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%m}]}]}) else 0
+
+def log_call(c, w, m, v, nowi):
+    c['log'].append({'w':w,'name':v.get('name'),'mint':m,'sym':v.get('sym'),'at':v['at'],'judged':nowi,'verdict':v['verdict'],
+                     'r1':_ret(v,'px1h'),'r6':_ret(v,'px6h'),'r24':_ret(v,'px24h'),
+                     'peak':(v['peak']/v['px0']-1)*100 if v.get('peak') and v.get('px0') else None,'before':bool(v.get('bought_before'))})
+    del c['log'][:-LOG_MAX]
+
+def record(c, w):
+    rows=[r for r in c.get('log') or [] if r['w']==w]
+    best=max((r for r in rows if r.get('r24') is not None),key=lambda r:r['r24'],default=None)
+    n={k:sum(1 for r in rows if r['verdict']==k) for k in VERDICT}
+    return {'n':len(rows),**n,'best':best}
+
+def record_line(rec):
+    """'✅ 7 · ➖ 1 · ❌ 4 · hit rate 58%' over every judged call."""
+    n=rec; scored=n['good']+n['flat']+n['bad']
+    out='✅ %d · ➖ %d · ❌ %d'%(n['good'],n['flat'],n['bad'])
+    if scored: out+=' · hit rate **%d%%**'%round(n['good']/scored*100)
+    if n['unknown']: out+=' · ❔ %d'%n['unknown']
+    return out
+
+def calls_csv(s):
+    """📒 Every judged call, one row each (published as calls.csv on the radar-data branch)."""
+    import csv, io
+    out=io.StringIO(); wr=csv.writer(out)
+    wr.writerow(['called_at','caller','wallet','coin','mint','verdict','after_1h_pct','after_6h_pct','after_24h_pct','best_pct','bought_before_call'])
+    f=lambda x: '' if x is None else '%.1f'%x
+    for r in (s.get('calls') or {}).get('log') or []:
+        wr.writerow([r['at'],r.get('name') or '',r['w'],r.get('sym') or '',r['mint'],r['verdict'],f(r.get('r1')),f(r.get('r6')),f(r.get('r24')),f(r.get('peak')),'yes' if r.get('before') else 'no'])
+    return out.getvalue()
 
 def check_calls(s, now, pinned, fetch, send, symbol_of=lambda m: None, log=print, price_of=None, post=None, edit=None):
     """Look at each pinned wallet's callouts every CALL_EVERY seconds; post new ones. Returns cards sent."""
     c=state(s); sent=0
     if c['at'].get('_') and (now-dt.datetime.fromisoformat(c['at']['_'])).total_seconds()<CALL_EVERY: return 0
     c['at']['_']=now.isoformat()
+    provider=c.setdefault('callout_provider',{})
+    keys={sha256(u.encode()).hexdigest()[:24] for u in CALLOUT_URLS}
+    for key in list(provider):
+        if key not in keys: del provider[key]
+    unavailable=0
     for w,name in pinned.items():
-        got=callouts(w,fetch,log)
-        if got is None: log('callouts: no data for %s'%name); continue
+        got=callouts(w,fetch,log,provider,now)
+        if got is None: unavailable+=1; continue
         c['since'].setdefault(w,now.isoformat())
         mine=c['called'].get(w); first=mine is None; mine=c['called'].setdefault(w,{})
         for mint,at in sorted(got,key=lambda x:x[1]):
@@ -207,14 +350,22 @@ def check_calls(s, now, pinned, fetch, send, symbol_of=lambda m: None, log=print
             p=(c['pos'].get(w) or {}).get(mint)
             mine[mint]={'at':at,'bought_before':bool(p and p.get('first') and p['first']<=at)}
             if first: mine[mint]['old']=True; continue                    # first look: record, never post or score old calls
+            v=mine[mint]; v['seen']=now.isoformat(); v['name']=name
             if price_of:
-                try: mine[mint]['px0']=price_of(mint)
+                try: v['px0']=float(price_of(mint)); v['peak']=v['px0']
                 except Exception: pass
             try: sym=symbol_of(mint)
             except Exception: sym=None
-            if send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[call_embed(name,mint,sym,at,p)],
-                     'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%mint}]}]}): sent+=1
-    if price_of: fill_prices(c,now,price_of)
+            v['sym']=sym; v['btxt']=before_text(p,at)
+            msg={**WHO,'allowed_mentions':{'parse':[]},'embeds':[call_embed(name,mint,sym,at,p,v['btxt'],v)],
+                 'components':[{'type':1,'components':[{'type':2,'style':5,'label':'Chart','url':DEX%mint}]}]}
+            if post:                                                          # keep the message id so its 📊 lines can be edited in
+                try: mid=post(msg)
+                except Exception: mid=None
+                if mid: v['mid']=mid; sent+=1
+            elif send(msg): sent+=1
+    if unavailable: log('callouts: unavailable for %d/%d wallets; trade tracking and follow-ups continue'%(unavailable,len(pinned)))
+    if price_of: sent+=follow_up(c,now,price_of,send,edit,log,names=pinned)
     prune(c,now)
     sent+=graduate(c,now,pinned,send)
     if post and edit: update_board(c,now,pinned,post,edit)
@@ -283,12 +434,14 @@ def stats(c, w):
 def _pct(x): return '—' if x is None else '%+.0f%%'%x
 
 def board_payload(c, now, pinned):
-    rows=sorted(((name,stats(c,w)) for w,name in pinned.items()),key=lambda r:(r[1]['r24'] is None,-(r[1]['r24'] or 0),-r[1]['calls']))
+    rows=sorted(((w,name,stats(c,w)) for w,name in pinned.items()),key=lambda r:(r[2]['r24'] is None,-(r[2]['r24'] or 0),-r[2]['calls']))
     lines=[]
-    for i,(name,st) in enumerate(rows,1):
+    for i,(w,name,st) in enumerate(rows,1):
         lines.append('**%d. %s** · %d calls · 1h %s · 24h %s%s'%(i,name,st['calls'],_pct(st['r1']),_pct(st['r24']),
                      ' (%d/%d up)'%(st['up24'],st['n24']) if st['n24'] else ''))
         if st['priced']: lines.append('   💰 realized **%+.2f SOL** on %d sells (%d in profit)'%(st['profit'],st['priced'],st['wins']))
+        rec=record(c,w)
+        if rec['n']: lines.append('   📒 all-time %d judged: %s%s'%(rec['n'],record_line(rec),' · best $%s %s'%(rec['best'].get('sym') or '?',_pct(rec['best']['r24'])) if rec['best'] else ''))
         lines.append('   bought before calling %d/%d · sells %d · ⚡ quick flips %d · ⚠️ bought-before-then-sold %d%s'%(
                      st['before'],st['calls'],st['sells'],st['quick'],st['farm'],
                      ' · median sell %s after a call'%_span(st['after']) if st['after'] is not None else ''))
@@ -296,7 +449,8 @@ def board_payload(c, now, pinned):
             'description':'\n'.join(lines)[:4000] or 'No callers pinned yet.',
             'fields':[{'name':'How to read it','value':'1h / 24h = average price change of their calls, measured from when we first saw '
                        'each call. Ranked by 24h. Buying before calling and selling fast after it is how callers farm followers. '
-                       '💰 = their own profit in SOL on sells of coins we saw them buy. Calls and buys from before a caller was pinned are not counted.','inline':False}],
+                       '💰 = their own profit in SOL on sells of coins we saw them buy. 📒 = every call judged 24h later (✅ up %d%%+, ❌ down %d%%+, ➖ in between), '
+                       'kept for good: [full call record](%s). Calls and buys from before a caller was pinned are not counted.'%(GOOD_PCT,BAD_PCT,RECORD_URL),'inline':False}],
             'footer':{'text':'Call Check · updated hourly · research only, not advice'},'timestamp':now.isoformat()}]}
 
 def update_board(c, now, pinned, post, edit):
