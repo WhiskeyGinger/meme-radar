@@ -75,6 +75,8 @@ jobs:
           DISCORD_PICK_IMAGES: ${{ vars.DISCORD_PICK_IMAGES || 'on' }}   # Odds & Ends picture card on BUY alerts (off: text only)
           HELIUS_API_KEY: ${{ secrets.HELIUS_API_KEY }}          # optional, free plan: 🧠/📣 feed + ⚡ live use Helius instead of the crowded public RPC
           JUP_API_KEY: ${{ secrets.JUP_API_KEY }}                # optional: free quote-API key from portal.jup.ag (not a wallet key)
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_CMD: ./publish_radar.sh                        # hourly hand-off so Rug Intel / Smart Money see new coins every hour, not every ~6h
         run: python radar.py
       - uses: actions/cache/save@v5
         if: always()
@@ -84,24 +86,6 @@ jobs:
       - name: Publish paper record to the radar-data branch
         if: always()
         continue-on-error: true
-        run: |
-          test -f .state/radar.json || exit 0
-          mkdir -p out && cp .state/radar.json out/radar.json
-          test -f .state/census.json && gzip -c .state/census.json > out/census.json.gz || true   # gzipped: the plain file tripped GitHub push protection
-          python - <<'PY'
-          import json, radar as R
-          s=json.load(open('out/radar.json'))
-          json.dump(R.summary(s),open('out/summary.json','w'),indent=1)
-          open('out/ledger.csv','w').write(R.ledger_csv(s))
-          import calls as CALLS
-          open('out/calls.csv','w').write(CALLS.calls_csv(s))   # 📒 every judged Pump.fun call (call check)
-          PY
-          cd out
-          git init -q -b radar-data
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A && git commit -q -m "Radar paper record (run ${{ github.run_id }})"
-          push() { git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" radar-data; }
-          # If GitHub still refuses the push (e.g. push protection flags a coin string as a "secret"), publish without the
-          # census backup so summary.json / radar.json / ledger.csv never go stale; the census stays in the Actions cache.
-          push || { echo "radar-data push refused, retrying without the census backup"; git rm -q --cached --ignore-unmatch census.json.gz && git commit -q --amend -m "Radar paper record (run ${{ github.run_id }}, no census)" && push; }
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./publish_radar.sh

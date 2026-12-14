@@ -240,7 +240,8 @@ on only) and its sells go to call check. `remove` also hides a built-in `PINNED`
 Paper trades include costs (`TRADE_COST`, default 1.5% per side for fees and slippage). Strict safety: coins still on
 the Pump.fun curve (no LP lock) are skipped unless `ALLOW_CURVE=on`. Safe coins scoring 55–69 (`PRACTICE_SCORE`), and any
 coin found 11 PM–7 AM Central (`QUIET_HOURS_UTC`), are practice-traded and never posted. The watcher runs around the clock so
-take-profits and stops are seen overnight. The full record is published to the `radar-data` branch after every run.
+take-profits and stops are seen overnight. The full record is published to the `radar-data` branch about every 50 minutes during the watch (`PUBLISH_MINUTES`, via
+`publish_radar.sh`, so the hourly Rug Intel and Smart Money runs see new coins) and again at the end of every run.
 
 Alerts scoring `TOP_SCORE` (default 85) or more with every safety check passed are marked 🔴 TOP SIGNAL (red card).
 
