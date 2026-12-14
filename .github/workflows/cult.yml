@@ -41,6 +41,7 @@ jobs:
         env:
           DISCORD_CULT_WEBHOOK: ${{ secrets.DISCORD_CULT_WEBHOOK }}   # optional own channel; otherwise the radar's private channel
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          OWNER_PINGS: ${{ vars.OWNER_PINGS }}   # off = stop @mentioning the owner in the private channels
           MODE: ${{ inputs.mode || 'run' }}
           FORCE: ${{ inputs.force || 'no' }}
         run: python cult.py

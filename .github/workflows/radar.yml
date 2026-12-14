@@ -55,6 +55,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"   # log lines carry their real time (they were all stamped at the end of the run)
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          OWNER_PINGS: ${{ vars.OWNER_PINGS }}   # off = stop @mentioning the owner in the private channels
           PING_ROLE_ID: ${{ vars.PING_ROLE_ID || '' }}
           DISCORD_GRADUATES_WEBHOOK: ${{ secrets.DISCORD_GRADUATES_WEBHOOK }}   # optional: members channel for 🎓 Graduates only
           GRAD_PING_ROLE_ID: ${{ vars.GRAD_PING_ROLE_ID || '' }}
