@@ -20,12 +20,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 58
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: python -m unittest test_mitch
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v5
         with:
           path: .state
           key: mitch-state-${{ github.run_id }}
@@ -39,10 +39,11 @@ jobs:
         env:
           DISCORD_MITCH_WEBHOOK: ${{ secrets.DISCORD_MITCH_WEBHOOK }}   # optional own channel; otherwise the radar's private channel
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          OWNER_PINGS: ${{ vars.OWNER_PINGS }}   # off = stop @mentioning the owner in the private channels
           MODE: ${{ inputs.mode || 'run' }}
           PASSES: ${{ inputs.mode == 'preview' && '1' || '4' }}   # 4 scans, 15 minutes apart
         run: python mitch.py
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v5
         if: always() && inputs.mode != 'preview'
         with:
           path: .state

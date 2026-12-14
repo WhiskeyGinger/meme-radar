@@ -1,12 +1,12 @@
 name: Meme radar
 on:
   schedule:
-    - cron: "11 * * * *"   # around the clock so paper trades are watched overnight; alerts only 7 AM-11 PM Central (QUIET_HOURS_UTC)
+    - cron: "11 */6 * * *"   # one scheduled start per 345-minute watch; avoids redundant pending runs
   workflow_dispatch:
     inputs:
       mode:
         description: run, probe (watches ~12 minutes, posts nothing, saves nothing), or diagnose (prints live market data)
-        default: run   # hourly starts send no inputs; probe here silently stopped all alerts on 2026-12-01
+        default: run   # scheduled starts send no inputs; probe here silently stopped all alerts on 2026-12-01
       mint:
         description: (diagnose only) token mint to test the safety lookup
         default: ''
@@ -20,12 +20,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: python -m unittest
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v5
         with:
           path: .state
           key: radar-state-${{ github.run_id }}
@@ -39,7 +39,9 @@ jobs:
         continue-on-error: true
         run: |
           test -f .state/census.json && exit 0
-          git fetch -q --depth=1 origin radar-data && git show FETCH_HEAD:census.json > .state/census.json && echo "census restored" || rm -f .state/census.json
+          git fetch -q --depth=1 origin radar-data || exit 0
+          # gzipped since 2026-12-09 (GitHub's secret scanner mistook a coin string in the plain file for a key and blocked the push)
+          { git show FETCH_HEAD:census.json.gz | gunzip > .state/census.json || git show FETCH_HEAD:census.json > .state/census.json; } && echo "census restored" || rm -f .state/census.json
       - name: Load the Rug Intel flagged wallets (log-only test filter)
         continue-on-error: true
         run: |
@@ -53,6 +55,7 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"   # log lines carry their real time (they were all stamped at the end of the run)
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          OWNER_PINGS: ${{ vars.OWNER_PINGS }}   # off = stop @mentioning the owner in the private channels
           PING_ROLE_ID: ${{ vars.PING_ROLE_ID || '' }}
           DISCORD_GRADUATES_WEBHOOK: ${{ secrets.DISCORD_GRADUATES_WEBHOOK }}   # optional: members channel for 🎓 Graduates only
           GRAD_PING_ROLE_ID: ${{ vars.GRAD_PING_ROLE_ID || '' }}
@@ -65,6 +68,8 @@ jobs:
           COPY_MIN_SOL: ${{ vars.COPY_MIN_SOL || '0.5' }}
           COPY_DAILY_LOSS: ${{ vars.COPY_DAILY_LOSS || '30' }}
           DISCORD_BOT_WEBHOOK: ${{ secrets.DISCORD_BOT_WEBHOOK }}   # optional: private 🤖 bot dry run channel
+          DISCORD_ULTIMATE_DATA_WEBHOOK: ${{ secrets.DISCORD_ULTIMATE_DATA_WEBHOOK }}   # optional private research feed
+          DISCORD_WHISK3Y_SCANNER_WEBHOOK: ${{ secrets.DISCORD_WHISK3Y_SCANNER_WEBHOOK }}   # optional: 🥃 Whisk3y Meme Scanner channel (lab board)          
           DISCORD_SHOEN_WEBHOOK: ${{ secrets.DISCORD_SHOEN_WEBHOOK }}   # optional: 🥃 Grads + Shoen practice channel (test lab)
           DISCORD_SMART_TRADES_WEBHOOK: ${{ secrets.DISCORD_SMART_TRADES_WEBHOOK }}   # optional: 🧠 smart trades feed (private); without it the feed is off
           DISCORD_CALL_CHECK_WEBHOOK: ${{ secrets.DISCORD_CALL_CHECK_WEBHOOK }}       # optional: 📣 call check on pinned wallets (private); needs the feed on too
@@ -72,9 +77,12 @@ jobs:
           # Paused 2026-12-08: Pump.fun refuses requests from GitHub ("Client not allowed" / 404), so 📰 pump feed never got data.
           # DISCORD_PUMP_FEED_WEBHOOK: ${{ secrets.DISCORD_PUMP_FEED_WEBHOOK }}
           DISCORD_PICK_IMAGES: ${{ vars.DISCORD_PICK_IMAGES || 'on' }}   # Odds & Ends picture card on BUY alerts (off: text only)
+          HELIUS_API_KEY: ${{ secrets.HELIUS_API_KEY }}          # optional, free plan: 🧠/📣 feed + ⚡ live use Helius instead of the crowded public RPC
           JUP_API_KEY: ${{ secrets.JUP_API_KEY }}                # optional: free quote-API key from portal.jup.ag (not a wallet key)
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH_CMD: ./publish_radar.sh                        # hourly hand-off so Rug Intel / Smart Money see new coins every hour, not every ~6h
         run: python radar.py
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v5
         if: always()
         with:
           path: .state
@@ -82,21 +90,6 @@ jobs:
       - name: Publish paper record to the radar-data branch
         if: always()
         continue-on-error: true
-        run: |
-          test -f .state/radar.json || exit 0
-          mkdir -p out && cp .state/radar.json out/radar.json
-          test -f .state/census.json && cp .state/census.json out/census.json || true
-          python - <<'PY'
-          import json, radar as R
-          s=json.load(open('out/radar.json'))
-          json.dump(R.summary(s),open('out/summary.json','w'),indent=1)
-          open('out/ledger.csv','w').write(R.ledger_csv(s))
-          import calls as CALLS
-          open('out/calls.csv','w').write(CALLS.calls_csv(s))   # 📒 every judged Pump.fun call (call check)
-          PY
-          cd out
-          git init -q -b radar-data
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A && git commit -q -m "Radar paper record (run ${{ github.run_id }})"
-          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" radar-data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./publish_radar.sh

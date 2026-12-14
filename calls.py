@@ -30,6 +30,8 @@ site's own (unofficial) endpoints, read defensively; if they stop answering the 
 Read-only: nothing here can trade. Research only, not advice.
 """
 import datetime as dt, json, os, re, time, urllib.request
+from email.utils import parsedate_to_datetime
+from hashlib import sha256
 import speed as SPD
 
 HOOK=os.environ.get('DISCORD_CALL_CHECK_WEBHOOK','').strip()
@@ -186,15 +188,45 @@ def find_calls(data):
             for v in o: walk(v)
     walk(data); return out
 
-def callouts(w, fetch, log=print):
-    """The wallet's callouts from the first CALLOUT_URLS endpoint that has any; [] when one answered with none; None when none answered."""
+def _callout_failure(state, now, exc, host, log):
+    """Bound retries for one endpoint, without interrupting the tracked-wallet feed."""
+    code=getattr(exc,'code',None)
+    state['failures']=min(8,state.get('failures',0)+1)
+    state['last_error']='http_%s'%code if code else type(exc).__name__
+    delay=0
+    if code in (401,403): delay=3600
+    elif code==429:
+        delay=900
+        raw=(getattr(exc,'headers',None) or {}).get('Retry-After')
+        if raw:
+            try: delay=max(delay,int(raw))
+            except (ValueError,TypeError):
+                try: delay=max(delay,int((parsedate_to_datetime(raw)-now).total_seconds()))
+                except (ValueError,TypeError,OverflowError): pass
+    elif state['failures']>=3: delay=min(3600,600*2**(state['failures']-3))
+    if delay:
+        delay=min(delay,7*86400)
+        state['retry_at']=now.timestamp()+delay
+        log('callouts: %s %s; provider cooldown %ds'%(host,state['last_error'],delay))
+    else: log('callouts: %s %s'%(host,state['last_error']))
+
+def callouts(w, fetch, log=print, provider=None, now=None):
+    """Return [] for confirmed empty results; None when data is unavailable or in cooldown."""
+    provider={} if provider is None else provider
+    now=now or dt.datetime.now(dt.timezone.utc)
     answered=False
     for u in CALLOUT_URLS:
+        # Key by template, not by wallet: an unhealthy endpoint must not be hammered once per wallet.
+        key=sha256(u.encode()).hexdigest()[:24]
+        st=provider.setdefault(key,{})
+        if now.timestamp()<st.get('retry_at',0): continue
         try: d=fetch(u.strip().format(w=w))
-        except Exception as e: log('callouts: %s %s'%(u.split('/')[2],type(e).__name__)); continue
+        except Exception as e:
+            _callout_failure(st,now,e,u.split('/')[2],log); continue
+        st.clear()
         got=find_calls(d)
         if got: return got
-        answered=answered or isinstance(d,(list,dict)) and bool(d)
+        answered=answered or isinstance(d,list) or isinstance(d,dict) and bool(d)
     return [] if answered else None
 
 def before_text(p, at):
@@ -208,7 +240,7 @@ def call_embed(name, mint, sym, at, p, before=None, v=None):
     sym=(sym or mint[:4]+'…')[:20]; before=before or before_text(p,at)
     e={'title':'📣 %s called $%s'%(name,sym),'color':GOLD,'url':DEX%mint,
             'description':'**%s** called **$%s** on Pump.fun.\n**Bought before the call?** %s\nIts sells of this coin will show how long after the call it got out.'%(name,sym,before),
-            'fields':[{'name':'Coin','value':'`%s`'%mint,'inline':False}],
+            'fields':[{'name':'Contract address','value':'`%s`'%mint,'inline':False}],
             'footer':{'text':'Call Check · research only, not advice'},'timestamp':at}
     if v and v.get('px0'): e['fields'].append({'name':'📊 Since the call','value':progress(v),'inline':False})
     return e
@@ -303,9 +335,14 @@ def check_calls(s, now, pinned, fetch, send, symbol_of=lambda m: None, log=print
     c=state(s); sent=0
     if c['at'].get('_') and (now-dt.datetime.fromisoformat(c['at']['_'])).total_seconds()<CALL_EVERY: return 0
     c['at']['_']=now.isoformat()
+    provider=c.setdefault('callout_provider',{})
+    keys={sha256(u.encode()).hexdigest()[:24] for u in CALLOUT_URLS}
+    for key in list(provider):
+        if key not in keys: del provider[key]
+    unavailable=0
     for w,name in pinned.items():
-        got=callouts(w,fetch,log)
-        if got is None: log('callouts: no data for %s'%name); continue
+        got=callouts(w,fetch,log,provider,now)
+        if got is None: unavailable+=1; continue
         c['since'].setdefault(w,now.isoformat())
         mine=c['called'].get(w); first=mine is None; mine=c['called'].setdefault(w,{})
         for mint,at in sorted(got,key=lambda x:x[1]):
@@ -327,6 +364,7 @@ def check_calls(s, now, pinned, fetch, send, symbol_of=lambda m: None, log=print
                 except Exception: mid=None
                 if mid: v['mid']=mid; sent+=1
             elif send(msg): sent+=1
+    if unavailable: log('callouts: unavailable for %d/%d wallets; trade tracking and follow-ups continue'%(unavailable,len(pinned)))
     if price_of: sent+=follow_up(c,now,price_of,send,edit,log,names=pinned)
     prune(c,now)
     sent+=graduate(c,now,pinned,send)

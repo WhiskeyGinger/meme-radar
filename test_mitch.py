@@ -92,8 +92,10 @@ class Fake:
         raise AssertionError(url)
 
 class Run(unittest.TestCase):
+    # The scan and buy rules, tested as they ran before the test was retired on 2026-12-13.
     def setUp(self):
         self.hook=M.HOOK; M.HOOK=''; self.addCleanup(setattr,M,'HOOK',self.hook)
+        self.retired=M.RETIRED; M.RETIRED=None; self.addCleanup(setattr,M,'RETIRED',self.retired)
     def state(self):
         s=M.load(Path(tempfile.mkdtemp())/'none.json')
         s['watch'][MINT]={'symbol':'TRENCH','pool':'POOLT','seen':NOW.isoformat(),'holders':hist([(5,1000),(4,1050),(1,1190)])}
@@ -132,6 +134,25 @@ class Run(unittest.TestCase):
     def test_board(self):
         s=self.state(); rows,_=M.run(s,NOW,Fake(),send=lambda p:True,log=lambda *a:None)
         p=M.board_payload(s,rows,NOW); self.assertIn("Mitch's",p['username']); self.assertTrue(all(len(f['value'])<=1024 for f in p['embeds'][0]['fields']))
+
+class Retired(unittest.TestCase):
+    def setUp(self):
+        self.hook=M.HOOK; M.HOOK=''; self.addCleanup(setattr,M,'HOOK',self.hook)
+    def test_is_retired(self):
+        self.assertTrue(M.RETIRED); self.assertEqual(M.summary(M.load(Path(tempfile.mkdtemp())/'none.json'))['retired'],M.RETIRED)
+    def test_no_scan_no_buys_open_trades_settle_one_final_post(self):
+        s=Run.state(None); sent=[]; send=lambda p: sent.append(p) or True
+        row={'mint':MINT,'symbol':'TRENCH','pool':'POOLT','tok':TOK}; M.open_trade(s,row,0.5,NOW)
+        f=Fake(price=1.1); rows,new=M.run(s,NOW+dt.timedelta(hours=1),f,send=send,log=lambda *a:None)
+        self.assertEqual((rows,new),([],[])); self.assertEqual(len(s['trades']),1)
+        self.assertFalse([u for u in f.calls if 'pools/multi/' not in u])                   # only the open trade's price, no scan
+        self.assertTrue(s['trades'][0]['principal_out'])                                     # open trades still follow their rules
+        titles=[p['embeds'][0]['title'] for p in sent]
+        self.assertTrue(any('Money back' in t for t in titles)); self.assertEqual(sum('final scoreboard' in t for t in titles),1)
+        M.run(s,NOW+dt.timedelta(hours=2),Fake(price=1.1),send=send,log=lambda *a:None)
+        self.assertEqual(sum('final scoreboard' in p['embeds'][0]['title'] for p in sent),1)    # posted once
+        p=M.board_payload(s,[],NOW); self.assertIn('Retired',p['embeds'][0]['description'])
+        self.assertTrue(all(len(f['value'])<=1024 for f in p['embeds'][0]['fields']))
 
 class PaperOnly(unittest.TestCase):
     def test_no_real_trading_code(self):

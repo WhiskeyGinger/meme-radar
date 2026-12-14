@@ -18,6 +18,7 @@ import pumpfeed as PF                                          # 📰 pump feed:
 import calls as CALLS                                           # 📣 call check: pinned wallets' sells and Pump.fun callouts, see calls.py
 import live as LIVE                                              # ⚡ live trade alerts (WebSocket), see live.py
 import shoen as SH                                              # 🥃 Grads + Shoen: Graduates + Shoen's copycat rules (practice), see shoen.py
+import ultimate_bridge as UB
 import speed as SPD                                             # ⏱️ speed: delay from trade to Discord post, see speed.py
 import copybot as CB                                            # 🪞 copy bot (dry run): copies followed wallets' buys, see copybot.py
 
@@ -30,12 +31,39 @@ GRAD_HOOK=os.environ.get('DISCORD_GRADUATES_WEBHOOK','').strip()   # optional me
 GRAD_PING_ROLE_ID=os.environ.get('GRAD_PING_ROLE_ID','').strip()
 SHOEN_HOOK=os.environ.get('DISCORD_SHOEN_WEBHOOK','').strip()      # optional private 🧪 test-lab channel: 🥃 Grads + Shoen (shoen.py)
 BOT_HOOK=os.environ.get('DISCORD_BOT_WEBHOOK','').strip()            # optional private 🤖 bot dry run channel (botsim.py)   # role pinged in that channel (none if unset)
+# 🔔 Owner pings (2026-12-07): every new post in the owner's private 🧪 TEST LAB channels (the radar's own channel and the 🤖
+# bot dry run) @mentions the owner, so the server can sit on "Only @mentions". Edits never ping; members' channels
+# (🎓 graduates etc.) never do. OWNER_PINGS=off turns it off; OWNER_DISCORD_ID overrides the id.
+OWNER_ID='' if os.environ.get('OWNER_PINGS','').strip().lower()=='off' else (os.environ.get('OWNER_DISCORD_ID','').strip() or '1575909164377575586')
+
+def owner_ping(hook, p, owner=None, private=None):
+    """p with '<@owner>' at the start of its text when hook is one of the owner's private channels; else p unchanged."""
+    owner=OWNER_ID if owner is None else owner
+    private={h for h in (HOOK,BOT_HOOK) if h} if private is None else private
+    if not owner or not hook or hook not in private or hook==GRAD_HOOK: return p
+    p=dict(p); tag='<@%s>'%owner; text=p.get('content') or ''
+    if tag not in text: p['content']=(tag+' '+text).rstrip()[:2000]
+    am=dict(p.get('allowed_mentions') or {}); users=list(am.get('users') or [])
+    if owner not in users: users.append(owner)
+    am['parse']=[x for x in am.get('parse') or [] if x!='users']; am['users']=users; p['allowed_mentions']=am
+    return p
 ALERT_AT=int(os.environ.get('ALERT_SCORE','70') or 70)
 TOP_AT=int(os.environ.get('TOP_SCORE','85') or 85)          # 🔴 TOP SIGNAL: this score or more AND every safety check passed
 MIN_LIQ=float(os.environ.get('MIN_LIQUIDITY','40000') or 40000)
 MIN_CURVE_MC=float(os.environ.get('MIN_CURVE_MCAP','60000') or 60000)   # Pump.fun curve coins show $0 liquidity
 # Speed (2026-12-05): scan every POLL seconds (was 60), paced to GeckoTerminal's free limit (30 calls/min) by paced().
 POLL=int(os.environ.get('POLL_SECONDS','20') or 20); MAX_MINUTES=int(os.environ.get('MAX_MINUTES','345') or 345)
+PUBLISH_CMD=os.environ.get('PUBLISH_CMD','')                     # hand radar-data to Rug Intel / Smart Money mid-watch (they start hourly)
+PUBLISH_MINUTES=int(os.environ.get('PUBLISH_MINUTES','50') or 50)
+
+def publish_due(last, now_ts, every=None):
+    """True when it's time to hand the saved state to radar-data again."""
+    return bool(PUBLISH_CMD) and now_ts-last>=60*(every or PUBLISH_MINUTES)
+
+def publish():
+    import subprocess
+    try: subprocess.run(PUBLISH_CMD,shell=True,timeout=120)
+    except Exception as e: print('publish error',type(e).__name__)
 STAKE=10.0
 # Sell rules (owner, 2026-11-29). Each trade stores the rules it was opened with, so changing these later never rewrites old trades.
 TAKE_PROFIT=float(os.environ.get('TAKE_PROFIT','0.5') or 0.5)   # sell at +50%
@@ -78,17 +106,38 @@ def get(url, opener=urllib.request.urlopen, tries=3, sleep=time.sleep):
             if e.code==429:
                 host=url.split('/')[2] if url.count('/')>=2 else url
                 RATE_LIMITED[host]=RATE_LIMITED.get(host,0)+1
-                if a<tries-1: sleep(6*(a+1)); continue
+                if host=='api.geckoterminal.com': getattr(GT_PACE,'penalize',lambda:None)()   # slow every later GeckoTerminal call, not just this one
+                if a<tries-1:
+                    w=retry_after(e,6*(a+1)); RETRY_WAITED[0]+=w; sleep(w); continue
             raise
+
+def retry_after(e, default):
+    """Seconds the server asked us to wait (Retry-After), 1-60, else `default`."""
+    try: return min(60.0,max(1.0,float((e.headers or {}).get('Retry-After'))))
+    except (TypeError,ValueError,AttributeError): return float(default)
 
 RATE_LIMITED={}                                                 # 429 answers per host this run (printed at the end of the run)
 GT_PER_MIN=int(os.environ.get('GT_PER_MIN','28') or 28)          # GeckoTerminal's free API allows 30 calls a minute; keep 2 spare
 RC_WORKERS=int(os.environ.get('RC_WORKERS','3') or 3)            # RugCheck safety lookups run side by side (was one by one, 1.5 s apart)
 
+RETRY_WAITED=[0.0]                                               # seconds slept after 429s this run (printed at the end)
+GT_MIN_PER_MIN=int(os.environ.get('GT_MIN_PER_MIN','8') or 8)    # adaptive pacing never drops below this
+
 class Pacer:
-    """Waits just long enough that no more than `per_min` calls start in any 60 seconds. Thread-safe."""
-    def __init__(self, per_min, clock=time.monotonic, sleep=time.sleep):
+    """Waits just long enough that no more than `per_min` calls start in any 60 seconds. Thread-safe.
+    Adaptive (2026-12-06): GeckoTerminal answered ~2,150 calls a run with 429 (rate-limited) while we stayed under 28 a
+    minute, so its real limit for GitHub's shared runners is lower. Each 429 cuts the pace by 30% (not below `floor`);
+    every 40 answers in a row without one raise it by 1 again, up to the starting pace."""
+    def __init__(self, per_min, clock=time.monotonic, sleep=time.sleep, floor=None):
         self.per_min=per_min; self.clock=clock; self.sleep=sleep; self.calls=collections.deque(); self.lock=threading.Lock(); self.waited=0.0
+        self.top=per_min; self.floor=min(per_min,GT_MIN_PER_MIN if floor is None else floor); self.low=per_min; self.streak=0
+    def penalize(self):
+        with self.lock:
+            self.per_min=max(self.floor,int(self.per_min*0.7)); self.low=min(self.low,self.per_min); self.streak=0
+    def ok(self):
+        with self.lock:
+            self.streak+=1
+            if self.streak>=40 and self.per_min<self.top: self.per_min+=1; self.streak=0
     def wait(self):
         with self.lock:
             while True:
@@ -100,8 +149,10 @@ class Pacer:
 GT_PACE=Pacer(GT_PER_MIN)
 def paced(url):
     """get() for the live loop: GeckoTerminal calls are spread out so the faster scan stays under the free limit."""
-    if url.startswith('https://api.geckoterminal.com/'): GT_PACE.wait()
-    return get(url)
+    if not url.startswith('https://api.geckoterminal.com/'): return get(url)
+    GT_PACE.wait(); r=get(url)
+    getattr(GT_PACE,'ok',lambda:None)()
+    return r
 paced.live=True
 
 def fetch_all(fetch, urls, workers=None):
@@ -133,6 +184,9 @@ def pools(payload):
                     'mcap':num(a.get('market_cap_usd')) or num(a.get('fdv_usd')),'vol_h1':num(vol.get('h1')),'buys':int(num(tx.get('buys'))),
                     'sells':int(num(tx.get('sells'))),'buyers':int(num(tx.get('buyers'))),'born':born,
                     'chg_h1':num((a.get('price_change_percentage') or {}).get('h1')),'dex':dex,
+                    'bridge_cap':UB.number(a.get('market_cap_usd')), 'bridge_fdv':UB.number(a.get('fdv_usd')),
+                    'bridge_reserve':UB.number(a.get('reserve_in_usd')), 'bridge_vol5':UB.number(vol.get('m5')),
+                    'chg_m5':num((a.get('price_change_percentage') or {}).get('m5')),
                     'buys15':int(num(t15.get('buys'))),'sells15':int(num(t15.get('sells'))),'buyers15':int(num(t15.get('buyers'))),'vol15':num(vol.get('m15'))})
     return [p for p in out if p['mint'] and p['mint']!='So11111111111111111111111111111111111111112']
 
@@ -476,7 +530,7 @@ def grad_budget(s, now):
     if len(used)>=GRAD_LOOKUPS: return False
     used.append(now.isoformat()); return True
 
-def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
+def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=None):
     """Judge tracked graduates once their BOOST window is over. Returns alerts posted."""
     clock=clock or (lambda: now)
     g=s.get('grads') or {}; posts=0
@@ -494,6 +548,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
     lookups=0
     for _,m,v in ranked:
         p=live[m]; b=dt.datetime.fromisoformat(v['born'])
+        bridge_growth=bridge.sample(p,now) if bridge and not dry else None
         cache=v.get('deep')
         if not cache or cache['at']<(now-dt.timedelta(minutes=10)).isoformat():
             if lookups>=GRAD_LOOKUPS or not grad_budget(s,now): continue
@@ -526,6 +581,8 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None):
         safety=dict(cache['facts'],checked_at=cache['at'],sell_share=share,would_block=would_block(cache['facts'],share),
                     smart_holders=smart_holders(cache['facts']))
         if safety['would_block']: log('graduate test filters would block',p['symbol'],safety['would_block'])
+        if bridge and not dry and not safety['would_block']:
+            bridge.offer(p,sc,now,'graduate',bridge_growth)
         v['done']='traded'
         if quiet:                                                   # overnight: practice trade, not posted
             t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety)
@@ -680,6 +737,7 @@ def with_picture(hook, p, opener, sleep, render=None):
 
 def deliver(hook, p, opener=urllib.request.urlopen, sleep=time.sleep):
     card=p.get('_card'); p={k:v for k,v in p.items() if k!='_card'}
+    p=owner_ping(hook,p)
     if not hook: print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:600]); return True
     if card:
         import cardkit as K
@@ -708,7 +766,9 @@ def open_trade(s, p, now, practice=False, score_=None, strategy='radar'):
     c=cost_for(p); fill=p['price']*(1+c)
     s['trades'].append({'mint':p['mint'],'pool':p['pool'],'symbol':p['symbol'],'entry':p['price'],'fill':fill,'opened':now.isoformat(),
                         'units':STAKE/fill if fill else 0,'cash':0.0,'half_out':False,'status':'open','checks':[],'practice':practice,'score':score_,
-                        'tp':TAKE_PROFIT,'sl':STOP_LOSS,'max_hours':MAX_HOURS,'strategy':strategy,'cost':c})
+                        'tp':TAKE_PROFIT,'sl':STOP_LOSS,'max_hours':MAX_HOURS,'strategy':strategy,'cost':c,
+                        # 🧪 data only (Dec 9): how far the coin had already run when spotted, to test a "don't chase" buy rule later
+                        'run_up':{'m5':p.get('chg_m5'),'h1':p.get('chg_h1')}})
     s['board_dirty']=True
     return s['trades'][-1]
 
@@ -855,7 +915,8 @@ def summary(s):
 LEDGER_COLS=('opened','closed','symbol','mint','strategy','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours',
              'version','spotted_at','spotted_price','posted_at','entry_at','buy_move_pct','signal_at','signal_price','sell_posted_at','sell_move_pct',
              'would_block','insiders','biggest_network','top10','clone_group','creator_tokens','sell_share','smart_holders',
-             'bot_roundtrip_cost_pct','bot_pnl','bot_note','bot_quote_after_spot_s','bot_quote_before_paper_s','bot_sell_before_paper_s')
+             'bot_roundtrip_cost_pct','bot_pnl','bot_note','bot_quote_after_spot_s','bot_quote_before_paper_s','bot_sell_before_paper_s',
+             'run_up_m5_pct','run_up_h1_pct')
 def ledger_csv(s):
     """Every paper trade, one row each (published as ledger.csv on the radar-data branch)."""
     import csv, io
@@ -870,6 +931,7 @@ def ledger_csv(s):
                  bot_roundtrip_cost_pct=pct((t.get('dry') or {}).get('roundtrip_cost')),bot_pnl=(t.get('dry') or {}).get('pnl'),
                  bot_note=next((v for k,v in (t.get('dry') or {}).items() if k.endswith('error')),None) or
                           ('skipped: '+t['dry']['skipped'] if (t.get('dry') or {}).get('skipped') else None),
+                 run_up_m5_pct=(t.get('run_up') or {}).get('m5'),run_up_h1_pct=(t.get('run_up') or {}).get('h1'),
                  bot_quote_after_spot_s=(t.get('dry') or {}).get('after_spot_s'),bot_quote_before_paper_s=(t.get('dry') or {}).get('lead_s'),
                  bot_sell_before_paper_s=(t.get('dry') or {}).get('sell_lead_s'))
         w.writerow([row.get(c,'') if row.get(c) is not None else '' for c in LEDGER_COLS])
@@ -921,7 +983,8 @@ def sell_card(t, testing=False):
 
 def post_card(hook, p, card_html, name='sell.png', opener=urllib.request.urlopen, render=None):
     """POST p with its picture card attached. (message id, attachment id) when Discord took it, else None: the caller
-    then posts the plain message. Never raises."""
+    then posts the plain message. If Discord posted the message but lists no attachment, (message id, None): the message is
+    already in the channel, so the caller must not post it a second time (2026-12-09: 🎓 SELL posts appeared twice). Never raises."""
     import cardkit as K
     try:
         if not hook or not K.enabled(): return None
@@ -937,7 +1000,7 @@ def post_card(hook, p, card_html, name='sell.png', opener=urllib.request.urlopen
             try:
                 with opener(req,timeout=60) as r: m=json.loads(r.read().decode())
                 att=(m.get('attachments') or [{}])[0].get('id')
-                return (m.get('id'),att) if m.get('id') and att else None
+                return (m.get('id'),att) if m.get('id') else None
             except urllib.error.HTTPError as e:
                 if e.code==429 or e.code>=500: return None
         return None
@@ -1013,7 +1076,7 @@ def _split(hook):
 def post_message(hook, p, opener=urllib.request.urlopen):
     """POST and return the new message id (None on failure). A message with a button is sent with with_components=true;
     if Discord refuses the button (4xx other than 429), it is posted again with a plain link instead."""
-    base,q=_split(hook); url=base+'?wait=true'+('&'+q if q else '')
+    p=owner_ping(hook,p); base,q=_split(hook); url=base+'?wait=true'+('&'+q if q else '')
     def send(u, body):
         req=urllib.request.Request(u,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','User-Agent':'MemeRadar/1.0'},method='POST')
         with opener(req,timeout=20) as r: return json.loads(r.read().decode()).get('id')
@@ -1152,12 +1215,37 @@ def update_bot_board(s, now, hook=None, post=post_message, edit=edit_message):
     if mid: b['id']=mid; b['sig']=sig; return 'posted'
     return 'post_failed'
 
-def update_lab_board(s, now, hook=None, post=post_message, edit=edit_message):
-    """Keep the 🧪 strategy lab board (private radar channel) up to date; edits only when its numbers change."""
-    hook=HOOK if hook is None else hook
+# 🥃 Whisk3y Meme Scanner (Dec 9): the lab board has its own private channel (#🥃┃whisk3y-meme-scanner) when this secret is set;
+# without it the board stays in the private radar channel. When it moves, the old board message is deleted.
+WHISK3Y_HOOK=os.environ.get('DISCORD_WHISK3Y_SCANNER_WEBHOOK','').strip()
+WHISK3Y_WHO={'username':'Odds & Ends · Whisk3y Meme Scanner','avatar_url':WHO['avatar_url']}
+
+def delete_message(hook, mid, opener=urllib.request.urlopen):
+    """DELETE an earlier webhook message. True when gone (deleted now or already)."""
+    base,q=_split(hook)
+    try:
+        req=urllib.request.Request(base+'/messages/'+mid+('?'+q if q else ''),headers={'User-Agent':'MemeRadar/1.0'},method='DELETE')
+        with opener(req,timeout=20) as r: return 200<=r.status<300
+    except urllib.error.HTTPError as e: return e.code==404
+    except Exception: return False
+
+def _hook_key(hook): return hook.split('/webhooks/')[-1].split('/')[0] if hook else ''
+
+def update_lab_board(s, now, hook=None, post=post_message, edit=edit_message, delete=delete_message):
+    """Keep the 🥃 Whisk3y Meme Scanner board (its own channel, else the private radar channel) up to date; edits only
+    when its numbers change."""
+    hook=(WHISK3Y_HOOK or HOOK) if hook is None else hook
     if not hook or not any(t.get('lab') for t in s['trades']): return 'no_webhook' if not hook else 'empty'
-    p={**WHO,'allowed_mentions':{'parse':[]},'embeds':[L.board_embed(s['trades'],now)]}
-    sig=json.dumps(p['embeds'][0]['fields'],sort_keys=True,ensure_ascii=False); b=s.setdefault('lab_board',{})
+    b=s.setdefault('lab_board',{})
+    if b.get('id') and b.get('hook',_hook_key(HOOK))!=_hook_key(hook):          # moved to a new channel: remove the old board
+        old=HOOK if b.get('hook',_hook_key(HOOK))==_hook_key(HOOK) else None
+        if old:
+            try: delete(old,b['id'])
+            except Exception: pass
+        b.clear()
+    b['hook']=_hook_key(hook)
+    p={**(WHISK3Y_WHO if hook==WHISK3Y_HOOK else WHO),'allowed_mentions':{'parse':[]},'embeds':[L.board_embed(s['trades'],now)]}
+    sig=json.dumps(p['embeds'][0]['fields'],sort_keys=True,ensure_ascii=False)
     if b.get('id') and b.get('sig')==sig: return 'unchanged'
     if b.get('id'):
         r=edit(hook,b['id'],p)
@@ -1209,7 +1297,7 @@ def save_census(now):
         try: CEN.save(_CENSUS,now)
         except Exception as e: print('census save error',type(e).__name__)
 
-def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, post=None, edit=None):
+def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, post=None, edit=None, bridge=None):
     """clock() = the time right now (posts happen after the scan's `now`); post(payload) -> message id; edit(id, payload)."""
     fetch=fetch or paced                                               # live: GeckoTerminal calls paced to its free limit
     clock=clock or (lambda: dt.datetime.now(dt.timezone.utc))
@@ -1241,8 +1329,9 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
         hist=s['holders'].get(p['mint'],[]); ranked.append((score(p,now,trending,cluster(p),0)[0],p))
     ranked.sort(key=lambda x:-x[0])
     quiet=now.hour in QUIET_UTC
-    scored=[]
+    scored=[]; bridge_growth={}
     for _,p in ranked:
+        if bridge and not dry: bridge_growth[p['mint']]=bridge.sample(p,now)
         hist=s['holders'].get(p['mint'],[])
         growth=None
         if len(hist)>=2:
@@ -1272,6 +1361,8 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
         if not ok:
             if not dry: MS.record(s,p,sc,checks,now)                   # 🕳️ data only: never posted or traded
             continue
+        if bridge and not dry:
+            bridge.offer(p,sc,now,'radar',bridge_growth.get(p['mint']))
         if sc<ALERT_AT or quiet:                                          # near miss (or overnight): practice trade, never posted
             if sc>=PRACTICE_AT and not any(t['mint']==p['mint'] and t.get('practice') for t in s['trades']):
                 open_practice(s,p,now,fetch,clock,score_=sc)
@@ -1281,7 +1372,9 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
         if send(HOOK,dict(payload([alert(p,sc,parts,age,checks,holders,cluster(p)),buy_embed(p,now)],buy=p['mint']),_card={'p':p,'sc':sc})):
             s['alerted'][p['mint']]=now.isoformat(); open_after_post(s,p,now,fetch,clock,score_=sc,quote=quote,
                                                                          skip=flagged_holders(top_wallets(rep,p['pool']))); posts+=1
-    if GRAD_ON: posts+=check_graduates(s,now,fetch,send,log,dry,quiet,clock)
+    if GRAD_ON:
+        if bridge and not dry: posts+=check_graduates(s,now,fetch,send,log,dry,quiet,clock,bridge=bridge)
+        else: posts+=check_graduates(s,now,fetch,send,log,dry,quiet,clock)
     if not dry:
         try: follow_wallet_coins(s,now,fetch,log)
         except Exception as e: log('wallet follow error',type(e).__name__)
@@ -1349,15 +1442,30 @@ def release_probe_marks(s, since=PROBE_FIX_FROM):
     return gone
 
 _SYMBOLS={}
+# Speed (Dec 9): the feed thread used to read tickers and prices from GeckoTerminal outside the radar's pacing. With many
+# smart-wallet trades that used up GeckoTerminal's free 30/min, so the radar's own calls got 429s and slept 6-12 s per retry
+# (one 6-hour run logged 2,080), and alerts went out ~1-2.5 min after a coin was spotted. The feed now reads DexScreener
+# (free, a much higher limit, already used by the census); GeckoTerminal is kept for the radar's scan.
+DEX_TOKENS='https://api.dexscreener.com/tokens/v1/solana/%s'
+
+def dex_pair(mint, fetch=None):
+    """The coin's most liquid DexScreener pair (dict) or None. One try: a slow answer must not hold up a feed post."""
+    try: pairs=(fetch or (lambda u: get(u,tries=1)))(DEX_TOKENS%mint)
+    except Exception: return None
+    pairs=[x for x in pairs or [] if isinstance(x,dict) and ((x.get('baseToken') or {}).get('address')==mint)]
+    return max(pairs,key=lambda x:num((x.get('liquidity') or {}).get('usd')),default=None)
+
 def feed_price(mint):
-    """The coin's USD price now (GeckoTerminal; raises when it can't be read) for the 📣 call-check scoreboard."""
+    """The coin's USD price now for the 📣 call-check scoreboard: DexScreener, then GeckoTerminal (paced) if DexScreener has
+    none. Raises when it can't be read."""
+    px=num((dex_pair(mint) or {}).get('priceUsd'))
+    if px>0: return px
     return float(paced(GT+'tokens/%s'%mint)['data']['attributes']['price_usd'])
 
 def feed_symbol(mint):
-    """The coin's ticker for the smart trades feed (GeckoTerminal, cached; None if it can't be read)."""
+    """The coin's ticker for the smart trades feed (DexScreener, cached; None if it can't be read). Never uses GeckoTerminal."""
     if mint not in _SYMBOLS:
-        try: _SYMBOLS[mint]=(get(GT+'tokens/%s'%mint,tries=1).get('data') or {}).get('attributes',{}).get('symbol')   # one try: a 429 must not hold up the post
-        except Exception: _SYMBOLS[mint]=None
+        _SYMBOLS[mint]=((dex_pair(mint) or {}).get('baseToken') or {}).get('symbol')
     return _SYMBOLS[mint]
 
 FEED_LOCK=threading.Lock()                                       # the feed thread and save() never touch the state at the same time
@@ -1430,25 +1538,37 @@ def feed_once(s, now, only=None):
                           post=lambda p: post_message(CALLS.HOOK,p),edit=lambda mid,p: edit_message(CALLS.HOOK,mid,p))
         except Exception as e: print('call check error',type(e).__name__)
 
-def feed_loop(s, stop, every=None, woke=None, clock=time.monotonic):
+LIVE_GAP=float(os.environ.get('LIVE_GAP_SECONDS','3') or 3)   # a wallet is re-read on live alerts at most this often
+
+def feed_loop(s, stop, every=None, woke=None, clock=time.monotonic, gap=None):
     """A full look every `every` seconds (default FEED_EVERY) until `stop` is set, independent of the radar's scan. Between
-    looks, wallets put on `woke` (a queue.Queue fed by ⚡ live.py) are read straight away, within a second or two."""
+    looks, wallets put on `woke` (a queue.Queue fed by ⚡ live.py) are read straight away, within a second or two.
+    A wallet is read at most once every `gap` seconds (LIVE_GAP): extra alerts in between are folded into one read, so one
+    very busy wallet (dozens of transactions a minute) can't flood the RPC and hold up everyone else's trades (2026-12-10)."""
     every=SF.FEED_EVERY if every is None else every
+    gap=LIVE_GAP if gap is None else gap
     woke=woke if woke is not None else queue.Queue()
-    nxt=0.0
+    nxt=0.0; last={}; due={}
+    def want(w):
+        t=max(clock(),last.get(w,float('-inf'))+gap)
+        if w not in due or t<due[w]: due[w]=t
     while not stop.is_set():
         if clock()>=nxt:
             with FEED_LOCK:
                 try: feed_once(s,dt.datetime.now(dt.timezone.utc))
                 except Exception as e: print('feed loop error',type(e).__name__)
             nxt=clock()+every
-        try: w=woke.get(timeout=max(0.01,min(1.0,nxt-clock())))
-        except queue.Empty: continue
-        time.sleep(0.3)                                            # let a burst of alerts gather, then read them together
-        only={w}
+        soon=min([nxt]+list(due.values()))
+        try:
+            want(woke.get(timeout=max(0.01,min(1.0,soon-clock()))))
+            time.sleep(0.3)                                        # let a burst of alerts gather, then read them together
+        except queue.Empty: pass
         while True:
-            try: only.add(woke.get_nowait())
+            try: want(woke.get_nowait())
             except queue.Empty: break
+        now_=clock(); only={w for w,t in due.items() if t<=now_}
+        if not only: continue
+        for w in only: due.pop(w,None); last[w]=now_
         with FEED_LOCK:
             try: feed_once(s,dt.datetime.now(dt.timezone.utc),only=only)
             except Exception as e: print('feed loop error',type(e).__name__)
@@ -1457,7 +1577,7 @@ def main():
     mode=os.environ.get('MODE','run'); dry=mode=='probe'
     if mode=='diagnose': diagnose(); return
     minutes=int(os.environ.get('PROBE_MINUTES','12')) if dry else MAX_MINUTES
-    s=load(); start=time.time(); total=0; first=True
+    s=load(); start=time.time(); total=0; first=True; last_pub=start
     stop=threading.Event(); feeder=None
     if not dry and SPD.HOOK: SPD.SEND=lambda p: deliver(SPD.HOOK,p)    # ⏱️ live timing lines in speed-check
     if not dry and SF.HOOK:                                           # 🧠/📣 feed on its own fast loop (see feed_loop)
@@ -1466,11 +1586,12 @@ def main():
         if os.environ.get('LIVE','on').lower()!='off':                  # ⚡ live alerts; LIVE=off falls back to the 15 s look only
             threading.Thread(target=LIVE.run,args=(lambda: set(SF.wallets()),woke.put,stop),daemon=True).start()
     if not dry and not s.get('probe_marks_released'): print('released probe marks:',len(release_probe_marks(s)))
+    bridge=UB.from_env() if not dry else None
     keep=(lambda s_,t_: None) if dry else save    # probe = look only: never writes state (no alerted marks, no trades)
     try:
         while True:
             now=dt.datetime.now(dt.timezone.utc)
-            n,top=tick(s,now,dry=dry); total+=n
+            n,top=tick(s,now,dry=dry,bridge=bridge) if bridge else tick(s,now,dry=dry); total+=n
             if not dry: update_board(s,now,force=first)                # refresh once per run, then whenever a trade opens or closes
             if not dry and GRAD_HOOK: update_grad_board(s,now)
             if not dry and BOT_HOOK: update_bot_board(s,now)
@@ -1484,15 +1605,20 @@ def main():
                 with FEED_LOCK:
                     try: SPD.daily(s,now,lambda p: deliver(SPD.HOOK or HOOK,p),who=SPD.WHO)
                     except Exception as e: print('speed report error',type(e).__name__)
+            if bridge:
+                try: bridge.flush()
+                except Exception: print('ultimate bridge: unexpected delivery error')
             first=False
             if dry: print(now.strftime('%H:%M'),'top:',[(sc,sym,parts) for sc,sym,parts in top[:5]])
             if (time.time()-start)/60>=minutes: break
             with FEED_LOCK: keep(s,now)
+            if not dry and publish_due(last_pub,time.time()): publish(); last_pub=time.time()   # file is saved; publish reads only the file
             time.sleep(POLL)
     finally:
         stop.set()
         if feeder: feeder.join(timeout=90)
         with FEED_LOCK: keep(s,dt.datetime.now(dt.timezone.utc))
-    print('speed: scan every %ds · GeckoTerminal pacing waited %.0fs · rate-limited (429) answers: %s'%(POLL,GT_PACE.waited,RATE_LIMITED or 'none'))
+    print('speed: scan every %ds · GeckoTerminal pacing waited %.0fs · rate-limited (429) answers: %s · waited after 429s %.0fs · GeckoTerminal pace %d/min (lowest %d) · Solana RPC 429s: %d'
+          %(POLL,GT_PACE.waited,RATE_LIMITED or 'none',RETRY_WAITED[0],GT_PACE.per_min,GT_PACE.low,SF.PACE.limited))
     print(json.dumps({'alerts':total,'record':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s),'missed':MS.summary(s),'census':CEN.summary(_CENSUS) if _CENSUS else None}))
 if __name__=='__main__': main()

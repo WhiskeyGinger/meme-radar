@@ -70,7 +70,15 @@ shows a profit, with a burner wallet, a per-trade cap, a daily cap and a Discord
 stay under its free limit of 30 a minute (`GT_PER_MIN`, 28), so if a scan needs more calls it simply waits instead of being
 refused. RugCheck safety lookups run side by side (`RC_WORKERS`, 3; were one at a time, 1.5 s apart), and 🎓 graduate deep
 lookups stay at 2 a minute. The end of each run's log prints a `speed:` line with how long pacing waited and how many
-rate-limit (429) answers came back. Everything used is free; the repo is public, so Actions minutes are free too.
+rate-limit (429) answers came back. Pacing is adaptive (2026-12-06): each GeckoTerminal 429 cuts the pace by 30% (never
+below `GT_MIN_PER_MIN`, 8) and 40 clean answers in a row raise it by 1 again, and a server's `Retry-After` is honoured; the
+`speed:` line also shows the seconds spent waiting after 429s and the lowest pace reached. Everything used is free; the repo is public, so Actions minutes are free too.
+
+**⚡ Feed off GeckoTerminal (from 2026-12-09).** The 🧠 smart trades / 📣 call check feed thread read coin tickers and prices
+from GeckoTerminal outside the radar's pacing, which used up the free limit: one 6-hour run logged 2,080 rate-limit answers,
+each costing the radar's scan a 6–12 s wait, and alerts went out about 70 s (🐸 radar) to 145 s (🎓 graduates) after a coin
+was spotted. The feed now reads DexScreener (free, already used by the census), leaving GeckoTerminal to the radar's scan. Watch
+the `speed:` line and `bot_quote_after_spot_s` in `ledger.csv` to see the gain.
 
 **🤖 Bot skip rule: 🛡️ flagged wallets (from 2026-12-07).** The dry-run bot does not buy a coin when one of its top holders is on the
 🛡️ Rug Intel flagged list (🐸 radar and 🎓 graduates). The 🤖 channel posts a 🟠 *Would SKIP · 🛡️ flagged wallet* card listing each
@@ -87,6 +95,14 @@ by that strategy's rules on the radar's price checks. The strategies are: curren
 the real trade is sold. Each strategy is also scored on only the coins the rug test filters pass, and by daytime vs overnight.
 Results: a 🧪 Strategy lab board in the private radar channel (one message, edited in place), a 🧪 field on the 📊 scoreboard and
 `strategy_lab` in `summary.json`. It never posts an alert, changes a trade or buys anything. Strategies: `STRATEGIES` in `lab.py`.
+
+**🥃 Whisk3y Meme Scanner (from 2026-12-09).** The lab now runs only the Half-hour rules (+50% / −30% / 30 min) and variants that
+change one thing. Two variants change which coins are bought instead of how they're sold: **skip red-hot coins** (no buy when the
+score is 90+; in replay of 216 past coins those lost −15% per trade while the rest made +4.5%) and **rug filter** (no buy on 🎓
+graduates the clone-balance test filter flags; replay showed no gain yet, so it's tested live). Coins a variant passes on are
+counted on the board ("Passed on by its buy rule") and left out of its totals. Every trade also records how far the coin had
+already run when spotted (`run_up`: GeckoTerminal's 5-minute and 1-hour price change; `run_up_m5_pct`, `run_up_h1_pct` in
+`ledger.csv`), so a "don't chase" buy rule can be tested once there's data.
 
 **🧪 Strategy lab replay (`replay.py`, workflow `replay.yml`, from 2026-12-07).** Runs every lab strategy over the 1-minute
 price history (GeckoTerminal candles) of each finished v2 trade from before the live lab started, so the strategies can be compared
@@ -153,7 +169,10 @@ pile in around $10M. GMGN has no public feed, so it reads GeckoTerminal's Solana
 and freeze revoked, top 10 real wallets ≤ 35%, linked insiders ≤ 10%, no dangers besides LP). Paper $10: +50% take, −25% stop,
 sold after 6 h. Posts to `DISCORD_BREAKOUT_WEBHOOK`, else the testing lab (`DISCORD_WEBHOOK_URL`); record on `breakout-data`.
 
-**🪖 Mitch's (testing name; `mitch.py`, workflow `mitch.yml`, from 2026-12-04).** An early "trench" strategy in the style of Mitch
+**🪖 Mitch's (testing name; `mitch.py`, workflow `mitch.yml`, from 2026-12-04; RETIRED 2026-12-13).** Retired at the owner's ask
+after 0 wins in 21 finished trades (−70% per trade, −$147): no new scans or buys, the trades still open settle under their own
+rules (one short pass per hourly run), a 🏁 final scoreboard was posted once and the board shows the final record. History stays
+on `mitch-data`; `RETIRED=None` in `mitch.py` brings it back. An early "trench" strategy in the style of Mitch
 (@idrawline), every 15 minutes. It watches Solana trending and busy Pump.fun/meme coins with market cap $150K–$10M, $25K+ liquidity
 and a pool at least 3 hours old (each watched 24 hours after it was last a candidate) and records their holder counts. A coin is a
 🟢 BUY when a floor is forming: 30–90% below its peak, no new 24-hour low in the last 4 hours and 1.1x+ off that low; holders up 5%+
@@ -216,6 +235,22 @@ Deployed as Worker `rug-intel` (https://rug-intel.sphelps693.workers.dev), built
 Settings → Builds → Git repository `WhiskeyGinger/meme-radar`, branch `main`, path `rugbot`, deploy command `npx wrangler deploy`
 (`rugbot/wrangler.toml`). Every merge to `main` redeploys it.
 
+**🥃 X live feed · /xfeed (`rugbot/xfeed.js`, from 2026-12-11).** Admins type `/xfeed add account:<name>` (optional
+`only_coins`) in a channel and that X account's new posts are posted there by the Rug Intel bot; `/xfeed remove` and `/xfeed list`
+(shows whether X lets each account be read). The Worker's cron (every 2 min) reads FxTwitter's free API
+(`api.fxtwitter.com/2/profile/<name>/statuses`), skips replies and reposts, starts each new account from its next post, and keeps
+the list in the `XFeedStore` Durable Object. Status for the health board: `GET /xfeed.json`. Replaces the separate
+"Whisk3y Live Feed" Worker, whose code was never in a repo.
+
+**📣 #pump-calls relay (`rugbot/worker.js`, from 2026-12-11).** The owner's iPhone Shortcut forwards Pump.fun app notifications
+to `POST <worker>/pump` (header `X-Relay-Key`, JSON `{"title": …, "body": …}`) instead of straight to the channel. The Worker
+reads the coin out of the notification (`@x called BALLHOG`, `@x updated their POLYBEAR call`, `New popular coin: …`, `Now trending: …`,
+`N traders aped into …`) and posts a 🧪 TESTING card to #pump-calls styled like the #graduates testing cards (blue, testing note in the footer), titled
+`🧪 TESTING · 📣 CALL · $BALLHOG` (or `✏️ CALL UPDATED`, `🔥 NEW POPULAR COIN`…), with the coin's name in bold in the call line and the
+quoted message. Prediction-market calls (`Vikings vs. Patriots at 63%`) show as 🎯 market calls without a `$`. Anything
+it can't read still posts, with the notification title as the headline. Secrets on the Worker: `PUMP_RELAY_KEY` (any long random
+text, also typed into the Shortcut) and `PUMP_CALLS_WEBHOOK` (the #pump-calls webhook link).
+
 **📌 /follow (`rugbot/worker.js`, from 2026-12-08).** In 🧠 smart-trades or 📣 call-check (the command answers only there):
 `/follow add wallet:<address> name:<name>`, `/follow remove wallet:<address or name>`, `/follow list`. The list is kept in the
 Worker's `FollowList` Durable Object (declared in `wrangler.toml`, no setup) and served at `<worker>/followed.json`;
@@ -228,10 +263,26 @@ on only) and its sells go to call check. `remove` also hides a built-in `PINNED`
 Paper trades include costs (`TRADE_COST`, default 1.5% per side for fees and slippage). Strict safety: coins still on
 the Pump.fun curve (no LP lock) are skipped unless `ALLOW_CURVE=on`. Safe coins scoring 55–69 (`PRACTICE_SCORE`), and any
 coin found 11 PM–7 AM Central (`QUIET_HOURS_UTC`), are practice-traded and never posted. The watcher runs around the clock so
-take-profits and stops are seen overnight. The full record is published to the `radar-data` branch after every run.
+take-profits and stops are seen overnight. The full record is published to the `radar-data` branch about every 50 minutes during the watch (`PUBLISH_MINUTES`, via
+`publish_radar.sh`, so the hourly Rug Intel and Smart Money runs see new coins) and again at the end of every run.
 
 Alerts scoring `TOP_SCORE` (default 85) or more with every safety check passed are marked 🔴 TOP SIGNAL (red card).
 
 Secret: `DISCORD_WEBHOOK_URL`. Variables (optional): `PING_ROLE_ID`, `ALERT_SCORE` (default 70).
 
 **📋 Coin census (silent data, 2026-12-07).** `census.py` logs every coin the radar pulls (new and trending pools) once, with its first numbers, and follows the ones big enough to matter (the radar's `big_enough()` test, trending, or a graduate) for 24 h through DexScreener's free token endpoint: price, liquidity, market cap, volume, buys/sells and socials at 15 min, 30 min, 1 h, 2 h, 4 h, 6 h, 12 h and 24 h, plus the peak, ending 🚀 10x / 🟢 2x / ⚪ flat / 🔴 collapsed. Stored in `.state/census.json` and published as `census.json` on the radar-data branch. At most 4 DexScreener calls per scan; it never posts, trades or changes alerts. `CENSUS=off` turns it off.
+
+## 📊 Chart Filter (testing, paper only)
+
+The owner's Pump.fun-terminal filters (video, 2026-12-09), run as a paper test: **Graduated** tab · Solana · launchpads
+Pump.fun, Stonk.fun and Raydium LaunchLab · market cap $10K+ · global fees 4+ SOL · Mayhem Mode hidden · no calls on flat
+charts, only coins with real chart movement (real dips that get bought back, 20+ buyers in 15 min). Sells on the lab's
+Half-hour rules (+50% / −30% / 30 minutes). Every pick gets a ✅ PROFIT or ❌ LOSS post when it sells, its BUY post is edited
+with the result, and one 📊 board (edited in place) lists every pick. A 📌 filters & strategy message is posted once (and
+re-posted when `VERSION` changes) for the Discord bot to pin.
+
+`chartfilter.py`, workflow **Chart Filter** (starts with each Meme radar run; 28 passes, 2 minutes apart). Posts to
+`DISCORD_CHARTFILTER_WEBHOOK`, otherwise the radar's private testing-lab channel. Global fees need `HELIUS_API_KEY`
+(estimate: average fee + priority fee + Jito tip of the pool's last 100 transactions × its 24 h buys and sells). Mayhem Mode
+is read from the PumpSwap pool on chain; the layout is checked against the coin's mint before the flag is trusted. Thresholds
+are `CF_*` variables. Record: `chartfilter-data` branch.

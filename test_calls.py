@@ -59,6 +59,32 @@ class Callouts(unittest.TestCase):
         C.check_calls(s,T0+dt.timedelta(minutes=1),{W:'k'},boom,lambda p: True,log=lambda *a:None)
         self.assertEqual(n[0],k)
 
+class ProviderCooldown(unittest.TestCase):
+    def test_rate_limit_is_shared_by_wallets_and_recovers(self):
+        from urllib.error import HTTPError
+        from unittest.mock import patch
+        provider={}; seen=[]
+        with patch.object(C,'CALLOUT_URLS',['https://example.test/{w}']):
+            def limited(url):
+                seen.append(url); raise HTTPError(url,429,'rate limit',{'Retry-After':'1800'},None)
+            self.assertIsNone(C.callouts('first',limited,lambda *a:None,provider,T0))
+            self.assertIsNone(C.callouts('second',limited,lambda *a:None,provider,T0+dt.timedelta(minutes=10)))
+            self.assertEqual(len(seen),1)
+            self.assertEqual(C.callouts('second',lambda u:[{'mint':M,'createdAt':at(31)}],lambda *a:None,provider,T0+dt.timedelta(minutes=31)),[(M,at(31))])
+            self.assertTrue(all(not p for p in provider.values()))
+    def test_failed_endpoint_does_not_block_other_provider(self):
+        from urllib.error import HTTPError
+        from unittest.mock import patch
+        provider={}; seen=[]
+        with patch.object(C,'CALLOUT_URLS',['https://first.test/{w}','https://second.test/{w}']):
+            def fetch(url):
+                seen.append(url)
+                if 'first.test' in url: raise HTTPError(url,403,'forbidden',{},None)
+                return [{'mint':M,'createdAt':at(0)}]
+            for w in ('one','two'):
+                self.assertEqual(C.callouts(w,fetch,lambda *a:None,provider,T0),[(M,at(0))])
+            self.assertEqual(len(seen),3)
+
 if __name__=='__main__': unittest.main()
 
 class Scoreboard(unittest.TestCase):
