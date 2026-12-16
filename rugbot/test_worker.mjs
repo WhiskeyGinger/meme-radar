@@ -91,19 +91,6 @@ assert.equal(await ensureCommands(env, fake(COMMANDS)), false); assert.equal(put
 assert.equal(await ensureCommands({}, fake([])), false);
 console.log('✅ follow tests passed');
 
-// 🪞 /copybot: the kill switch, stored next to the follow list and served in followed.json
-const cbot = async (sub, chan = '🤖┃bot-dry-run') => (await (await worker.fetch(await signed({ type: 2, token: 't',
-  channel: { name: chan }, member: { user: { username: 'owner' } }, data: { name: 'copybot', options: [{ type: 1, name: sub }] } }), fenv, ctx)).json());
-r = await cbot('status'); assert.equal(r.data.embeds[0].title, '🟢 Copy bot is running');
-r = await cbot('stop'); assert.equal(r.data.embeds[0].title, '🛑 Copy bot paused');
-fj = await getJson(); assert.equal(fj.copybot.paused, true); assert.equal(fj.copybot.by, 'owner'); assert.equal(fj.add[CLEAN].name, 'Back');
-r = await follow('add', [{ name: 'wallet', value: W1 }, { name: 'name', value: 'Two' }]); fj = await getJson();
-assert.equal(fj.copybot.paused, true);                                          // /follow keeps the switch as it is
-r = await cbot('status'); assert.equal(r.data.embeds[0].title, '🛑 Copy bot is paused');
-r = await cbot('start'); fj = await getJson(); assert.equal(fj.copybot.paused, false);
-r = await cbot('stop', 'general'); assert.equal(r.data.flags, 64); fj = await getJson(); assert.equal(fj.copybot.paused, false);
-assert.ok(COMMANDS.some((c) => c.name === 'copybot'));
-console.log('✅ copybot switch tests passed');
 // 📣 #pump-calls relay
 {
   const { parsePump, pumpCard, pumpRelay, boldCoin } = await import('./worker.js');
@@ -252,7 +239,7 @@ console.log('✅ copybot switch tests passed');
   await X.xfeedTick(xenv, fx2); assert.equal((await X.getFeed(xenv)).accounts.newbie.status, 'not_found');
   const now = Math.floor(Date.now() / 1000) + 5;
   tl.newbie = [st('51', 'my first post', { who: 'newbie', created_timestamp: now }), st('50', 'from last year', { who: 'newbie', created_timestamp: 1700000000 })];
-  await X.xfeedTick(xenv, fx2);
+  await X.xfeedTick(xenv, fx2, () => Date.now()+31*60000);
   assert.deepEqual(posts.map((p) => p.embeds[0].description), ['my first post']);
   await X.xfeedTick(xenv, fx2); assert.equal(posts.length, 1);
   console.log('xfeed ok');

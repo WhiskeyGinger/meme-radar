@@ -18,6 +18,7 @@ const HANDLE = /^[A-Za-z0-9_]{1,15}$/;
 export const XFEED_MAX = 25;          // accounts
 export const XFEED_PER_RUN = 8;       // 8 timeline reads + at most 32 Discord posts per cron run
 export const XFEED_PRESET = ["TyrelleAB","treysocial","elonmusk","realDonaldTrump","BillyM2k","toly","Pumpfun","solana","MustStopMurad","blknoiz06","sama","JupiterExchange","Raydium","MeteoraAG","cz_binance","VitalikButerin","frankdegods","cobie","zachxbt","lookonchain","WatcherGuru","CoinDesk","WuBlockchain","unusual_whales"];
+export const XFEED_RELEASE = "recovery-v1";
 const PRESET_ALIAS = 'whisk3y-watchlist';
 export const XFEED_POSTS_PER_ACCOUNT = 4;
 const ADMIN = 8n, VIEW = 1024n, SEND = 2048n, EMBED = 16384n;
@@ -61,6 +62,8 @@ export class XFeedStore {
           if (current && current.at === a.at && current.channel === a.channel && current.only_coins === a.only_coins) s.accounts[k] = a;
         }
         s.next = body.next;
+        s.providerRetryAt = Math.max(s.providerRetryAt || 0, body.providerRetryAt || 0);
+        s.discordRetryAt = Math.max(s.discordRetryAt || 0, body.discordRetryAt || 0);
       } else s = body;
       await this.state.storage.put('feed', s);
     }
@@ -75,9 +78,17 @@ export const handleOf = (v) => String(v || '').trim().replace(/^https?:\/\/(www\
 const key = (h) => h.toLowerCase();
 const note = (title, description, color = GOLD, eph = false) => ({ embeds: [{ title, description, color, footer: { text: FOOTER } }], ...(eph ? { flags: 64 } : {}) });
 const has = (perms, bit) => { try { return (BigInt(perms || '0') & bit) === bit; } catch { return false; } };
+const RETRY_MIN = 60000;
+const retryDelay = (r, now) => {
+  const raw = r?.headers?.get('retry-after');
+  if (!raw) return 0;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.max(0,n*1000) : Math.max(0,Date.parse(raw)-now)||0;
+};
+const failDelay = (status, streak) => Math.min(6*60, (status==='not_found'?30:status==='blocked'?15:2)*2**Math.min(8,Math.max(0,streak-1)))*RETRY_MIN;
 const STATUS = {
   ok: '✅ coming through', waiting: '⏳ first check in a few minutes', blocked: '🚫 X is blocking reads of this account right now',
-  not_found: '❓ X shows no posts for it (wrong name, private, or a new account X hides from logged-out viewers)', no_permission: '⚠️ the bot can\'t post in that channel', error: '⚠️ couldn\'t read it last time',
+  not_found: '❓ X shows no posts for it (wrong name, private, or a new account X hides from logged-out viewers)', no_permission: '⚠️ the bot can\'t post in that channel', error: '⚠️ couldn\'t read it last time', delivery_error: '⚠️ post delivery needs retry',
 };
 
 // /xfeed — answered right away (type 4). i = Discord interaction.
@@ -135,10 +146,11 @@ export async function readAccount(a, f = fetch) {
   catch { return { status: 'error' }; }
   if (r.status === 404) return { status: 'not_found' };
   if (r.status === 204) return { status: 'ok', posts: [], newest: null };
-  if (r.status === 401 || r.status === 403 || r.status === 429) return { status: 'blocked' };
-  if (!r.ok) return { status: 'error' };
+  if (r.status === 401 || r.status === 403 || r.status === 429) return { status: 'blocked', http: r.status, delay: retryDelay(r,Date.now()) };
+  if (!r.ok) return { status: 'error', http: r.status, delay: retryDelay(r,Date.now()) };
   let j; try { j = await r.json(); } catch { return { status: 'error' }; }
-  if (j && j.code && j.code !== 200) return { status: j.code === 404 ? 'not_found' : 'blocked' };
+  if (j && j.code && j.code !== 200) return { status: j.code === 404 ? 'not_found' : 'blocked', http: Number(j.code) };
+  if (!Array.isArray(j?.results)) return { status: 'error' };
   const all = ((j && j.results) || []).filter((x) => x && x.id && (!x.type || x.type === 'status'));
   const newest = all.reduce((m, x) => (!m || bigger(x.id, m) ? x.id : m), null);
   // First look: post only what was posted after the account was added (no flood of old posts, but a first post made while
@@ -162,38 +174,55 @@ export function xCard(a, x) {
   const img = ((x.media && (x.media.photos || x.media.all)) || []).find((m) => m && m.url && (!m.type || m.type === 'photo'));
   if (img) e.image = { url: img.url };
   if (x.created_timestamp) e.timestamp = new Date(x.created_timestamp * 1000).toISOString();
-  return { embeds: [e], allowed_mentions: { parse: [] } };
+  return { embeds: [e], allowed_mentions: { parse: [] }, nonce: 'x'+String(x.id).slice(0,24), enforce_nonce:true };
 }
 
 // Cron: check up to XFEED_PER_RUN accounts (round robin) and post their new posts. Returns a small log.
-export async function xfeedTick(env, f = fetch) {
+export async function xfeedTick(env, f = fetch, clock = Date.now) {
   if (!env.XFEED || !env.DISCORD_TOKEN) return { skipped: true };
-  const s = await getFeed(env); const keys = Object.keys(s.accounts).sort();
+  const s = await getFeed(env); const keys = Object.keys(s.accounts).sort(), now=clock();
   if (!keys.length) return { accounts: 0 };
-  const start = (s.next || 0) % keys.length, pick = [];
-  for (let n = 0; n < Math.min(XFEED_PER_RUN, keys.length); n++) pick.push(keys[(start + n) % keys.length]);
-  s.next = (start + pick.length) % keys.length;
-  let sent = 0;
-  for (const k of pick) {
-    const a = s.accounts[k]; const got = await readAccount(a, f);
-    a.status = got.status; a.checked_at = new Date().toISOString();
-    if (got.status !== 'ok') continue;
-    for (const x of got.posts) {
-      const r = await f(`${API}/channels/${a.channel}/messages`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bot ' + env.DISCORD_TOKEN }, body: JSON.stringify(xCard(a, x)) }).catch(() => null);
-      if (r && (r.status === 403 || r.status === 404)) { a.status = 'no_permission'; break; }
-      if (!r || !r.ok) break;                                                  // try this post again next run
-      a.last_id = x.id; sent++;
-    }
-    if (got.newest && a.status === 'ok' && (!a.last_id || !got.posts.length)) a.last_id = !a.last_id || bigger(got.newest, a.last_id) ? got.newest : a.last_id;
-    if (a.status === 'ok') a.ok_at = a.checked_at;
+  if (now<(s.providerRetryAt||0)||now<(s.discordRetryAt||0)) return {accounts:keys.length,checked:0,sent:0,skipped:'provider_or_discord_backoff'};
+  const start=(s.next||0)%keys.length, pick=[];
+  let visited=0;
+  while(visited<keys.length&&pick.length<XFEED_PER_RUN){
+    const k=keys[(start+visited++)%keys.length];
+    if((s.accounts[k].retryAt||0)<=now)pick.push(k);
   }
-  const r = await stub(env).fetch('https://do/tick', { method: 'POST', body: JSON.stringify({ accounts: Object.fromEntries(pick.map(k => [k, s.accounts[k]])), next: s.next }) });
-  if (!r.ok) throw new Error('X feed tick save failed');
-  return { accounts: keys.length, checked: pick.length, sent };
+  let sent=0, checked=0;const updated={};
+  for (const k of pick) {
+    const a=s.accounts[k], got=await readAccount(a,f), t=clock();checked++;
+    updated[k]=a;a.checked_at=new Date(t).toISOString();a.status=got.status;
+    if(got.status!=='ok'){
+      a.failures=Math.min(20,(a.failures||0)+1);a.retryAt=t+Math.max(failDelay(got.status,a.failures),got.delay||0);
+      if(got.http===429){s.providerRetryAt=t+Math.max(15*RETRY_MIN,got.delay||0);break;}
+      continue;
+    }
+    a.failures=0;a.retryAt=0;a.ok_at=a.checked_at;a.lastReadableAt=a.checked_at;
+    let deliveryFailed=false;
+    for(const x of got.posts){
+      const r=await f(`${API}/channels/${a.channel}/messages`,{method:'POST',headers:{'content-type':'application/json',authorization:'Bot '+env.DISCORD_TOKEN},body:JSON.stringify(xCard(a,x))}).catch(()=>null);
+      if(!r||!r.ok){
+        deliveryFailed=true;a.status=r&&(r.status===403||r.status===404)?'no_permission':'delivery_error';
+        a.deliveryFailures=Math.min(20,(a.deliveryFailures||0)+1);a.retryAt=clock()+Math.max(failDelay(a.status==='no_permission'?'not_found':'error',a.deliveryFailures),retryDelay(r,clock()));
+        if(r?.status===429)s.discordRetryAt=clock()+Math.max(2*RETRY_MIN,retryDelay(r,clock()));
+        break;
+      }
+      a.last_id=x.id;a.lastDeliveredAt=new Date(clock()).toISOString();a.delivered=(a.delivered||0)+1;a.deliveryFailures=0;sent++;
+    }
+    // Never move the cursor past a failed first delivery.
+    if(!deliveryFailed&&got.newest&&(!a.last_id||!got.posts.length))a.last_id=!a.last_id||bigger(got.newest,a.last_id)?got.newest:a.last_id;
+    if(s.discordRetryAt>clock())break;
+  }
+  if(checked===pick.length)s.next=(start+visited)%keys.length;
+  else if(checked)s.next=(keys.indexOf(pick[checked-1])+1)%keys.length;
+  const r=await stub(env).fetch('https://do/tick',{method:'POST',body:JSON.stringify({accounts:updated,next:s.next,providerRetryAt:s.providerRetryAt,discordRetryAt:s.discordRetryAt})});
+  if(!r.ok)throw new Error('X feed tick save failed');
+  return {accounts:keys.length,checked,sent};
 }
 
 // GET /xfeed.json — read-only status for the health board (no channel ids).
 export async function xfeedStatus(env) {
   const s = env.XFEED ? await getFeed(env) : { accounts: {} };
-  return Object.values(s.accounts).map((a) => ({ handle: a.handle, status: a.status || 'waiting', checked_at: a.checked_at || null, ok_at: a.ok_at || null, only_coins: !!a.only_coins }));
+  return Object.values(s.accounts).map((a) => ({ handle: a.handle, status: a.status || 'waiting', checked_at: a.checked_at || null, ok_at: a.ok_at || null, only_coins: !!a.only_coins, retryAt:a.retryAt||null, failures:a.failures||0, lastDeliveredAt:a.lastDeliveredAt||null, deliveredSinceUpgrade:a.delivered||0, recoveryVersion:XFEED_RELEASE }));
 }

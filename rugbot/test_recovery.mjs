@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import * as X from './xfeed.js';
+let data;const store=new X.XFeedStore({storage:{get:async()=>structuredClone(data),put:async(k,v)=>{data=structuredClone(v)}}});
+const env={DISCORD_TOKEN:'test',XFEED:{idFromName:()=>1,get:()=>({fetch:(u,o)=>store.fetch(new Request(u,o))})}};
+let t=Date.now(), calls=0, posts=0;
+const account=h=>({handle:h,at:new Date(t-60000).toISOString(),channel:'123',status:'waiting',last_id:null});
+await X.putFeed(env,{accounts:{a:account('a'),b:account('b')},next:0});
+const rate=async()=>{calls++;return new Response('{}',{status:429,headers:{'retry-after':'1200'}})};
+await X.xfeedTick(env,rate,()=>t);
+assert.equal(calls,1);
+assert.ok((await X.getFeed(env)).providerRetryAt>=t+1200000);
+await X.xfeedTick(env,rate,()=>t+60000);assert.equal(calls,1);
+t+=21*60000;
+const fx=async(u,o)=>{
+ if(u.includes('/profile/'))return Response.json({code:200,results:[{id:'200',type:'status',text:'new',created_timestamp:Math.floor(t/1000),author:{screen_name:u.includes('/a/')?'a':'b'}}]});
+ posts++;return new Response('{}',{status:posts===1?500:200});
+};
+await X.xfeedTick(env,fx,()=>t);
+let state=await X.getFeed(env);
+assert.equal(state.accounts.b.last_id,null);assert.equal(state.accounts.b.status,'delivery_error');
+assert.equal(state.accounts.a.last_id,'200');assert.equal(state.accounts.a.delivered,1);
+t+=3*60000;
+await X.xfeedTick(env,fx,()=>t);state=await X.getFeed(env);assert.equal(state.accounts.b.last_id,'200');assert.ok(state.accounts.b.lastDeliveredAt);
+await X.xfeedTick(env,fx,()=>t);assert.equal(posts,3);
+console.log('recovery: global 429, retry delay, failed first-post preservation and delivery counts passed');
