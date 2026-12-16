@@ -16,7 +16,9 @@ const GOLD = 0xF2C230, GREEN = 0x3BA55C, RED = 0xE03C3C, AMBER = 0xE0962B;
 const FOOTER = 'Whisk3y · live X feed · not advice';
 const HANDLE = /^[A-Za-z0-9_]{1,15}$/;
 export const XFEED_MAX = 25;          // accounts
-export const XFEED_PER_RUN = 12;      // accounts checked per cron run (round robin), well under the Worker's subrequest limit
+export const XFEED_PER_RUN = 8;       // 8 timeline reads + at most 32 Discord posts per cron run
+export const XFEED_PRESET = ["TyrelleAB","treysocial","elonmusk","realDonaldTrump","BillyM2k","toly","Pumpfun","solana","MustStopMurad","blknoiz06","sama","JupiterExchange","Raydium","MeteoraAG","cz_binance","VitalikButerin","frankdegods","cobie","zachxbt","lookonchain","WatcherGuru","CoinDesk","WuBlockchain","unusual_whales"];
+const PRESET_ALIAS = 'whisk3y-watchlist';
 export const XFEED_POSTS_PER_ACCOUNT = 4;
 const ADMIN = 8n, VIEW = 1024n, SEND = 2048n, EMBED = 16384n;
 
@@ -37,7 +39,31 @@ export class XFeedStore {
   constructor(state) { this.state = state; }
   async fetch(req) {
     let s = (await this.state.storage.get('feed')) || { accounts: {}, next: 0 };
-    if (req.method === 'POST') { s = await req.json(); await this.state.storage.put('feed', s); }
+    if (req.method === 'POST') {
+      const body = await req.json();
+      // Reload after parsing so a concurrent cron snapshot cannot erase an import.
+      s = (await this.state.storage.get('feed')) || { accounts: {}, next: 0 };
+      if (new URL(req.url).pathname === '/import') {
+        const result = { added: [], existing: [], full: [] };
+        for (const handle of XFEED_PRESET) {
+          const k = key(handle);
+          if (s.accounts[k]) { result.existing.push(handle); continue; }
+          if (Object.keys(s.accounts).length >= XFEED_MAX) { result.full.push(handle); continue; }
+          s.accounts[k] = { handle, channel: body.channel, only_coins: !!body.only_coins, by: body.by, at: body.at, status: 'waiting', last_id: null };
+          result.added.push(handle);
+        }
+        await this.state.storage.put('feed', s);
+        return Response.json({ ...result, total: Object.keys(s.accounts).length });
+      }
+      if (new URL(req.url).pathname === '/tick') {
+        for (const [k, a] of Object.entries(body.accounts)) {
+          const current = s.accounts[k];
+          if (current && current.at === a.at && current.channel === a.channel && current.only_coins === a.only_coins) s.accounts[k] = a;
+        }
+        s.next = body.next;
+      } else s = body;
+      await this.state.storage.put('feed', s);
+    }
     return new Response(JSON.stringify(s), { headers: { 'content-type': 'application/json' } });
   }
 }
@@ -64,14 +90,25 @@ export async function xfeedAnswer(i, env) {
     const rows = Object.values(s.accounts).sort((a, b) => a.handle.localeCompare(b.handle)).map((a) =>
       `**@${a.handle}** → <#${a.channel}>${a.only_coins ? ' · coin posts only' : ''} · ${STATUS[a.status || 'waiting'] || a.status}`);
     return note(`🥃 X feed · ${rows.length} account${rows.length === 1 ? '' : 's'}`,
-      ((rows.join('\n') || 'No accounts yet.') + '\n\nAdd one: `/xfeed add account:<name>` in the channel it should post to.').slice(0, 4000));
+      ((rows.join('\n') || 'No accounts yet.') + '\n\nAdd one: `/xfeed add account:<name>` · Bulk: `/xfeed add account:whisk3y-watchlist` in the destination channel.').slice(0, 4000));
   }
   const h = handleOf(opt('account'));
-  if (!HANDLE.test(h)) return note('🥃 X feed', 'That doesn\'t look like an X username (letters, numbers and _ only, up to 15).', AMBER, true);
+  const preset = sub.name === 'add' && key(h) === PRESET_ALIAS;
+  if (!preset && !HANDLE.test(h)) return note('🥃 X feed', 'That doesn\'t look like an X username (letters, numbers and _ only, up to 15).', AMBER, true);
   if (sub.name === 'add') {
     const ap = i.app_permissions;
     if (ap !== undefined && !(has(ap, VIEW) && has(ap, SEND) && has(ap, EMBED)))
       return note('🥃 X feed', `The bot can't post in this channel yet. Channel settings → Permissions → add the bot and allow **View Channel**, **Send Messages** and **Embed Links**, then run this again.`, AMBER, true);
+    if (preset) {
+      const r = await stub(env).fetch('https://do/import', { method: 'POST', body: JSON.stringify({ channel: i.channel_id, only_coins: !!opt('only_coins'), by: who, at: new Date().toISOString() }) });
+      if (!r.ok) throw new Error('X feed import failed');
+      const result = await r.json();
+      const lines = [`**Added:** ${result.added.length} · **Already followed:** ${result.existing.length} · **Total:** ${result.total}/${XFEED_MAX}`];
+      if (result.added.length) lines.push('New accounts: ' + result.added.map(h => '@' + h).join(', '));
+      if (result.full.length) lines.push('Skipped (capacity): ' + result.full.map(h => '@' + h).join(', '));
+      lines.push('Existing accounts and destinations were preserved. New accounts post here if the provider permits reads. Run `/xfeed list` to check.');
+      return note('🥃 Whisk3y watchlist imported', lines.join('\n\n'), GREEN, true);
+    }
     const old = s.accounts[key(h)];
     if (!old && Object.keys(s.accounts).length >= XFEED_MAX) return note('🥃 X feed', `The feed is full (${XFEED_MAX} accounts). Remove one first.`, AMBER, true);
     s.accounts[key(h)] = { ...(old || { status: 'waiting', last_id: null }), handle: h, channel: i.channel_id, only_coins: !!opt('only_coins'), by: who, at: new Date().toISOString() };
@@ -150,7 +187,8 @@ export async function xfeedTick(env, f = fetch) {
     if (got.newest && a.status === 'ok' && (!a.last_id || !got.posts.length)) a.last_id = !a.last_id || bigger(got.newest, a.last_id) ? got.newest : a.last_id;
     if (a.status === 'ok') a.ok_at = a.checked_at;
   }
-  await putFeed(env, s);
+  const r = await stub(env).fetch('https://do/tick', { method: 'POST', body: JSON.stringify({ accounts: Object.fromEntries(pick.map(k => [k, s.accounts[k]])), next: s.next }) });
+  if (!r.ok) throw new Error('X feed tick save failed');
   return { accounts: keys.length, checked: pick.length, sent };
 }
 
