@@ -1,0 +1,103 @@
+{
+ "updated": "2026-12-19T17:02:43.397934+00:00",
+ "rule": "2+ good coins at a 20%+ hit rate, under 80% dead",
+ "proven": [
+  "T1faJF769TsckA97cWdLiJDrJuuXkWty1jUt8ni8gvz",
+  "7REsZJ3qpXVp9egsUchouWhkP8xss5Mi4z7bH9DQCVkk",
+  "7ncGa8Y9pBeMzCcMSPdw7KGVTnSb3SCmngArpuPkuf6M"
+ ],
+ "flagged": [
+  "3utYZ7Aqqqe5S2ohuGZsWefQKdPqqkHHzZnqJkPJUgvK",
+  "4PQ6do9VJsezttTJzxHM2JRbzy3Bwo9p9kuXzs7wLJWZ",
+  "EE5LCXueqQrDHyBiko9wArrWmyXgH5eYPou2BDW6WQcA",
+  "F58wwimCdcgNsD2S8KshXPQaPLmiuxGn78GfLsyNpNKK",
+  "GzozoBmbYXJ7Zd9DVjfkPBmcxN2bt7QrnXDsczX8FoUb"
+ ],
+ "detail": {
+  "T1faJF769TsckA97cWdLiJDrJuuXkWty1jUt8ni8gvz": {
+   "coins": 2,
+   "good": 2,
+   "hits": 0,
+   "runs": 2,
+   "dead": 0,
+   "rugs": 0,
+   "best": 0,
+   "rate": 1.0
+  },
+  "7REsZJ3qpXVp9egsUchouWhkP8xss5Mi4z7bH9DQCVkk": {
+   "coins": 4,
+   "good": 2,
+   "hits": 0,
+   "runs": 2,
+   "dead": 0,
+   "rugs": 2,
+   "best": 0,
+   "rate": 0.5
+  },
+  "7ncGa8Y9pBeMzCcMSPdw7KGVTnSb3SCmngArpuPkuf6M": {
+   "coins": 8,
+   "good": 2,
+   "hits": 0,
+   "runs": 2,
+   "dead": 4,
+   "rugs": 2,
+   "best": 1173.7,
+   "rate": 0.25
+  },
+  "3utYZ7Aqqqe5S2ohuGZsWefQKdPqqkHHzZnqJkPJUgvK": {
+   "coins": 23,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 19,
+   "rugs": 4,
+   "best": 6526.74,
+   "rate": 0.0
+  },
+  "4PQ6do9VJsezttTJzxHM2JRbzy3Bwo9p9kuXzs7wLJWZ": {
+   "coins": 7,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 6,
+   "rugs": 1,
+   "best": 1763.14,
+   "rate": 0.0
+  },
+  "EE5LCXueqQrDHyBiko9wArrWmyXgH5eYPou2BDW6WQcA": {
+   "coins": 5,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 4,
+   "rugs": 1,
+   "best": 1758.83,
+   "rate": 0.0
+  },
+  "F58wwimCdcgNsD2S8KshXPQaPLmiuxGn78GfLsyNpNKK": {
+   "coins": 7,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 6,
+   "rugs": 1,
+   "best": 1726.41,
+   "rate": 0.0
+  },
+  "GzozoBmbYXJ7Zd9DVjfkPBmcxN2bt7QrnXDsczX8FoUb": {
+   "coins": 5,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 4,
+   "rugs": 1,
+   "best": 1576.51,
+   "rate": 0.0
+  }
+ },
+ "coverage": {
+  "creators": 591,
+  "history_checked": 19,
+  "coins": 652
+ }
+}

@@ -1,0 +1,46 @@
+{
+ "updated": "2026-12-19T17:02:35.553727+00:00",
+ "rule": "5+ coins that ran 2x at a 40%+ runner rate, \u226425% collapsed",
+ "smart": [],
+ "watch": [
+  "3tHXWUG6uAHtJiZ2QVyH3TVz45NWSK9TzBw4M4KyBuE8",
+  "5qzWSVW93ZZjVDdCFBuoeCoxJayux2B8xY7etXMy4PA1"
+ ],
+ "detail": {
+  "3tHXWUG6uAHtJiZ2QVyH3TVz45NWSK9TzBw4M4KyBuE8": {
+   "tier": "watch",
+   "wins": 3,
+   "rugs": 1,
+   "flat": 0,
+   "rate": 0.75,
+   "last": "2026-12-16T21:50:43.306372+00:00",
+   "coins": [
+    "BROKBTC",
+    "BEIGHTS",
+    "MIM"
+   ]
+  },
+  "5qzWSVW93ZZjVDdCFBuoeCoxJayux2B8xY7etXMy4PA1": {
+   "tier": "watch",
+   "wins": 3,
+   "rugs": 0,
+   "flat": 3,
+   "rate": 0.5,
+   "last": "2026-12-18T22:12:38.063376+00:00",
+   "coins": [
+    "TRD",
+    "BALL",
+    "NWB"
+   ]
+  }
+ },
+ "coverage": {
+  "coins": 842,
+  "decided": 777,
+  "runners": 144,
+  "collapsed": 533,
+  "flat": 100,
+  "runner_rate": 0.1853,
+  "following": 65
+ }
+}
