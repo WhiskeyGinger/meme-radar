@@ -73,8 +73,11 @@ def post_board(embed, state, opener=urllib.request.urlopen):
             with opener(urllib.request.Request(base+'/messages/'+state['board_id']+('?'+q if q else ''),data=body,headers=h,method='PATCH'),timeout=20): return
         except urllib.error.HTTPError as e:
             if e.code!=404: print('board edit failed',e.code); return
-    with opener(urllib.request.Request(base+'?wait=true'+('&'+q if q else ''),data=body,headers=h,method='POST'),timeout=20) as r:
-        state['board_id']=json.loads(r.read().decode())['id']
+    try:
+        with opener(urllib.request.Request(base+'?wait=true'+('&'+q if q else ''),data=body,headers=h,method='POST'),timeout=20) as r:
+            state['board_id']=json.loads(r.read().decode())['id']
+    except urllib.error.HTTPError as e:                                 # webhook gone or refused: keep the results, publish them anyway
+        print('board post failed',e.code,'(webhook deleted or refused?)')
 
 def main(radar_path, now=None, fetch=get, pause=None):
     now=now or dt.datetime.now(dt.timezone.utc)
