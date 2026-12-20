@@ -172,7 +172,7 @@ console.log('✅ follow tests passed');
   const X = await import('./xfeed.js');
   class Storage { constructor() { this.m = new Map(); } async get(k) { return this.m.get(k); } async put(k, v) { this.m.set(k, structuredClone(v)); } }
   const store = new X.XFeedStore({ storage: new Storage() });
-  const xenv = { DISCORD_TOKEN: 'tok', XFEED: { idFromName: () => 'id', get: () => ({ fetch: (u, o) => store.fetch(new Request(u, o)) }) } };
+  const xenv = { DISCORD_TOKEN: 'tok', XFEED_SKIP_LIVE_X: 'off', XFEED: { idFromName: () => 'id', get: () => ({ fetch: (u, o) => store.fetch(new Request(u, o)) }) } };
   const ALL = (1n << 50n) - 1n;
   const ix = (sub, opts = [], perms = ALL, app = ALL) => ({ channel_id: '555', app_permissions: String(app), member: { permissions: String(perms), user: { username: 'owner' } },
     data: { name: 'xfeed', options: [{ name: sub, options: opts.map(([name, value]) => ({ name, value })) }] } });
@@ -209,6 +209,10 @@ console.log('✅ follow tests passed');
   tl.elonmusk = [st('902', 'Cybercab rides are $5', { who: 'elonmusk' }), st('901', 'buying more $DOGE', { who: 'elonmusk' }), st('900', 'old', { who: 'elonmusk' })];
   const log = await X.xfeedTick(xenv, fx);
   assert.equal(log.sent, 3);
+  // Live X (dashboard) posts the preset accounts itself: with the default setting this bot skips them.
+  { const before = posts.length; tl.tyrelleab = [st('104', 'fourth'), ...tl.tyrelleab];
+    const on = await X.xfeedTick({ ...xenv, XFEED_SKIP_LIVE_X: undefined }, fx);
+    assert.equal(on.sent || 0, 0); assert.equal(posts.length, before); tl.tyrelleab = tl.tyrelleab.slice(1); }
   assert.deepEqual(posts.map((p) => p.embeds[0].description), ['buying more $DOGE', 'second', 'third']);
   assert.equal(posts[0].embeds[0].title, '🥃 X LIVE FEED · @elonmusk'); assert.deepEqual(posts[0].allowed_mentions, { parse: [] });
   assert.equal(posts[1].embeds[0].fields[1].value, '[View on X](https://x.com/a/status/101)');
