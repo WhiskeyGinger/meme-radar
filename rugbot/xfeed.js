@@ -19,6 +19,9 @@ export const XFEED_MAX = 25;          // accounts
 export const XFEED_PER_RUN = 8;       // 8 timeline reads + at most 32 Discord posts per cron run
 export const XFEED_PRESET = ["TyrelleAB","treysocial","elonmusk","realDonaldTrump","BillyM2k","toly","Pumpfun","solana","MustStopMurad","blknoiz06","sama","JupiterExchange","Raydium","MeteoraAG","cz_binance","VitalikButerin","frankdegods","cobie","zachxbt","lookonchain","WatcherGuru","CoinDesk","WuBlockchain","unusual_whales"];
 export const XFEED_RELEASE = "recovery-v1";
+// 2026-12-20 (owner): the dashboard's Live X feed (whisk3y-live-feed) now posts these 24 accounts to #x-feed itself, so this
+// bot skips them to avoid double posts. Accounts added with /xfeed that Live X doesn't follow (e.g. a1lon9) still post from here.
+export const LIVE_X_COVERS = new Set(XFEED_PRESET.map((h) => h.toLowerCase()));
 const PRESET_ALIAS = 'whisk3y-watchlist';
 export const XFEED_POSTS_PER_ACCOUNT = 4;
 const ADMIN = 8n, VIEW = 1024n, SEND = 2048n, EMBED = 16384n;
@@ -180,7 +183,7 @@ export function xCard(a, x) {
 // Cron: check up to XFEED_PER_RUN accounts (round robin) and post their new posts. Returns a small log.
 export async function xfeedTick(env, f = fetch, clock = Date.now) {
   if (!env.XFEED || !env.DISCORD_TOKEN) return { skipped: true };
-  const s = await getFeed(env); const keys = Object.keys(s.accounts).sort(), now=clock();
+  const s = await getFeed(env); const keys = Object.keys(s.accounts).filter((k)=>env.XFEED_SKIP_LIVE_X==='off'||!LIVE_X_COVERS.has(String(s.accounts[k].handle||k).toLowerCase())).sort(), now=clock();
   if (!keys.length) return { accounts: 0 };
   if (now<(s.providerRetryAt||0)||now<(s.discordRetryAt||0)) return {accounts:keys.length,checked:0,sent:0,skipped:'provider_or_discord_backoff'};
   const start=(s.next||0)%keys.length, pick=[];
