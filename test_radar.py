@@ -410,6 +410,28 @@ class GraduatesMembersChannel(unittest.TestCase):
         self.assertEqual(own['content'],'<@&123>'); self.assertEqual(mem['content'],'<@&777>')
         self.assertEqual(mem['allowed_mentions'],{'parse':[],'roles':['777']}); self.assertEqual(mem['embeds'],[R.testing_label(e) for e in own['embeds']])
         self.assertEqual(mem['components'],own['components']); self.assertEqual(len(s['trades']),1)
+    def test_members_channel_still_gets_graduate_when_radar_channel_is_gone(self):
+        hooks=[]; old=R.HOOK; R.HOOK='https://gone'; self.addCleanup(setattr,R,'HOOK',old)
+        s=GraduateRugChecks.state(self)
+        def fetch(url):
+            if 'pools/multi' in url: return {'data':[gpool('GP','Gpump','GRAD',age_m=12)],'included':[tok('Gpump','GRAD')]}
+            if url.endswith('/report'): return grad_report('GP')
+            if url.endswith('/trades'): return {'data':[]}
+            raise AssertionError(url)
+        old_sb=R.sleep_between; R.sleep_between=lambda sec: None; self.addCleanup(setattr,R,'sleep_between',old_sb)
+        n=R.check_graduates(s,NOW,fetch,lambda h,p: hooks.append(h) or h!='https://gone',lambda *a: None,False,False,clock=lambda: NOW)
+        self.assertEqual((n,hooks),(1,['https://gone','https://members'])); self.assertEqual(len(s['trades']),1)
+        self.assertEqual(s['grads']['Gpump']['done'],'traded')        # not retried every scan any more
+    def test_both_channels_refused_means_retry(self):
+        s=GraduateRugChecks.state(self)
+        def fetch(url):
+            if 'pools/multi' in url: return {'data':[gpool('GP','Gpump','GRAD',age_m=12)],'included':[tok('Gpump','GRAD')]}
+            if url.endswith('/report'): return grad_report('GP')
+            if url.endswith('/trades'): return {'data':[]}
+            raise AssertionError(url)
+        old_sb=R.sleep_between; R.sleep_between=lambda sec: None; self.addCleanup(setattr,R,'sleep_between',old_sb)
+        n=R.check_graduates(s,NOW,fetch,lambda h,p: False,lambda *a: None,False,False,clock=lambda: NOW)
+        self.assertEqual((n,s['trades']),(0,[])); self.assertIsNone(s['grads']['Gpump']['done'])
     def test_no_members_role_means_no_ping(self):
         R.GRAD_PING_ROLE_ID=''
         q=R.for_members(R.payload([{'title':'t'}])); self.assertNotIn('content',q); self.assertEqual(q['allowed_mentions'],{'parse':[]})
