@@ -592,8 +592,10 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
         msg=payload([grad_alert(p,sc,held,age,speed,cache['checks'],cache['holders'],cache['names']),buy_embed(p,now,'graduate')],buy=p['mint'])
         msg['_card']={'p':p,'sc':sc,'strategy':'graduate'}
         quote=early_quote(p,fetch,clock)                                # 🤖 quoted before the post, like a real bot would buy
-        if send(HOOK,msg):
-            if GRAD_HOOK: send(GRAD_HOOK,for_members(msg))             # members channel: same card, its own ping; never blocks the trade
+        own=send(HOOK,msg)
+        mem=send(GRAD_HOOK,for_members(msg)) if GRAD_HOOK else False    # members channel: same card, its own ping
+        if own or mem:                                                  # 2026-12-20: either channel is enough (the radar's own channel
+            if not own: log('graduate posted to members channel only (radar channel refused it)',p['symbol'])   # vanished Dec 19 and 🎓 went silent)
             s['alerted'][m]=now.isoformat(); t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate',quote=quote,
                                                                      skip=flagged_holders(cache['facts'].get('wallets'))); posts+=1
             t.update(checks=cache['checks'],safety=safety); shoen_open(s,t,p,cache,v,sc,fetch,now,False,log)
