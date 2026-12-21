@@ -100,4 +100,60 @@ class Feed(unittest.TestCase):
     def test_off_without_webhook(self):
         s={}; self.assertEqual(F.tick(s,NOW,lambda p: True,call=lambda *a: 1/0,path=self.path),0); self.assertNotIn('feed',s)
 
+    def test_usdc_paid_trades_count(self):
+        # chairman, Dec 20: Pump.fun app, $500 USDC in, coin out, a relayer pays the fee (SOL moves +0.00075)
+        buy=stable_tx(0.00075,-500.0,'M',37_000_000); sell=stable_tx(0.0,610.0,'M',-37_000_000)
+        self.assertEqual(F.swap(buy,W,60.0)[:2],('BUY','M')); self.assertAlmostEqual(F.swap(buy,W,60.0)[2],500/60,places=3)
+        self.assertEqual(F.swap(sell,W,60.0)[:2],('SELL','M')); self.assertEqual(F.paid_with(buy,W),'USDC')
+        self.assertIsNone(F.swap(buy,W,0.0)); self.assertEqual(F.why_not(buy,W,0.0),'no-price')   # no price: never guessed
+        self.assertIsNone(F.paid_with(tx(-1.0,'M',100),W))
+        e=F.embed(W,'smart','BUY','M',8.33,'sig','FROG',NOW.isoformat(),paid='USDC')
+        self.assertIn('paid in USDC',e['description'])
+
+    def test_spam_flood_does_not_hide_trades(self):
+        # Cupsey, Dec 20: dozens of failed spam transactions a second in front of his real trades
+        s={}; self.sigs[W]=[{'signature':'old','blockTime':NOW.timestamp()-600}]; self.run_(s,NOW)
+        spam=[{'signature':'spam%d'%i,'err':{'x':1},'blockTime':NOW.timestamp()} for i in range(250)]
+        allsigs=spam[:120]+[{'signature':'trade','blockTime':NOW.timestamp()}]+spam[120:]+[{'signature':'old','blockTime':NOW.timestamp()-600}]
+        def call(m,p):
+            if m!='getSignaturesForAddress': return self.txs.get(p[0])
+            before=p[1].get('before'); i=next(j for j,x in enumerate(allsigs) if x['signature']==before)+1 if before else 0
+            return allsigs[i:i+p[1]['limit']] if p[0]==W else []
+        self.txs={'trade':tx(-2.0,'M',1000)}
+        sent=[]; F.tick(s,NOW+dt.timedelta(minutes=1),lambda p: sent.append(p) or True,symbol_of=lambda m: 'FROG',call=call,path=self.path,log=lambda *a: None,force=True)
+        self.assertEqual(len(sent),1); self.assertEqual(s['feed']['last'][W],'trade')
+        s2={}; F.tick(s2,NOW,lambda p: True,call=call,path=self.path,log=lambda *a: None,force=True)     # first look past spam
+        self.assertEqual(s2['feed']['last'][W],'trade')
+
+    def test_results_book_and_board(self):
+        f={}; P=next(iter(F.PINNED))
+        F.book(f,P,'BUY','A',2.0,1000,'t1'); F.book(f,P,'SELL','A',1.0,500,'t2')
+        self.assertEqual(F.results(f,P),{'closed':0,'wins':0,'pnl':0,'open':1})
+        F.book(f,P,'SELL','A',2.5,500,'t3')                                    # sold out: +1.5 SOL win
+        F.book(f,P,'BUY','B',1.0,100,'t4'); F.book(f,P,'SELL','B',0.4,100,'t5')  # −0.6 SOL loss
+        F.book(f,P,'SELL','C',3.0,100,'t6')                                    # sold a coin bought before we watched: ignored
+        x=F.results(f,P); self.assertEqual((x['closed'],x['wins'],x['open']),(2,1,0)); self.assertAlmostEqual(x['pnl'],0.9)
+        e=F.results_embed({'feed':f},NOW)
+        self.assertIn('**%s** · 2 trades · 1 wins (50%%) · +0.90 SOL'%F.PINNED[P],e['description'])
+
+class ResultsBoard(unittest.TestCase):
+    def test_posted_once_then_edited_only_on_change(self):
+        import radar as R
+        s={}; P=next(iter(F.PINNED)); posts=[]; edits=[]
+        post=lambda h,p: posts.append(p) or 'm1'; edit=lambda h,m,p: edits.append((m,p)) or True
+        self.assertEqual(R.update_results_board(s,NOW,hook='h',post=post,edit=edit),'posted')
+        self.assertEqual(R.update_results_board(s,NOW,hook='h',post=post,edit=edit),'unchanged')
+        F.book(s['feed'],P,'BUY','A',1.0,10,'t'); F.book(s['feed'],P,'SELL','A',2.0,10,'t2')
+        self.assertEqual(R.update_results_board(s,NOW,hook='h',post=post,edit=edit),'edited')
+        self.assertEqual((len(posts),edits[0][0]),(1,'m1'))
+        self.assertEqual(R.update_results_board(s,NOW,hook='',post=post,edit=edit),'no_webhook')
+
+def stable_tx(sol, usd, mint, amt, w=W, stable='EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'):
+    t=tx(sol,mint,amt,w)
+    t['meta']['preTokenBalances'].append({'owner':w,'mint':stable,'uiTokenAmount':{'uiAmount':1000.0}})
+    t['meta']['postTokenBalances'].append({'owner':w,'mint':stable,'uiTokenAmount':{'uiAmount':1000.0+usd}})
+    return t
+
+F.SOL_USD[:]=[60.0,1e18]        # tests never read the live SOL price
+
 if __name__=='__main__': unittest.main()

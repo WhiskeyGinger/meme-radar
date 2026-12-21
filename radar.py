@@ -1510,6 +1510,21 @@ def update_copy_board(s, now, hook=None, post=post_message, edit=edit_message):
     if mid: b['id']=mid; b['sig']=sig; return 'posted'
     return 'post_failed'
 
+def update_results_board(s, now, hook=None, post=post_message, edit=edit_message):
+    """📌 Followed wallets · results in 🧠 smart-trades: one message, edited in place only when a wallet's numbers change."""
+    hook=SF.HOOK if hook is None else hook
+    if not hook: return 'no_webhook'
+    e=SF.results_embed(s,now); p={**SF.WHO,'allowed_mentions':{'parse':[]},'embeds':[e]}
+    sig=e['description']; b=s.setdefault('feed',{}).setdefault('results_board',{})
+    if b.get('id') and b.get('sig')==sig: return 'unchanged'
+    if b.get('id'):
+        r=edit(hook,b['id'],p)
+        if r is True: b['sig']=sig; return 'edited'
+        if r!='missing': return 'edit_failed'
+    mid=post(hook,p)
+    if mid: b['id']=mid; b['sig']=sig; return 'posted'
+    return 'post_failed'
+
 def feed_once(s, now, only=None):
     """only={wallets}: ⚡ a live alert said they just traded; read just those (their trades and 📣 sell cards) and return.
     🧠 smart trades, 📰 pump feed and 📣 call check: one look. Runs on its own thread (feed_loop), not after the radar scan,
@@ -1599,6 +1614,10 @@ def main():
                 with FEED_LOCK:
                     try: update_copy_board(s,now)
                     except Exception as e: print('copy board error',type(e).__name__)
+            if not dry and SF.HOOK:                                       # 📌 followed wallets' results (🧠 smart-trades)
+                with FEED_LOCK:
+                    try: update_results_board(s,now)
+                    except Exception as e: print('results board error',type(e).__name__)
             if not dry: update_lab_board(s,now)                            # 🧪 private radar channel only
             if not dry: shoen_sync(s,now)                                  # 🥃 Grads + Shoen practice channel (test lab)
             if not dry and SF.HOOK:                                       # ⏱️ daily speed report (⏱️ speed-check; testing lab until it exists)
