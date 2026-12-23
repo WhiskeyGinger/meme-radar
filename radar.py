@@ -255,7 +255,7 @@ def score(p, now, trending, cluster, holder_growth):
 # demand: a graduate is judged from BOOST_WAIT minutes on, until GRAD_WINDOW minutes after it graduated, then dropped.
 GRAD_ON=os.environ.get('GRADUATES','on').lower()!='off'
 GRAD_AT=int(os.environ.get('GRAD_SCORE','60') or 60)              # alert at this score or more (0-100)
-GRAD_MAX=int(os.environ.get('GRAD_MAX_SCORE','80') or 0)           # post only below this score (0 = no bar)
+GRAD_MAX=int(os.environ.get('GRAD_MAX_SCORE') or 80)          # post only below this score (0 = no bar)
 GRAD_MIN_LIQ=float(os.environ.get('GRAD_MIN_LIQUIDITY','10000') or 10000)
 BOOST_WAIT=6; GRAD_WINDOW=45; GRAD_LOOKUPS=2                       # minutes, minutes, deep lookups per minute
 GRAD_DEX='pumpswap'
