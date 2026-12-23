@@ -315,13 +315,33 @@ class Graduates(unittest.TestCase):
         self.assertEqual(n,1); e=sent[0]['embeds']; self.assertEqual(e[0]['title'],'🎓 GRADUATE · $GRAD')
         self.assertIn('Left Pump.fun **10m ago** (filled its curve in 30m)',e[0]['description'])
         self.assertIn('Price vs graduation: **+33.3%**',e[0]['description']); self.assertIn('🔗 X',e[0]['description'])
-        self.assertEqual(e[1]['title'],'🟢 BUY · $GRAD · 🎓 Graduates · paper trade v2')
+        self.assertEqual(e[1]['title'],'🟢 BUY · $GRAD · 🎓 Graduates · paper trade v3')
         self.assertEqual(sent[0]['components'][0]['components'][0]['url'],'https://pump.fun/coin/Gpump')
-        t=s['trades'][0]; self.assertEqual((t['strategy'],t['practice'],t['version'],t['status']),('graduate',False,'v2','open'))
+        t=s['trades'][0]; self.assertEqual((t['strategy'],t['practice'],t['version'],t['status']),('graduate',False,'v3','open'))
         self.assertEqual(t['entry'],0.0002); self.assertTrue(any(u.endswith('pools/multi/GP?include=base_token') for u in urls))
         self.assertEqual(R.scoreboard(s,strategy='graduate')['trades'],1); self.assertEqual(R.scoreboard(s)['trades'],0)
         self.assertTrue(any(u.endswith('/report') for u in urls))
         self.assertEqual(R.summary(s)['graduate_scoreboard']['trades'],1)
+    def test_graduate_over_score_bar_is_practice_not_posted(self):
+        old=R.GRAD_MAX; R.GRAD_MAX=1                                  # every score is over the bar
+        try: s,n,sent,_=self.run_flow()
+        finally: R.GRAD_MAX=old
+        self.assertEqual((n,sent),(0,[]))
+        t=[t for t in s['trades'] if t['strategy']=='graduate'][0]
+        self.assertTrue(t['practice'] and t['over_bar']); self.assertEqual(R.scoreboard(s,strategy='graduate')['trades'],0)
+    def test_score_bar_off_posts_as_before(self):
+        old=R.GRAD_MAX; R.GRAD_MAX=0
+        try: s,n,sent,_=self.run_flow()
+        finally: R.GRAD_MAX=old
+        self.assertEqual(n,1)
+    def test_v2_graduates_stay_in_their_own_record(self):
+        s={'trades':[]}
+        for v in ('v2','v3'):
+            t=R.open_trade(s,{'mint':'M'+v,'pool':'P','symbol':'G','price':1.0},NOW,strategy='graduate'); t['version']=v
+        self.assertEqual(R.scoreboard(s,strategy='graduate')['version'],'v3'); self.assertEqual(R.scoreboard(s,strategy='graduate')['trades'],1)
+        sm=R.summary(s); self.assertEqual(sm['v2_graduate_scoreboard']['trades'],1); self.assertEqual(sm['graduate_version'],'v3')
+        self.assertEqual(sm['scoreboard']['version'],'v2')            # radar alerts stay v2
+        self.assertIn('v3',R.POSTED_VERSIONS)
     def test_boost_window_is_skipped(self):
         s,n,sent,urls=self.run_flow(age_m=3)
         self.assertEqual((n,sent),(0,[])); self.assertFalse(any('/report' in u for u in urls))
@@ -333,7 +353,7 @@ class Graduates(unittest.TestCase):
         s={'trades':[]}; t=R.open_trade(s,{'mint':'M','pool':'P','symbol':'G','price':1.0},NOW,strategy='graduate')
         R.update_trade(t,0.6,NOW+dt.timedelta(hours=1)); e=R.sell_embed(t,NOW+dt.timedelta(hours=1),s)   # a v1 trade finishing
         self.assertEqual(e['title'],'🔴 SELL · $G · 🎓 Graduates · 🛑 Stop loss'); self.assertIn('🎓 Graduates v1 Scoreboard: 1 finished',e['description'])
-        names=[f['name'] for f in R.board_payload(s,NOW)['embeds'][0]['fields']]; self.assertIn('🎓 Graduates (just left Pump.fun) · v2',names)
+        names=[f['name'] for f in R.board_payload(s,NOW)['embeds'][0]['fields']]; self.assertIn('🎓 Graduates (just left Pump.fun) · v3',names)
         self.assertIn('graduate',R.ledger_csv(s))
 
 class GraduateRugChecks(unittest.TestCase):
@@ -455,7 +475,7 @@ class GraduatesMembersChannel(unittest.TestCase):
         s={'trades':[]}; R.open_trade(s,{'mint':'A','pool':'PA','symbol':'R','price':1.0},NOW)
         R.open_after_post(s,PostTimed.P,NOW,PostTimed.px(self,1.0),lambda: NOW,strategy='graduate')
         p=R.grad_board_payload(s,NOW); names=[f['name'] for f in p['embeds'][0]['fields']]
-        self.assertEqual(names[0],'🎓 Graduates (just left Pump.fun) · v2'); self.assertFalse(any('Radar' in n for n in names))
+        self.assertEqual(names[0],'🎓 Graduates (just left Pump.fun) · v3'); self.assertFalse(any('Radar' in n for n in names))
         posted=[]; edits=[]
         post=lambda h,p: posted.append(h) or '55'; edit=lambda h,m,p: edits.append(m) or True
         self.assertEqual(R.update_grad_board(s,NOW,'https://members',post,edit),'posted'); self.assertEqual(s['grad_board']['id'],'55')

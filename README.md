@@ -34,7 +34,7 @@ the first 6 minutes, when Pump.fun's BOOST mode auto-buys, then judges each grad
 graduated, mint and freeze revoked, creator holds under 5%, top 10 holders (not counting the pool) at most 30%, no insider
 wallets, no RugCheck danger (RugCheck's "LP Unlocked" is ignored for these pools because PumpSwap burns the LP). Score 0–100:
 price held at or above the graduation price (25), buyers in the last 15 min (20), buy pressure (15), volume vs liquidity (10),
-holders (10), how fast it filled the curve (10), socials (10). Alerts at `GRAD_SCORE` (60), liquidity at least
+holders (10), how fast it filled the curve (10), socials (10). Alerts at `GRAD_SCORE` (60) and, since v3 (2026-12-23), only below `GRAD_MAX_SCORE` (80; graduates at or over it become silent practice trades), liquidity at least
 `GRAD_MIN_LIQUIDITY` ($10K), with a 🟢 BUY / 🔴 SELL on the same rules and its own scoreboard section. `GRADUATES=off` turns it off.
 
 **🎓 Rug checks (from 2026-12-05).** 14 of the first 75 posted graduates were drained to the pool's floor within minutes
