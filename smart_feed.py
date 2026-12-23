@@ -81,6 +81,11 @@ PINNED={
     '6DQAGJT7VZPVBsuG4kn3AvpyHCEi7B2RFFvMZdbqQqqP':'Cupsey',        # Pump.fun account "cupsey" (Solscan label); the trader on pumpbubble's banked-profit board (Dec 20)
     '2fg5QD1eD7rzNNCsvnhmXFm5hqNgwTTG8p7kQ6f3rx6f':'cupseyyyyy',    # was pinned as Cupsey; Pump.fun account "cupseyyyyy", a look-alike name, kept until the owner decides
     '69z4qTgQ5DBRTJvnQzx2h8jZhNsv5UgADotEwwKUm2JS':'kryptokingg',   # Pump.fun profile @kryptokingg, address copied from it by the owner
+    # Krypto King's other Solana wallets (GMGN profile @TyrelleAB "Public Wallet", sent by the owner 2026-12-23). Separate names so
+    # the 🪞 copy bot's by_leader record shows which of his wallets is worth following.
+    '7SbkjcgoQYmAn2cxJTPEPmYVcxj1ybz19vgv3JRVucFr':'kryptokingg #2',
+    'kQdJVZvix2BPCz2i46ErUPk2a74Uf37QZL5jsRdAD8y':'kryptokingg #3',
+    '7cDh1v7V98i2pENFsfefcBGETisTkuiDF5U3awSQbrAV':'kryptokingg #4',
     '831yhv67QpKqLBJjbmw2xoDUeeFHGUx8RnuRj9imeoEs':'Trey',          # owner's pick to keep an eye on
     '5hAgYC8TJCcEZV7LTXAzkTrm7YL29YXyQQJPCNrG84zM':'Shoen',         # owner's pick (added 2026-12-08)
     '86PFZUBFNXNb9gVRuvB7iB4btDLVgDCGCLw6dkaMaCTc':'®️ creator',     # owner's pick: launched ®️ (Edwhka1D…pump), added 2026-12-09
