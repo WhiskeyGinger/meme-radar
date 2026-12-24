@@ -43,4 +43,14 @@ class T_(unittest.TestCase):
         log=[]; post=lambda p,mid,pic: log.append(pic) or not pic
         self.assertTrue(G.deliver(post,lambda q:{},'/x','5')); self.assertEqual(log,['/x',None])
         log.clear(); G.deliver(lambda p,m,pic: log.append(pic),lambda q:{},'/x'); self.assertEqual(log,['/x'])
+class FastRiser(unittest.TestCase):
+    V={'mint':'M'*40+'pump','pool':'P'*43,'symbol':'X','price':1e-4,'mcap':1e5,'liq':2e4,'at':1798137645,'born':1798137000,'score':87,'age':6,'held':2.844,'buyers':700,'share':58,'vol':9e4,'checks':[['Mint revoked',True]],'holders':1210,'names':['X'],'why':'why'}
+    def test_note_only_on_open_calls_that_ran(self):
+        import json
+        j=lambda **k: json.dumps(G.call_card({**self.V,**k.pop('v',{})},1798137645,**k),ensure_ascii=False)
+        self.assertIn('already up 184% since it left Pump.fun',j()); self.assertIn('already up 50%',j(v={'held':1.5}))
+        for held in (1.49,0,None): self.assertNotIn('FAST RISER',j(v={'held':held}))
+        self.assertIn('over 1,000%',j(v={'held':40})); self.assertNotIn('FAST RISER',j(over={'move':-.6,'reason':'fell'}))
+        self.assertNotRegex(j(),r'\\b(BUY|SELL)\\b')
+
 if __name__=='__main__': unittest.main()

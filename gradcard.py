@@ -63,6 +63,13 @@ def facts(p, sc, held, age_min, checks, holders, names, born, now, why):
     return {'mint':p['mint'],'pool':p['pool'],'symbol':p['symbol'],'price':p['price'],'mcap':p['mcap'],'liq':p['liq'],'at':int(now.timestamp()),'born':int(born),'score':sc,'age':age_min,'held':held,
             'buyers':p['buyers15'],'share':round(100*p['buys15']/max(1,p['buys15']+p['sells15'])),'vol':p['vol15'],'checks':[[t,bool(ok)] for t,ok in checks],'holders':holders,'names':list(names or []),'why':why}
 
+RISER=1.5
+def riser(v):
+    """Fast-riser note for members (owner 2026-12-24). In the coin census, new coins already up 50 %+ lost half their value more often. A risk note, never a signal."""
+    if not v.get('held') or v['held']<RISER: return None
+    p=100*(v['held']-1)
+    return text('⚠️ **FAST RISER** · already up %s since it left Pump.fun\n-# Coins that already ran this far lost half their value much more often in our own tests. A risk note, not a signal.'%('over 1,000%' if p>=1000 else '%.0f%%'%p))
+
 def call_card(v, now, last=None, picture=None, over=None, ping='', testing=True):
     """over = {'move','reason'} when the call has ended."""
     move=over['move'] if over else (last/v['price']-1 if last and v['price'] else None)
@@ -74,6 +81,7 @@ def call_card(v, now, last=None, picture=None, over=None, ping='', testing=True)
              '\nPrice vs graduation: **%s**'%pct(v['held']-1) if v['held'] else '')),
         text('**MARKET**\nMarket cap at call: **%s** · Liquidity: %s%s'%(F.usd(v['mcap']),F.usd(v['liq']),' · %s holders'%f"{v['holders']:,}" if v['holders'] else '')),
         text('**SAFETY**\n'+' · '.join(('✅ ' if ok else '⚠️ ')+t for t,ok in v['checks'])+'\n🔗 '+(', '.join(v['names']) or 'no socials listed')),LINE,
+        riser(v) if not over else None,
         text(v['why']),
         text('**PRICE SINCE CALL**\n'+('**%s**'%pct(move) if move is not None else 'Just called')+(' · ended: '+over['reason'] if over else ' · checked <t:%d:R>'%int(now) if move is not None else '')),LINE,
         text('CA: `%s`'%v['mint']),links(v),text('-# '+(TESTING if testing else 'Very high risk. Research only, not advice.'))],ping)
