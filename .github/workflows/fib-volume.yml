@@ -3,13 +3,18 @@ on:
   push:
     branches: [claude/fib-volume-data]
 permissions:
-  contents: read
+  contents: write
+  actions: read
 jobs:
   get:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: {name: vol, path: old, run-id: 51654601719, github-token: '${{ github.token }}'}
       - run: python3 .onetime/fetch.py
-      - uses: actions/upload-artifact@v4
-        with: {name: vol, path: vol.json, retention-days: 7}
+      - name: Save to its own data branch
+        run: |
+          mkdir out && gzip -c vol.json > out/vol.json.gz && cd out && git init -q -b fib-volume-data && git add . && git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm "Fib backtest candles with volume"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" fib-volume-data
