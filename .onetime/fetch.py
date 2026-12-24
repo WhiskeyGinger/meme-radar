@@ -2,7 +2,21 @@
 import json,time,urllib.request,urllib.error
 U='https://api.geckoterminal.com/api/v2/networks/solana/pools/%s/ohlcv/minute?aggregate=1&limit=1000&currency=usd&token=%s&before_timestamp=%d'
 out={};bad={}
+def pool_of(m):
+    for a in range(6):
+        try:
+            q=urllib.request.Request('https://api.geckoterminal.com/api/v2/networks/solana/tokens/%s/pools?page=1'%m,headers={'Accept':'application/json','User-Agent':'OddsAndEnds-Research/1.0'})
+            ps=json.load(urllib.request.urlopen(q,timeout=25))['data']
+            ps.sort(key=lambda p:('pumpswap' in p['relationships']['dex']['data']['id'],float(p['attributes'].get('reserve_in_usd') or 0)),reverse=True)
+            return ps[0]['attributes']['address'] if ps else None
+        except urllib.error.HTTPError as e:
+            if e.code!=429:return None
+            time.sleep(20+15*a)
+        except Exception: time.sleep(5)
 for m,pool,t in json.load(open('.onetime/want.json')):
+    if not pool:
+        pool=pool_of(m);time.sleep(3)
+        if not pool:bad[m]='no pool';continue
     for a in range(6):
         try:
             q=urllib.request.Request(U%(pool,m,t+8*3600),headers={'Accept':'application/json','User-Agent':'OddsAndEnds-Research/1.0'})
