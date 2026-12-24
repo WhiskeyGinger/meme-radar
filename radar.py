@@ -250,6 +250,7 @@ def score(p, now, trending, cluster, holder_growth):
 GRAD_ON=os.environ.get('GRADUATES','on').lower()!='off'
 GRAD_AT=int(os.environ.get('GRAD_SCORE','60') or 60)              # alert at this score or more (0-100)
 GRAD_MIN_LIQ=float(os.environ.get('GRAD_MIN_LIQUIDITY','10000') or 10000)
+GRAD_MAX_CAP_LIQ=20        # owner 2026-12-24: a fresh graduate is normally worth 3-6x its liquidity; above 20x the market cap isn't real ($P27: $245M on $99.5K)
 BOOST_WAIT=6; GRAD_WINDOW=45; GRAD_LOOKUPS=2                       # minutes, minutes, deep lookups per minute
 GRAD_DEX='pumpswap'
 RC_FULL='https://api.rugcheck.xyz/v1/tokens/%s/report'            # the summary endpoint returns 400 for brand-new coins
@@ -531,6 +532,8 @@ def grad_budget(s, now):
     if len(used)>=GRAD_LOOKUPS: return False
     used.append(now.isoformat()); return True
 
+def fake_cap(p): return not p['liq']>0 or p['mcap']>GRAD_MAX_CAP_LIQ*p['liq']
+
 def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=None):
     """Judge tracked graduates once their BOOST window is over. Returns alerts posted."""
     clock=clock or (lambda: now)
@@ -545,7 +548,9 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
     except Exception as e: log('graduates error',type(e).__name__); return 0
     if dry: log('GRADS DUE',[(v['symbol'],int((now-dt.datetime.fromisoformat(v['born'])).total_seconds()//60),round(live[m]['liq']) if m in live else None,
                               live[m]['buyers15'] if m in live else None) for m,v in due])
-    ranked=sorted(((live[m]['buyers15'],m,v) for m,v in due if m in live and live[m]['liq']>=GRAD_MIN_LIQ and live[m]['buyers15']>=20),reverse=True)
+    for m,v in due:
+        if m in live and live[m]['liq']>=GRAD_MIN_LIQ and fake_cap(live[m]): log('graduate skipped, market cap not real',v['symbol'],round(live[m]['mcap']),round(live[m]['liq']))
+    ranked=sorted(((live[m]['buyers15'],m,v) for m,v in due if m in live and live[m]['liq']>=GRAD_MIN_LIQ and not fake_cap(live[m]) and live[m]['buyers15']>=20),reverse=True)
     lookups=0
     for _,m,v in ranked:
         p=live[m]; b=dt.datetime.fromisoformat(v['born'])

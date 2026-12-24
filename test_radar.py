@@ -264,7 +264,7 @@ def grad_report(pool, top=(4,3,2), insider=False):
     hs=[{'owner':pool,'pct':80.0,'insider':False}]+[{'owner':'W%d'%i,'address':'A%d'%i,'pct':x,'insider':insider} for i,x in enumerate(top)]
     return {'topHolders':hs,'graphInsidersDetected':0,'risks':[],'rugged':False,'totalHolders':450,'mintAuthority':None,'freezeAuthority':None}
 def gpool(addr,mint,sym,dex='pumpswap',age_m=10,base=None,px=0.0002,liq=25000,b15=300,s15=150,buyers15=180,vol15=40000):
-    p=pool(addr,mint,sym,liq=liq,px=px); a=p['attributes']; a['pool_created_at']=((base or NOW)-dt.timedelta(minutes=age_m)).isoformat()
+    p=pool(addr,mint,sym,liq=liq,px=px); a=p['attributes']; a['market_cap_usd']=str(round(px*1e9)) if dex=='pumpswap' else a['market_cap_usd']; a['pool_created_at']=((base or NOW)-dt.timedelta(minutes=age_m)).isoformat()
     a['transactions']['m15']={'buys':b15,'sells':s15,'buyers':buyers15}; a['volume_usd']['m15']=str(vol15)
     p['relationships']['dex']={'data':{'id':dex,'type':'dex'}}; return p
 
@@ -323,6 +323,13 @@ class Graduates(unittest.TestCase):
         self.assertEqual(R.scoreboard(s,strategy='graduate')['trades'],1); self.assertEqual(R.scoreboard(s)['trades'],0)
         self.assertTrue(any(u.endswith('/report') for u in urls))
         self.assertEqual(R.summary(s)['graduate_scoreboard']['trades'],1)
+    def test_fake_market_cap_is_never_posted(self):
+        self.assertTrue(R.fake_cap({'mcap':245.06e6,'liq':99500}))        # $P27, 2026-12-24
+        self.assertFalse(R.fake_cap({'mcap':2000000,'liq':100000})); self.assertTrue(R.fake_cap({'mcap':2000001,'liq':100000}))
+        self.assertTrue(R.fake_cap({'mcap':50000,'liq':0})); self.assertFalse(R.fake_cap({'mcap':60000,'liq':17000}))
+        old=R.GRAD_MAX_CAP_LIQ; R.GRAD_MAX_CAP_LIQ=0.0001; self.addCleanup(setattr,R,'GRAD_MAX_CAP_LIQ',old)
+        s,n,sent,urls=self.run_flow()
+        self.assertEqual((n,sent),(0,[])); self.assertFalse(any('/report' in u for u in urls))
     def test_boost_window_is_skipped(self):
         s,n,sent,urls=self.run_flow(age_m=3)
         self.assertEqual((n,sent),(0,[])); self.assertFalse(any('/report' in u for u in urls))
