@@ -1,0 +1,69 @@
+name: Bonded Dip
+on:
+  workflow_run:                    # GitHub skips this repo's own schedules, so start whenever the hourly Meme radar run starts
+    workflows: ["Meme radar"]
+    types: [requested]
+  schedule:
+    - cron: "9 * * * *"            # backup only; a start while one is running just waits
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: run (scans, posts, paper-trades, saves) or preview (prints what passes; posts, buys and saves nothing)
+        default: run
+concurrency:
+  group: bonddip
+  cancel-in-progress: false
+permissions:
+  contents: write   # only to publish the paper record to the bonddip-data branch
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m unittest test_bonddip
+      - uses: actions/cache/restore@v5
+        with:
+          path: .state
+          key: bonddip-state-${{ github.run_id }}
+          restore-keys: bonddip-state-
+      - name: Restore the paper record from bonddip-data if the cache is gone
+        run: |
+          test -f .state/bonddip.json && exit 0
+          mkdir -p .state
+          git fetch -q --depth=1 origin bonddip-data && git show FETCH_HEAD:bonddip.json > .state/bonddip.json && echo "record restored" || rm -f .state/bonddip.json
+      - name: Load the Rug Intel, Smart Money and creator lists
+        continue-on-error: true
+        run: |
+          mkdir -p .state
+          git fetch -q --depth=1 origin wallets-data && git show FETCH_HEAD:flagged.json > .state/flagged_wallets.json || rm -f .state/flagged_wallets.json
+          git fetch -q --depth=1 origin smart-data && git show FETCH_HEAD:smart.json > .state/smart_wallets.json || rm -f .state/smart_wallets.json
+          git show FETCH_HEAD:creators.json > .state/creators.json || rm -f .state/creators.json
+      - name: Scan
+        env:
+          DISCORD_BONDEDDIP_WEBHOOK: ${{ secrets.DISCORD_BONDEDDIP_WEBHOOK }}   # its own private channel; without it the test only records
+          MODE: ${{ inputs.mode || 'run' }}
+          MAX_MINUTES: ${{ inputs.mode == 'preview' && '6' || '62' }}   # a little over an hour, so the next hourly run takes straight over
+          PYTHONUNBUFFERED: "1"
+        run: python bonddip.py
+      - uses: actions/cache/save@v5
+        if: always() && inputs.mode != 'preview'
+        with:
+          path: .state
+          key: bonddip-state-${{ github.run_id }}
+      - name: Publish paper record to the bonddip-data branch
+        if: always() && inputs.mode != 'preview'
+        continue-on-error: true
+        run: |
+          test -f .state/bonddip.json || exit 0
+          mkdir -p out && cp .state/bonddip.json out/bonddip.json
+          python -c "import json, bonddip as B; json.dump(B.summary(json.load(open('out/bonddip.json'))),open('out/summary.json','w'),indent=1)"
+          cd out
+          git init -q -b bonddip-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Bonded Dip paper record (run ${{ github.run_id }})"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" bonddip-data

@@ -1,0 +1,36 @@
+{
+  "_help": "Bonded Dip buy and sell settings. Levels are how far the price has fallen back from the high: 0 = the old high, 0.5 = half of the run given back, 1 = the start of the run. Change 'version' whenever you change a number, so results never mix.",
+  "version": "v1",
+  "buy": {
+    "zone_top": 0.50,
+    "zone_bottom": 0.65,
+    "min_run": 2.0,
+    "bounce": 0.05,
+    "max_above_zone": 0.05,
+    "sell_fade": 0.80,
+    "min_age_minutes": 30,
+    "max_age_hours": 6
+  },
+  "sell": {
+    "target_level": 0.0,
+    "stop_level": 0.786,
+    "stop_buffer": 0.02,
+    "max_minutes": 120
+  },
+  "compare_sell": {
+    "take": 0.50,
+    "stop": 0.30,
+    "max_minutes": 30
+  },
+  "safety": {
+    "min_liquidity": 20000,
+    "max_top10_pct": 25,
+    "max_creator_pct": 5,
+    "max_linked_group": 8,
+    "max_clone_group": 6
+  },
+  "limits": {
+    "stake": 10,
+    "max_open": 10
+  }
+}
