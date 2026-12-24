@@ -17,6 +17,10 @@ export function reword(m){
   const when='<t:'+Math.floor(Date.parse(m.timestamp)/1000)+':f>';if(!Number.isFinite(Date.parse(m.timestamp)))return null;
   if(sell){
     const t=String(sell.title).match(/🔴 SELL · \$(.+?) · 🎓 Graduates(?: · (.+))?$/u),d=String(sell.description||'');if(!t)return null;
+    const cue=d.match(/^Sell signal at \*\*(\$[\d.,]+)\*\* \(([+−-][\d.,]+%) since the buy at (\$[\d.,]+)\)\. Selling the \$10 paper trade/u);
+    if(cue){const up=cue[2][0]==='+',y=clean(String(t[2]||'').replace(/[^\x20-\x7e]/g,''));   // the older cue post: price move only, the final result was never added to it
+      out=card(up?0x2EC27E:0xF23F43,[text('-# ODDS & ENDS · GRADUATES\n## '+(up?'✅':'❌')+' $'+clean(t[1])+' · RESULT '+cue[2].replace('-','−')),text((y?'The call ended: '+y.toLowerCase()+'. ':'The call ended. ')+when),sep,
+        text('**PAPER TEST**\nPrice in '+cue[3]+' · price at the end '+cue[1]+'\n-# Price move when the call ended, before fees'),...tail(mint)]);return SIGNAL.test(JSON.stringify(out))?null:out;}
     const r=d.match(/(Win|Loss): \*\*([+−-]\$[\d.,]+)\*\* \(([+−-][\d.,]+%) on \$(\d+)/u);if(!r)return null;
     const a=d.match(/bought at (\$[\d.,]+)/)?.[1],b=d.match(/sold right after this post at (\$[\d.,]+)/)?.[1],held=d.match(/held ([\dhm d]+\d*[hmd])/)?.[1],board=d.match(/🎓 Graduates v?\d* ?Scoreboard:.*$/mu)?.[0];
     const why=clean(String(t[2]||'').replace(/[^\x20-\x7e]/g,''));const win=r[1]==='Win';
