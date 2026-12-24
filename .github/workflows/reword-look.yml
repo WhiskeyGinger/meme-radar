@@ -1,0 +1,15 @@
+name: Read a few old posts (one time)
+on:
+  push:
+    branches: [claude/reword-look]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          HOOK: ${{ secrets.DISCORD_GRADUATES_WEBHOOK }}
+        run: |
+          for id in 1581788656887144468 1581788137980559447 1581772145657389178 1581701108621905961; do curl -s "${HOOK%%\?*}/messages/$id" | jq -c '{id,embeds:[.embeds[]|{title,description}],components}'; sleep 1; done
