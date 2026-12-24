@@ -16,7 +16,7 @@ class RiskAlerts(unittest.TestCase):
         self.assertEqual(R.risk_alert(t,self.post),'123'); self.assertTrue(t['risk_posted'])
         self.assertIsNone(R.risk_alert(t,self.post)); self.assertEqual(len(self.sent),1)
         e=self.sent[0][1]['embeds'][0]
-        self.assertIn('stop loss',e['title']); self.assertIn('-50.0%',e['description']); self.assertIn('2:00 PM Central',e['description'])
+        self.assertIn('stop-loss limit',e['title']); self.assertNotIn('SELL',e['description']); self.assertIn('-50.0%',e['description']); self.assertIn('2:00 PM Central',e['description'])
         self.assertEqual(self.sent[0][1]['allowed_mentions'],{'parse':[]})
 
     def test_skips_other_cases(self):
