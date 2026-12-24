@@ -14,7 +14,9 @@ price can't be read right after a post, the trade uses the next scan's price. Tr
 `MAX_HOURS` (24); each trade keeps the rules it was opened with. Trades opened before 2026-11-29 finish under the earlier
 rules (half out at 2x, −50%, 7 days) and are counted separately.
 
-**🎓 Graduates members channel (optional).** Set the secret `DISCORD_GRADUATES_WEBHOOK` to a webhook in a members channel and every posted 🎓 Graduates alert is copied there: the same 🟢 BUY card, the 🔴 SELL signal (edited with the paper result) and its own 📊 Graduates-only scoreboard, edited in place. 🐸 Radar alerts stay in the main channel only. The members channel pings `GRAD_PING_ROLE_ID` (repo variable) or nobody if it is unset. Paper trades are unchanged and still counted once.
+**🎓 Graduates members channel (optional).** Set the secret `DISCORD_GRADUATES_WEBHOOK` to a webhook in a members channel. Since 2026-12-24 members get
+neutral cards (`gradcard.py`): **CALLED** with the Fib chart, then the same card plus one post with the **RESULT**, losses too. No BUY, SELL or SKIP and no
+"Buy on Pump.fun" button there (owner's order). The 📊 scoreboard uses the same wording. The private radar channel and the paper trades are unchanged.
 
 **Buy on Pump.fun button.** Every buy alert (🐸 radar and 🎓 graduates) has a "Buy on Pump.fun" link button that opens
 `https://pump.fun/coin/<contract address>`. It's only a link; the radar itself never buys. If Discord refuses the button, the
@@ -286,3 +288,27 @@ re-posted when `VERSION` changes) for the Discord bot to pin.
 (estimate: average fee + priority fee + Jito tip of the pool's last 100 transactions × its 24 h buys and sells). Mayhem Mode
 is read from the PumpSwap pool on chain; the layout is checked against the coin's mint before the flag is trusted. Thresholds
 are `CF_*` variables. Record: `chartfilter-data` branch.
+
+## Bonded Dip (testing, paper only)
+
+Golden zone test on Pump.fun coins that have already bonded (`bonddip.py`, workflow **Bonded Dip**, every 30 seconds around the
+clock, from 2026-12-24). **All buy and sell numbers live in `bonddip_settings.json`**; change `version` with them so results never
+mix. The tests refuse settings that make no sense.
+
+* **Chart:** every call card gets a chart with the Fibonacci already placed on the low and high the buy used, plus the buy, stop and
+  sale (`fibchart.py`, drawn by the runner's own Chrome from our own price looks; no chart service, no cost). 5-minute candles, refreshed with every
+  new candle until the trade is sold.
+* **Buy:** bonded 30 min to 6 h ago, ran 2x+ since bonding, fell into the zone (50% to 65% of the run given back) without breaking
+  the 78.6% line, bounced 5%+ with more buys than sells and selling fading.
+* **Safety (all must pass):** $20K+ liquidity, mint and freeze revoked, no RugCheck danger, top 10 at most 25%, no linked wallet
+  group (8+) or clone balances (6+), no Rug Intel wallet, creator holds at most 5% and has no record of dead coins, not a copycat.
+* **Sell, whichever comes first:** the old high, 2% under the 78.6% line, or 2 hours. Every buy is also scored with the fixed
+  +50% / -30% / 30 min rules. A pool that disappears counts as a total loss.
+* **Rejected coins** that made the setup are tracked silently with the same rules, by failed check, to show whether a check helps.
+
+Posts container cards to `DISCORD_BONDEDDIP_WEBHOOK` only (no fallback channel). Prices come from DexScreener; GeckoTerminal is used only
+to find new pools. Record: `bonddip-data` branch. Not measured: the creator's own selling, callouts, number of different buyers.
+
+**Replay before launch (2026-12-23):** the same logic over the saved 1-minute candles of 221 past paper-trade coins gave 99 trades, 35%
+won, average -7.3% (95% range about -17% to +2%); the fixed sell rules averaged -9.2% on the same buys. The replay had no
+order-flow data or new safety checks and only covers coins the radar had already picked. It has not shown an edge.

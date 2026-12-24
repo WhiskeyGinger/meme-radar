@@ -13,6 +13,7 @@ import census as CEN                                             # 📋 silent r
 import missed as MS                                              # 🕳️ silent log of coins the safety checks turned down
 import lab as L                                                   # 🧪 strategy lab: silent side-by-side sell strategies, see lab.py
 import botsim as B                                               # bot dry run: read-only quotes, see botsim.py
+import gradcard as GC
 import smart_feed as SF                                         # 🧠 smart trades feed: listed wallets' buys/sells, see smart_feed.py
 import pumpfeed as PF                                          # 📰 pump feed: followed callers' Pump.fun posts, see pumpfeed.py
 import calls as CALLS                                           # 📣 call check: pinned wallets' sells and Pump.fun callouts, see calls.py
@@ -27,7 +28,7 @@ RC='https://api.rugcheck.xyz/v1/tokens/%s/report/summary'
 STATE_PATH=Path(os.environ.get('STATE_PATH','.state/radar.json'))
 HOOK=os.environ.get('DISCORD_WEBHOOK_URL','').strip()
 PING_ROLE_ID=os.environ.get('PING_ROLE_ID','').strip()
-GRAD_HOOK=os.environ.get('DISCORD_GRADUATES_WEBHOOK','').strip()   # optional members channel: 🎓 Graduates only (BUY, SELL, own scoreboard)
+GRAD_HOOK=os.environ.get('DISCORD_GRADUATES_WEBHOOK','').strip()   # optional members channel: 🎓 Graduates only, neutral cards (gradcard.py): no BUY or SELL
 GRAD_PING_ROLE_ID=os.environ.get('GRAD_PING_ROLE_ID','').strip()
 SHOEN_HOOK=os.environ.get('DISCORD_SHOEN_WEBHOOK','').strip()      # optional private 🧪 test-lab channel: 🥃 Grads + Shoen (shoen.py)
 BOT_HOOK=os.environ.get('DISCORD_BOT_WEBHOOK','').strip()            # optional private 🤖 bot dry run channel (botsim.py)   # role pinged in that channel (none if unset)
@@ -605,12 +606,14 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
         msg['_card']={'p':p,'sc':sc,'strategy':'graduate'}
         quote=early_quote(p,fetch,clock)                                # 🤖 quoted before the post, like a real bot would buy
         own=send(HOOK,msg)
-        mem=send(GRAD_HOOK,for_members(msg)) if GRAD_HOOK else False    # members channel: same card, its own ping
+        call=GC.facts(p,sc,held,age,cache['checks'],cache['holders'],cache['names'],launched or b.timestamp(),now,why_line(sc,cache['checks'])) if GRAD_HOOK else None
+        mem=member_send(GC.call_card(call,clock().timestamp(),ping=GRAD_PING_ROLE_ID if GRAD_PING_ROLE_ID.isdigit() else '',testing=MEMBERS_TESTING)) if call else False   # members: neutral card, the chart follows
         if own or mem:                                                  # 2026-12-20: either channel is enough (the radar's own channel
             if not own: log('graduate posted to members channel only (radar channel refused it)',p['symbol'])   # vanished Dec 19 and 🎓 went silent)
             s['alerted'][m]=now.isoformat(); t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate',quote=quote,
                                                                      skip=flagged_holders(cache['facts'].get('wallets'))); posts+=1
             t.update(checks=cache['checks'],safety=safety); shoen_open(s,t,p,cache,v,sc,fetch,now,False,log)
+            if mem: t['gcall']={'id':mem,'v':call,'next':0}
         else: v['done']=None
     return posts
 
@@ -714,8 +717,40 @@ def testing_label(e):
     if TESTING_NOTE not in f: e['footer']={**(e.get('footer') or {}),'text':(TESTING_NOTE+(' · '+f if f else ''))[:2048]}
     return e
 
+def member_send(p, mid=None, picture=None): return GC.send(GRAD_HOOK,p,mid,picture)
+
+def member_bars(t, fetch):
+    try: return GC.candles(fetch(GT+'pools/%s/ohlcv/minute?aggregate=5&limit=84&currency=usd&token=%s'%(t['pool'],t['mint'])))
+    except Exception as e: print('graduates chart error',getattr(e,'code',type(e).__name__)); return []
+
+def refresh_member_call(t, px, now, fetch):
+    """Redraw a members call card when it is due. Never raises and never touches the trade."""
+    g=t.get('gcall')
+    if not g or not px or now.timestamp()<g['next']: return False
+    try:
+        ts=now.timestamp(); v=g['v']; pic=GC.chart(v,member_bars(t,fetch),ts) if ts>=GC.ready(v) else None
+        g['next']=ts+GC.wait_s(v,ts)
+        if not pic and g.get('drawn'): return False                         # keep the last good chart rather than remove it
+        r=GC.deliver(member_send,lambda q: GC.call_card(v,ts,px,q,testing=MEMBERS_TESTING),pic,g['id'])
+        if r=='missing': t.pop('gcall')
+        elif r is True and pic: g['drawn']=True
+        return r is True
+    except Exception as e: print('graduates card error',type(e).__name__); return False
+
+def member_result(s, t, at, fetch):
+    """The finished call for members: the call card shows its result and one result post follows. Losses too. Never raises."""
+    if not GRAD_HOOK or strategy_of(t)!='graduate': return None
+    try:
+        g=t.pop('gcall',None) or {}; ts=at.timestamp(); limit={'take_profit':t['tp']*100,'stop_loss':t['sl']*100,'time_limit':t['max_hours']}.get(t['reason'])
+        reason=GC.ENDED[t['reason']]%limit if t['reason'] in GC.ENDED else 'ended'
+        v=g.get('v') or {'mint':t['mint'],'pool':t['pool'],'symbol':t['symbol'],'price':t['entry'],'mcap':0,'at':int(dt.datetime.fromisoformat(t['opened']).timestamp()),'born':0}
+        move=t['exit']/t['entry']-1; pic=GC.chart(v,member_bars(t,fetch),ts,(ts,t['exit'])) if fetch and v['mcap'] and ts>=GC.ready(v) else None
+        if g: GC.deliver(member_send,lambda q: GC.call_card(v,ts,None,q,{'move':t['exit']/v['price']-1,'reason':reason},testing=MEMBERS_TESTING),pic,g['id'])
+        return GC.deliver(member_send,lambda q: GC.result_card(v,t,move,reason,score_line(s,'graduate',version_of(t)),ts,q,MEMBERS_TESTING),pic)
+    except Exception as e: print('graduates result error',type(e).__name__); return None
+
 def for_members(p):
-    """The same message for the 🎓 Graduates members channel: the owner's role ping is swapped for GRAD_PING_ROLE_ID (or dropped)."""
+    """(Old embeds only; new member posts are gradcard.py.) The same message for the 🎓 Graduates members channel: the owner's role ping is swapped for GRAD_PING_ROLE_ID (or dropped)."""
     q={k:v for k,v in p.items() if k!='content'}; q['allowed_mentions']={'parse':[]}
     if MEMBERS_TESTING: q['embeds']=[testing_label(e) for e in q.get('embeds') or []]
     if MEMBERS_TESTING and q.get('_card'): q['_card']=dict(q['_card'],testing=True)
@@ -1132,18 +1167,19 @@ def update_board(s, now, hook=None, post=post_message, edit=edit_message, force=
 def grad_board_payload(s, now):
     """Scoreboard for the 🎓 Graduates members channel: Graduates only, current version, honest small-sample note."""
     g=scoreboard(s,strategy='graduate')
-    fields=[{'name':'🎓 Graduates (just left Pump.fun) · %s'%GRAD_VERSION,'value':_board_rows(g),'inline':False}]
+    rows=_board_rows(g).replace('if sold now','at the current price').replace('spotted → BUY post avg','seen → call posted avg').replace('sell signal → SELL post avg','limit reached → counted avg')
+    fields=[{'name':'🎓 Graduates (just left Pump.fun) · %s'%GRAD_VERSION,'value':rows,'inline':False}]
     if g['closed']<30: fields.append({'name':'Notes','value':'_Small sample: give it a few weeks before reading much into this._','inline':False})
     return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'📊 🎓 Graduates paper scoreboard','color':15844367,
-            'description':('🧪 **Testing:** these signals are still being tested and are down on paper so far. Not advice.\n' if MEMBERS_TESTING else '')+'Every alert here is paper-traded: a simulated **$10** buy right after the 🟢 BUY post and a sell right after the '
-                          '🔴 SELL post, fees included.\n**Rules:** %s (timed from the BUY post)'%rules_text(),'fields':fields,'timestamp':now.isoformat(),
+            'description':('🧪 **Testing:** these calls are still being tested and are down on paper so far. Not advice.\n' if MEMBERS_TESTING else '')+'Every call here is followed with a simulated **$10**, counted from the price right after the post until a limit is reached, fees included.\n'
+                          '**Limits:** +%g%% target · −%g%% floor · %g hours'%(TAKE_PROFIT*100,STOP_LOSS*100,MAX_HOURS),'fields':fields,'timestamp':now.isoformat(),
             'footer':{'text':'Paper trades only · most meme coins go to zero · not advice · updates itself'}}]}
 
 def update_grad_board(s, now, hook=None, post=post_message, edit=edit_message):
     """Keep the members channel's Graduates scoreboard up to date; edits only when its numbers change."""
     hook=GRAD_HOOK if hook is None else hook
     if not hook: return 'no_webhook'
-    p=grad_board_payload(s,now); sig=json.dumps(p['embeds'][0]['fields'],sort_keys=True,ensure_ascii=False); b=s.setdefault('grad_board',{})
+    p=grad_board_payload(s,now); sig=json.dumps([p['embeds'][0]['description'],p['embeds'][0]['fields']],sort_keys=True,ensure_ascii=False); b=s.setdefault('grad_board',{})
     if b.get('id') and b.get('sig')==sig: return 'unchanged'
     if b.get('id'):
         r=edit(hook,b['id'],p)
@@ -1191,11 +1227,6 @@ def sell_after_post(s, t, px, now, fetch, clock, post, edit):
     got=post_card(HOOK,msg,sell_card(t)) if post is _post_id else None   # 🖼️ picture card (tests pass their own post)
     if got: mid,t['signal']['card']=got
     else: mid=post(msg)
-    if GRAD_HOOK and strategy_of(t)=='graduate':                       # members channel gets the same cue
-        gm=for_members(msg); got=post_card(GRAD_HOOK,gm,sell_card(t,MEMBERS_TESTING)) if post is _post_id else None
-        if got: gmid,t['signal']['gcard']=got
-        else: gmid=post_message(GRAD_HOOK,gm)
-        if isinstance(gmid,str): t['signal']['gmsg']=gmid
     t['signal']['posted_at']=clock().isoformat()
     if mid: t['signal']['msg']=mid if isinstance(mid,str) else None
     else: t['signal']['post_failed']=True
@@ -1287,8 +1318,8 @@ def complete_sell(s, t, px, at, edit, fetch=None):
         if edit(mid,with_sell_card(p,t['signal'].get('card'))) is False and t['signal'].get('card'): edit(mid,p)   # card refused: result still lands
     gmid=t['signal'].get('gmsg')
     if gmid and GRAD_HOOK:
-        p=for_members(payload([sell_embed(t,at,s)],ping=False,sell=t['mint']))
-        if edit_message(GRAD_HOOK,gmid,with_sell_card(p,t['signal'].get('gcard'))) is False and t['signal'].get('gcard'): edit_message(GRAD_HOOK,gmid,p)
+        edit_message(GRAD_HOOK,gmid,{**for_members(payload([{'title':'🎓 $%s · RESULT %s'%(t['symbol'][:20],_pct(t['exit']/t['entry']-1)),'color':9807270}],ping=False)),'components':[],'attachments':[]})   # cue posted by the version before gradcard
+    member_result(s,t,at,fetch)
 
 def _post_id(p):
     if not HOOK: print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:600]); return True
@@ -1415,7 +1446,7 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
                 continue
             if version_of(t) in POSTED_VERSIONS and not t.get('practice') and not dry:
                 if sell_rule(t,q,now): sell_after_post(s,t,q,now,fetch,clock,post,edit)
-                elif q: t['last']=q
+                elif q: t['last']=q; refresh_member_call(t,q,now,fetch)
                 continue
             ev=update_trade(t,q,now)
             if not ev: continue
