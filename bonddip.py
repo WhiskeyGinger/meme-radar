@@ -17,11 +17,13 @@ Two things are recorded next to every trade so the rules can be judged:
 Data: GeckoTerminal new pools (finding coins only, 3 calls a minute) and DexScreener (all prices, every 30 s, 30 coins a call).
 Chart Filter reads single pools from GeckoTerminal and is refused nearly every time; nothing here depends on that. The high and
 low are those of our own 30-second samples, so a spike between two looks is missed.
+Every call gets a chart with the Fibonacci levels placed on the same low and high the buy used (fibchart.py), added a moment after
+the post so it never delays a call, and redrawn with every new 5-minute candle until the trade is sold. If drawing fails, the card simply has no picture.
 PAPER ONLY: no wallet, keys or order code. High risk, research only. Not advice.
 """
 import datetime as dt, json, os, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
-import radar as R, mitch as M, shoen as SH
+import radar as R, mitch as M, shoen as SH, cardkit as K, fibchart as F
 
 NAME='Bonded Dip'
 HERE=Path(__file__).resolve().parent
@@ -161,6 +163,7 @@ def open_trade(s, m, c, q, now, why, checks, notes, failed=(), cfg=None):
        'last':px,'high':px,'status':'open','lo':lo,'hi':hi,'dip':c.get('dip'),'target':level(lo,hi,cfg['sell']['target_level']),
        'stop':level(lo,hi,cfg['sell']['stop_level'])*(1-cfg['sell']['stop_buffer']),'sell':dict(cfg['sell']),'compare':dict(cfg['compare_sell']),
        'mcap':q['mcap'],'liq':q['liq'],'why':why,'checks':checks,'notes':notes,'failed':list(failed)}
+    if not failed: t['bars']=[list(b) for b in c.get('bars') or []]
     price_in(t,px); s['trades'].append(t); return t
 
 def price_in(t, px):
@@ -206,11 +209,13 @@ def report(s, cfg=None):
 def text(x): return {'type':10,'content':x[:1900]}
 LINE={'type':14,'divider':True,'spacing':1}
 def link(label, url): return {'type':2,'style':5,'label':label,'url':url}
-def card(color, parts, buttons=None, ping=False):
+CHART='fib.png'
+def card(color, parts, buttons=None, ping=False, chart=False):
     inner=[]
     for p in parts:
         if inner: inner.append(LINE)
         inner.append(text(p))
+        if chart and len(inner)==1: inner.append({'type':12,'items':[{'media':{'url':'attachment://'+CHART},'description':'Price chart with the Fibonacci golden zone'}]})
     if buttons: inner+=[LINE,{'type':1,'components':buttons}]
     top=[text('<@%s>'%OWNER)] if ping and OWNER else []
     return {**WHO,'flags':32768,'allowed_mentions':{'parse':[],'users':[OWNER] if top else []},'components':top+[{'type':17,'accent_color':color,'components':inner}]}
@@ -222,7 +227,20 @@ def pct(x): return R._pct(x)
 def money(t, name='zone'): return R._money(result(t,name)*t['stake'])
 WHY={'target':'Hit the target','stop':'Hit the stop','time':'Time ran out','dead':'Pool went dead, counted as a total loss'}
 
-def buy_card(t, ping=True):
+def draw_chart(t):
+    """Path of the chart for a trade: its candles, the Fib from the run's low to its top, the buy, the stop and the sale."""
+    z=t['legs']['zone']; at=lambda iso: dt.datetime.fromisoformat(iso).timestamp(); done=z['status']=='closed'
+    return F.draw(clean(t['symbol']),t.get('bars') or [],t['lo'],t['hi'],t['mcap']/t['entry'] if t['entry'] else 0,buy=(at(t['opened']),t['entry']),
+                  sell=(at(z['at']),z['px']) if done and z['px']>0 else None,stop=t['stop'],pill='SOLD %s'%pct(result(t)) if done else 'PAPER BUY',name=CHART)
+
+def post_with_chart(post, make, path, mid=None):
+    """Post or edit make(chart=True) with the picture; without it when there is none or Discord refuses it."""
+    if path:
+        r=post(make(True),mid,path)
+        if r: return r
+    return post(make(False),mid)
+
+def buy_card(t, ping=True, chart=False):
     z=t['legs']['zone']; done=z['status']=='closed'; win=done and result(t)>0; mc=lambda px: R.usd(t['mcap']*px/t['entry']) if t['entry'] else '?'
     head='## %s · $%s'%(('SOLD · PROFIT' if win else 'SOLD · LOSS') if done else 'PAPER BUY · GOLDEN ZONE',clean(t['symbol']))
     n=t['notes']; extra=['%s holders'%f"{n['holders']:,}"] if n.get('holders') else []
@@ -236,12 +254,12 @@ def buy_card(t, ping=True):
            '**Safety**\n'+'\n'.join('✅ '+x for _,x,_ok in t['checks']),
            '**Why**\nIt doubled after bonding, gave back about half, held, and buyers came back. Many dips like this keep falling, so this is only a test.',
            '**Price since call:** %s · best %s\n`%s`'%(pct(t['last']/t['entry']-1),pct(t['high']/t['entry']-1),t['mint'])]
-    return card((GREEN if win else RED) if done else BLUE,parts,links(t),ping=ping)
+    return card((GREEN if win else RED) if done else BLUE,parts,links(t),ping=ping,chart=chart)
 
-def sell_card(t):
+def sell_card(t, chart=False):
     z=t['legs']['zone']; r=result(t); held=(dt.datetime.fromisoformat(z['at'])-dt.datetime.fromisoformat(t['opened'])).total_seconds()/60
     return card(GREEN if r>0 else RED,['## %s · $%s\n**%s** · %s on $%g'%('PROFIT' if r>0 else 'LOSS',clean(t['symbol']),pct(r),money(t),t['stake']),
-        '**Why it sold**\n%s after %s\nCosts are included.'%(WHY[z['why']],span(held)),'`%s`'%t['mint']],links(t),ping=True)
+        '**Why it sold**\n%s after %s\nCosts are included.'%(WHY[z['why']],span(held)),'`%s`'%t['mint']],links(t),ping=True,chart=chart)
 
 def stat_line(b):
     if not b['finished']: return 'No finished trades yet%s.'%(' (%d open)'%b['open'] if b['open'] else '')
@@ -271,14 +289,17 @@ def rules_card(cfg=None):
         '**Never buy when**\n• Liquidity is under %s\n• Top 10 wallets hold more than %g%%\n• Wallets are linked, or one is on the Rug Intel list\n• The creator holds more than %g%% or has a record of dead coins\n• It is a copycat, or RugCheck shows a danger'%(R.usd(k['min_liquidity']),k['max_top10_pct'],k['max_creator_pct']),
         'Testing · paper only · not advice'])
 
-def send(hook, payload, mid=None, opener=urllib.request.urlopen):
-    """Post (returns the message id) or edit (True / 'missing' / False). Components v2 needs with_components=true."""
+def send(hook, payload, mid=None, picture=None, opener=urllib.request.urlopen):
+    """Post (returns the message id) or edit (True / 'missing' / False), with a picture file or none. Components v2 needs with_components=true."""
     base,_,q=hook.partition('?'); q='with_components=true'+('&'+q if q else '')
     url=base+('/messages/%s?'%mid if mid else '?wait=true&')+q
     body={k:v for k,v in payload.items() if not (mid and k in ('username','avatar_url'))}
+    if mid and not picture: body['attachments']=[]                            # an edit without a picture also removes the old one
+    try: data,ctype=K.multipart(body,[(CHART,picture)]) if picture else (json.dumps(body).encode(),'application/json')
+    except OSError: return False if mid else None
     for a in range(3):
         try:
-            req=urllib.request.Request(url,data=json.dumps(body).encode(),headers={'Content-Type':'application/json','User-Agent':'MemeRadar/1.0'},method='PATCH' if mid else 'POST')
+            req=urllib.request.Request(url,data=data,headers={'Content-Type':ctype,'User-Agent':'MemeRadar/1.0'},method='PATCH' if mid else 'POST')
             with opener(req,timeout=20) as r: raw=r.read()
             return True if mid else json.loads(raw.decode()).get('id')
         except urllib.error.HTTPError as e:
@@ -307,6 +328,8 @@ def save(s, path=None):
 
 def prune(s, now, cfg=None):
     top=(cfg or CFG)['buy']['max_age_hours']*60
+    for c in s['coins'].values():
+        if c.get('done'): c.pop('bars',None)
     for m,c in list(s['coins'].items()):
         age=mins(c['born'],now)
         if age>top+60: del s['coins'][m]
@@ -324,19 +347,26 @@ def tick(s, now, fetch, post=None, log=print, find=True, cfg=None, clock=None):
     seen=set(); q=quotes(pools,fetch,pools,log,seen); s['health'].update(priced=len(q),asked=len(pools),at=now.isoformat())
     for t in opened:
         px=(q.get(t['mint']) or {}).get('price'); was=t['legs']['zone']['status']
-        if px: t['priced']=now.isoformat(); step(t,px,now)
+        if px:
+            t['priced']=now.isoformat()
+            if was=='open' and 'bars' in t: F.add_bar(t['bars'],now.timestamp(),px)
+            step(t,px,now)
         elif t['mint'] in seen and gone(t,now):                        # DexScreener answered, and this coin has no pool left
             for n in ('zone','fixed'):
                 if t['legs'][n]['status']=='open': _close(t,n,0.0,now,'dead')
             t['last']=0.0; t['status']='closed'
         if was=='open' and t['legs']['zone']['status']=='closed' and not t['failed'] and post:
-            post(sell_card(t))
-            if t.get('msg'): post(buy_card(t,ping=False),t['msg'])
+            pic=draw_chart(t); post_with_chart(post,lambda ch: sell_card(t,ch),pic)
+            if t.get('msg'): post_with_chart(post,lambda ch: buy_card(t,False,ch),pic,t['msg'])
+        elif px and post and not t['failed'] and t['legs']['zone']['status']=='open' and t.get('msg') and t.get('bars') and t.get('drawn')!=t['bars'][-1][0]:
+            t['drawn']=t['bars'][-1][0]; pic=draw_chart(t)                     # a new 5-minute candle: refresh the chart and the price since call
+            if pic: post(buy_card(t,ping=False,chart=True),t['msg'],pic)       # no fallback: a failed refresh leaves the old chart up
+        if t['legs']['zone']['status']=='closed': t.pop('bars',None)          # drawn for the last time: keep the record small
     fired=[]
     for m,c in live.items():
         x=q.get(m)
         if not x: continue
-        c['priced']=now.isoformat(); c['liq']=x['liq']; swing(c,x['price'],cfg)
+        c['priced']=now.isoformat(); c['liq']=x['liq']; swing(c,x['price'],cfg); F.add_bar(c.setdefault('bars',[]),now.timestamp(),x['price'])
         if c.get('dip') and 'holders0' not in c:                              # first dip: note the holder count, to see if it grows
             try: c['holders0']=int(R.num(fetch(R.RC_FULL%m).get('totalHolders')))
             except Exception: c['holders0']=0
@@ -355,8 +385,8 @@ def tick(s, now, fetch, post=None, log=print, find=True, cfg=None, clock=None):
         t['msg']=post(buy_card(t)) or None
         after=quotes([m],fetch,{m:c['pool']},log).get(m)              # results start when the post is visible
         if after: price_in(t,after['price']); t['mcap']=after['mcap'] or t['mcap']
-        t['opened']=clock().isoformat()
-        if t['msg']: post(buy_card(t,ping=False),t['msg'])
+        t['opened']=clock().isoformat(); t['drawn']=t['bars'][-1][0] if t.get('bars') else None
+        if t['msg']: post_with_chart(post,lambda ch: buy_card(t,False,ch),draw_chart(t),t['msg'])
     prune(s,now,cfg)
     return fired
 
@@ -369,7 +399,7 @@ def fetch_live(url):
 def main():
     mode=os.environ.get('MODE','run'); limit=float(os.environ.get('MAX_MINUTES','1') or 1); s=load()
     clock=lambda: dt.datetime.now(dt.timezone.utc); start=clock(); post=None
-    if mode!='preview' and HOOK: post=lambda p,mid=None: send(HOOK,p,mid)
+    if mode!='preview' and HOOK: post=lambda p,mid=None,pic=None: send(HOOK,p,mid,pic)
     elif mode!='preview': print('DISCORD_BONDEDDIP_WEBHOOK is not set: recording only, nothing is posted')
     if post and s['rules'].get('version')!=CFG['version'] and keep(s,'rules',rules_card(),post): s['rules']['version']=CFG['version']
     found=board=None; i=0
