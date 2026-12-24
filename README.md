@@ -293,6 +293,9 @@ Golden zone test on Pump.fun coins that have already bonded (`bonddip.py`, workf
 clock, from 2026-12-24). **All buy and sell numbers live in `bonddip_settings.json`**; change `version` with them so results never
 mix. The tests refuse settings that make no sense.
 
+* **Chart:** every call card gets a chart with the Fibonacci already placed on the low and high the buy used, plus the buy, stop and
+  sale (`fibchart.py`, drawn by the runner's own Chrome from our own price looks; no chart service, no cost). 5-minute candles, refreshed with every
+  new candle until the trade is sold.
 * **Buy:** bonded 30 min to 6 h ago, ran 2x+ since bonding, fell into the zone (50% to 65% of the run given back) without breaking
   the 78.6% line, bounced 5%+ with more buys than sells and selling fading.
 * **Safety (all must pass):** $20K+ liquidity, mint and freeze revoked, no RugCheck danger, top 10 at most 25%, no linked wallet
