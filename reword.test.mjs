@@ -12,6 +12,10 @@ test('a SELL post becomes a RESULT card and keeps the loss',()=>{
 test('a BUY post becomes a CALLED card with the same facts',()=>{
   const t=JSON.stringify(reword(buy()));assert.match(t,/🎓 \$SHAKEOUT · CALLED/);assert.match(t,/16 min\*\* before the call · Liquidity \$11K · MC \$37K/);assert.match(t,/Score \*\*86\*\*/);assert.match(t,/HFQCUyataqKdbhvQPBk8kwboG2qeMB5rN3siLbo64yAn/);assert.doesNotMatch(t,/BUY|SELL|Buy on|auto-buy/);
 });
+test('the older cue post becomes a RESULT card with its price move',()=>{
+  const m=sell('4');m.embeds[0].description='Sell signal at **$0.00000106** (-97.6% since the buy at $0.00004401). Selling the $10 paper trade at the price right after this post…\nIf you bought this coin from the 🟢 BUY alert, this is your cue: the button opens it on Pump.fun so you can sell.';
+  const t=JSON.stringify(reword(m));assert.match(t,/❌ \$SHAKEOUT · RESULT −97\.6%/);assert.match(t,/Price in \$0\.00004401 · price at the end \$0\.00000106/);assert.match(t,/before fees/);assert.doesNotMatch(t,/BUY|SELL|cue|you can sell/);
+});
 test('anything else is left alone',()=>{
   assert.equal(isOldSignal({...sell(),webhook_id:undefined}),false);assert.equal(reword({id:'3',webhook_id:'9',timestamp,embeds:[{title:'📊 🎓 Graduates paper scoreboard'}]}),null);
   const odd=sell();odd.embeds[0].description='no numbers here';assert.equal(reword(odd),null);
