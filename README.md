@@ -14,7 +14,9 @@ price can't be read right after a post, the trade uses the next scan's price. Tr
 `MAX_HOURS` (24); each trade keeps the rules it was opened with. Trades opened before 2026-11-29 finish under the earlier
 rules (half out at 2x, −50%, 7 days) and are counted separately.
 
-**🎓 Graduates members channel (optional).** Set the secret `DISCORD_GRADUATES_WEBHOOK` to a webhook in a members channel and every posted 🎓 Graduates alert is copied there: the same 🟢 BUY card, the 🔴 SELL signal (edited with the paper result) and its own 📊 Graduates-only scoreboard, edited in place. 🐸 Radar alerts stay in the main channel only. The members channel pings `GRAD_PING_ROLE_ID` (repo variable) or nobody if it is unset. Paper trades are unchanged and still counted once.
+**🎓 Graduates members channel (optional).** Set the secret `DISCORD_GRADUATES_WEBHOOK` to a webhook in a members channel. Since 2026-12-24 members get
+neutral cards (`gradcard.py`): **CALLED** with the Fib chart, then the same card plus one post with the **RESULT**, losses too. No BUY, SELL or SKIP and no
+"Buy on Pump.fun" button there (owner's order). The 📊 scoreboard uses the same wording. The private radar channel and the paper trades are unchanged.
 
 **Buy on Pump.fun button.** Every buy alert (🐸 radar and 🎓 graduates) has a "Buy on Pump.fun" link button that opens
 `https://pump.fun/coin/<contract address>`. It's only a link; the radar itself never buys. If Discord refuses the button, the
