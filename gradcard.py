@@ -76,7 +76,7 @@ def call_card(v, now, last=None, picture=None, over=None, ping='', testing=True)
     return frame(0x5865F2 if not over else 0x2EC27E if move>=0 else 0xF23F43,[
         text('-# ODDS & ENDS · GRADUATES\n## 🎓 $%s · %s'%(clean(v['symbol']),'RESULT '+pct(move) if over else 'CALLED')),
         text('Left Pump.fun **%d min** before the call · called <t:%d:R>'%(v['age'],v['at'])),
-        chart_part(v,now,picture),LINE,
+        chart_part(v,now,picture) if picture or not over else None,LINE,   # an ended call is never redrawn, so it must not promise a chart
         text('**EVIDENCE**\nScore **%d**/100 · last 15 min: %d buyers · %d%% buys · volume %s%s'%(v['score'],v['buyers'],v['share'],F.usd(v['vol']),
              '\nPrice vs graduation: **%s**'%pct(v['held']-1) if v['held'] else '')),
         text('**MARKET**\nMarket cap at call: **%s** · Liquidity: %s%s'%(F.usd(v['mcap']),F.usd(v['liq']),' · %s holders'%f"{v['holders']:,}" if v['holders'] else '')),

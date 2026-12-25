@@ -26,6 +26,11 @@ class T_(unittest.TestCase):
     def test_young_coin_shows_start_time(self):
         s=json.dumps(G.call_card(v(10),T)); self.assertIn('Starts <t:%d:R>'%(T+1200),s); self.assertEqual(G.wait_s(v(10),T),1200)
         self.assertEqual((G.wait_s(v(),T),G.wait_s(v(),T+7200)),(900,3600))
+    def test_ended_call_does_not_promise_a_chart(self):
+        over={'move':0.7,'reason':'reached the +50% target'}
+        for x in (v(10),v(60)):   # ended before and after the coin was 30 minutes old
+            s=json.dumps(G.call_card(x,T,None,None,over)); self.assertIn('RESULT',s); self.assertNotIn('FIB CHART',s); self.assertIn('FIB CHART',json.dumps(G.call_card(x,T)))
+        self.assertIn('attachment://fib.png',json.dumps(G.call_card(v(),T,None,'/x.png',over)))
     def test_card_is_a_container_with_every_part(self):
         p=G.call_card(v(),T,1.8,'/x.png'); s=json.dumps(p,ensure_ascii=False); self.assertEqual(p['flags'],1<<15); self.assertNotIn('embeds',p); self.assertEqual(p['components'][0]['type'],17)
         for k in ('CALLED','EVIDENCE','MARKET','SAFETY','PRICE SINCE CALL','+20.0%','attachment://fib.png','CA: `Mpump`','DexScreener','Testing'): self.assertIn(k,s)
