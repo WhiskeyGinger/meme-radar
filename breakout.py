@@ -139,6 +139,20 @@ def open_trade(s, row, px, now):
 
 value=M.value; ret=M.ret
 
+SPIKE=20   # a quote 20x+ the one seen 15 minutes earlier is treated as a bad quote until the next check repeats it
+
+def plausible(t, px):
+    """False for a one-off bad quote (Dec 9-25: 40 trades "sold" at 7,000x-27,000x the buy price, e.g. $0.0001 -> $2.94,
+    which made the record read +$1.15M). A real jump is used once the next check sees about the same price."""
+    if px<=SPIKE*t['last']: t.pop('suspect',None); return True
+    first=t.get('suspect'); t['suspect']=px
+    if first and 0.5<=px/first<=2: t['confirmed']=True; return True
+    return False
+
+def bad_price(t):
+    """A closed trade sold at SPIKE x+ its buy price on a quote nobody confirmed: left out of the record."""
+    return t['status']=='closed' and not t.get('confirmed') and any(e[2]>SPIKE*t['entry'] for e in t.get('events',[]))
+
 def step(t, px, now):
     """Apply the exit rules at price px. Returns 'take', 'stop', 'time' or None."""
     r=t['rules']; t['last']=px; t['high']=max(t['high'],px); x=px/t['entry']
@@ -147,9 +161,10 @@ def step(t, px, now):
     return kind
 
 def scoreboard(s, version=VERSION):
-    ts=[t for t in s.get('trades',[]) if t.get('version')==version]
+    ts=[t for t in s.get('trades',[]) if t.get('version')==version]; bad=[t for t in ts if bad_price(t)]
+    ts=[t for t in ts if t not in bad]
     closed=[t for t in ts if t['status']=='closed']; opened=[t for t in ts if t['status']=='open']; rets=[ret(t) for t in closed]
-    return {'version':version,'trades':len(ts),'open':len(opened),'closed':len(closed),'wins':sum(1 for x in rets if x>0),
+    return {'version':version,'trades':len(ts),'bad_prices':len(bad),'open':len(opened),'closed':len(closed),'wins':sum(1 for x in rets if x>0),
             'win_rate':round(sum(1 for x in rets if x>0)/len(rets),3) if rets else None,'avg_return':round(sum(rets)/len(rets),4) if rets else None,
             'pnl':round(sum(value(t)-STAKE for t in closed),2),'open_pnl':round(sum(value(t)-STAKE for t in opened),2),
             'best':max(rets) if rets else None}
@@ -179,6 +194,8 @@ def board_payload(s, rows, now):
     lines=['**Trades:** %d (%d open · %d finished)'%(b['trades'],b['open'],b['closed'])]
     if b['closed']: lines.append('**Finished:** %s win rate · avg %s per trade · total %s · best %s'%(
         '%.0f%%'%(100*b['win_rate']),R._pct(b['avg_return']),R._money(b['pnl']),R._pct(b['best'])))
+    if b.get('bad_prices'): lines.append('-# %d trade%s left out: sold on a bad price quote (%dx+ the buy price in 15 minutes).'%(
+        b['bad_prices'],'' if b['bad_prices']==1 else 's',SPIKE))
     if opened: lines.append('**Open:** '+' · '.join('$%s %.2fx'%(t['symbol'][:10],t['last']/t['entry']) for t in opened[:8])+' · %s if sold now'%R._money(b['open_pnl']))
     near=[r for r in rows if not r['ok']][:5]
     fields=[{'name':'📊 Scoreboard · %s'%VERSION,'value':C.cut('\n'.join(lines)),'inline':False}]
@@ -217,7 +234,7 @@ def run(s, now, fetch=R.get, send=None, log=print, preview=False, clock=None):
         opens=[t for t in s['trades'] if t['status']=='open']
         px=M.price_of(fetch,[t['pool'] for t in opens]) if opens else {}
         for t in opens:
-            if px.get(t['pool']):
+            if px.get(t['pool']) and plausible(t,px[t['pool']]):
                 ev=step(t,px[t['pool']],now)
                 if ev: send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[event_embed(ev,t,now)],'components':R.buy_button(t['mint'],R.SELL_LABEL)})
     rows=scan(s,now,fetch,log)
