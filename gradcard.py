@@ -4,7 +4,7 @@ Members never read BUY, SELL or SKIP: a card says CALLED, later RESULT. The pape
 result is posted, losses too. The call goes out first and the chart is added right after, so a picture never delays a call. Candles come
 from GeckoTerminal, which the scanner reads anyway. Coins under 30 minutes old show when the chart starts instead.
 """
-import datetime as dt, json, time, urllib.error, urllib.request
+import datetime as dt, json, re, time, urllib.error, urllib.request
 import cardkit as K, fibchart as F
 
 MIN_AGE=30*60; NAME='fib.png'; LINE={'type':14}
@@ -66,12 +66,12 @@ def call_card(v, now, last=None, picture=None, over=None, ping='', testing=True)
         text('-# ODDS & ENDS · GRADUATES\n## 🎓 $%s · %s'%(clean(v['symbol']),'RESULT '+pct(move) if over else 'CALLED')),
         text('Left Pump.fun **%d min** before the call · called <t:%d:R>'%(v['age'],v['at'])),
         chart_part(v,now,picture) if picture or not over else None,LINE,   # an ended call is never redrawn, so it must not promise a chart
-        text('**EVIDENCE**\nScore **%d**/100 · last 15 min: %d buyers · %d%% buys · volume %s%s'%(v['score'],v['buyers'],v['share'],F.usd(v['vol']),
+        text('**EVIDENCE**\nLast 15 min: %d buyers · %d%% buys · volume %s%s'%(v['buyers'],v['share'],F.usd(v['vol']),
              '\nPrice vs graduation: **%s**'%pct(v['held']-1) if v['held'] else '')),
         text('**MARKET**\nMarket cap at call: **%s** · Liquidity: %s%s'%(F.usd(v['mcap']),F.usd(v['liq']),' · %s holders'%f"{v['holders']:,}" if v['holders'] else '')),
         text('**SAFETY**\n'+' · '.join(('✅ ' if ok else '⚠️ ')+t for t,ok in v['checks'])+'\n🔗 '+(', '.join(v['names']) or 'no socials listed')),LINE,
         riser(v) if not over else None,
-        text(v['why']),
+        text(re.sub(r' \(score \d+/100\)','',v['why'])),   # calls from before 2026-12-25 still have it in their text
         text('**PRICE SINCE CALL**\n'+('**%s**'%pct(move) if move is not None else 'Just called')+(' · ended: '+over['reason'] if over else ' · checked <t:%d:R>'%int(now) if move is not None else '')),LINE,
         text('CA: `%s`'%v['mint']),links(v),text('-# '+(TESTING if testing else 'Very high risk. Research only, not advice.'))],ping)
 

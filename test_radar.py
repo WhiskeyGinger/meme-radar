@@ -22,9 +22,9 @@ SAFE={'risks':[{'name':'Mutable metadata','level':'warn'}],'score':101,'lpLocked
 
 _HOLD=None
 def setUpModule():      # these tests are about everything else: a coin without candles is sent (test_skipgate.py tests the hold)
-    global _HOLD; import os; _HOLD=os.environ.get('SKIP_HOLD'); os.environ['SKIP_HOLD']='off'; __import__('radar').SKIP_SEEN.clear()
+    global _HOLD; import os; _HOLD=os.environ.get('SKIP_HOLD'); os.environ['SKIP_HOLD']='off'; __import__('radar').SKIP_SEEN.clear(); __import__('radar').GRAD_RULES=False   # test_graduate_rules.py tests the rules
 def tearDownModule():
-    import os; os.environ.pop('SKIP_HOLD',None)
+    import os; os.environ.pop('SKIP_HOLD',None); __import__('radar').GRAD_RULES=True
 
 class Radar(unittest.TestCase):
     def test_pools_and_safety(self):

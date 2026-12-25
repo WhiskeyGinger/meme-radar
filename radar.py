@@ -498,6 +498,35 @@ def socials_of(info):
     names=[n for n,k in (('X','twitter_handle'),('Telegram','telegram_handle'),('website','websites')) if info.get(k)]
     return pts, names
 
+# Hard rules for a 🎓 call (owner OK 2026-12-25), read from ONE DexScreener answer right before the call: the coin must have an X account on
+# DexScreener, and at most GRAD_MAX_TRADES buys + sells in the last hour. Tested on that source: X already listed before the call = 5% lost 90%+
+# (18 calls), none listed = 40% (25 calls). GeckoTerminal's twitter_handle is NOT the same thing (it often names an X that DexScreener doesn't
+# list), so it doesn't count. A coin that fails is still paper-traded in silence, so the rules can be checked. Off switch: GRAD_RULES=off.
+GRAD_RULES=os.environ.get('GRAD_RULES','on').lower()!='off'
+GRAD_MAX_TRADES=int(os.environ.get('GRAD_MAX_TRADES','5000') or 5000)
+def grad_rules(mint, fetch):
+    """{'fails': [...], 'x': bool, 'trades_h1': n}, or None when DexScreener gave no answer (the coin waits)."""
+    pr=dex_pair(mint,None if fetch is get or getattr(fetch,'live',False) else fetch)
+    if not pr: return None
+    h=(pr.get('txns') or {}).get('h1') or {}
+    if h.get('buys') is None or h.get('sells') is None: return None
+    x=any(isinstance(q,dict) and q.get('type')=='twitter' and q.get('url') for q in (pr.get('info') or {}).get('socials') or [])
+    n=int(num(h['buys'])+num(h['sells']))
+    return {'fails':([] if x else ['no_x'])+(['too_busy'] if n>GRAD_MAX_TRADES else []),'x':x,'trades_h1':n}
+
+def rules_report(s):
+    """Do the rules work? Finished graduate trades since they started: coins that passed vs coins they kept from members."""
+    ts=[t for t in s['trades'] if strategy_of(t)=='graduate' and t['status']=='closed' and t.get('rules') and t['rules'].get('barkeep')!='skip']
+    def r(l): return {'finished':len(l),'wins':sum(1 for t in l if t['pnl']>0),'lost_90':sum(1 for t in l if t['pnl']/STAKE<=RUG),'avg_return':_avg(t['pnl']/STAKE for t in l)}
+    has=lambda k:[t for t in ts if k in t['rules']['fails']]
+    return {'passed':r([t for t in ts if not t['rules']['fails']]),'blocked':r([t for t in ts if t['rules']['fails']]),'no_x':r(has('no_x')),'too_busy':r(has('too_busy')),'max_trades_h1':GRAD_MAX_TRADES,'check_after':50}
+
+def why_members(checks, x=True):
+    """The members' 💡 Why line: no score, because higher scores did not do better in the paper test (owner 2026-12-25)."""
+    ok=sum(1 for _,good in checks if good)
+    return ('💡 **Why:** buyers kept coming after it left Pump.fun, %sand it passed %d of %d safety checks. '
+            'Most new coins still crash fast, so this is a $10 paper test with a stop loss, never advice.')%('it has a linked X account ' if x else '',ok,len(checks))
+
 def why_line(sc, checks):
     """💡 Why: one plain-English line for beginners on graduate alerts (2026-12-07). Wording only."""
     ok=sum(1 for _,good in checks if good)
@@ -593,9 +622,13 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
             bridge.offer(p,sc,now,'graduate',bridge_growth)
         say='ok' if quiet or dry else barkeep(p,now,fetch,launched or b.timestamp(),log)
         if say=='wait': v['waiting']=max(now.timestamp()+240,(launched or b.timestamp())+SK.MIN_AGE); continue   # judged again with fresh numbers
+        rules=grad_rules(m,fetch) if GRAD_RULES else {'fails':[],'off':True}
+        if rules is None: v['waiting']=now.timestamp()+60; log('graduate waits, no DexScreener answer',p['symbol']); continue   # no answer is not a yes
+        rules['barkeep']=say
+        if rules['fails']: log('not sent, graduate rules:',p['symbol'],rules)
         v['done']='traded'
-        if quiet or say=='skip':                                    # overnight, or Barkeep's SKIP: practice trade, not posted
-            t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety)
+        if quiet or say=='skip' or rules['fails']:                   # overnight, Barkeep's SKIP or a hard rule: practice trade, not posted
+            t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety,rules=rules)
             shoen_open(s,t,p,cache,v,sc,fetch,now,True,log); continue
         if dry: log('WOULD ALERT GRADUATE',p['symbol'],sc); s['alerted'][m]=now.isoformat(); continue
         age=int((now-b).total_seconds()//60)
@@ -603,13 +636,13 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
         msg['_card']={'p':p,'sc':sc,'strategy':'graduate'}
         quote=early_quote(p,fetch,clock)                                # 🤖 quoted before the post, like a real bot would buy
         own=send(HOOK,msg)
-        call=GC.facts(p,sc,held,age,cache['checks'],cache['holders'],cache['names'],launched or b.timestamp(),now,why_line(sc,cache['checks'])) if GRAD_HOOK else None
+        call=GC.facts(p,sc,held,age,cache['checks'],cache['holders'],(['X'] if rules.get('x') and 'X' not in cache['names'] else [])+cache['names'],launched or b.timestamp(),now,why_members(cache['checks'],rules.get('x'))) if GRAD_HOOK else None
         mem=member_send(GC.call_card(call,clock().timestamp(),ping=GRAD_PING_ROLE_ID if GRAD_PING_ROLE_ID.isdigit() else '',testing=MEMBERS_TESTING)) if call else False   # members: neutral card, the chart follows
         if own or mem:                                                  # 2026-12-20: either channel is enough (the radar's own channel
             if not own: log('graduate posted to members channel only (radar channel refused it)',p['symbol'])   # vanished Dec 19 and 🎓 went silent)
             s['alerted'][m]=now.isoformat(); t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate',quote=quote,
                                                                      skip=flagged_holders(cache['facts'].get('wallets'))); posts+=1
-            t.update(checks=cache['checks'],safety=safety); shoen_open(s,t,p,cache,v,sc,fetch,now,False,log)
+            t.update(checks=cache['checks'],safety=safety,rules=rules); shoen_open(s,t,p,cache,v,sc,fetch,now,False,log)
             if mem: t['gcall']={'id':mem,'v':call,'next':0}
         else: v['done']=None
     return posts
@@ -964,14 +997,14 @@ def summary(s):
             'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),
             'practice_v2_scoreboard':scoreboard(s,practice=True,version='v2'),'graduate_practice_v2_scoreboard':scoreboard(s,practice=True,strategy='graduate',version='v2'),
             'creator_practice_scoreboard':scoreboard(s,practice=True,strategy='creator'),
-            'graduate_filters':filter_report(s),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'copy_bot':CB.report(s),'strategy_lab':L.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
+            'graduate_filters':filter_report(s),'graduate_rules':rules_report(s),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'copy_bot':CB.report(s),'strategy_lab':L.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
             'stake':STAKE,'cost_per_side':COST,'cost_per_side_mid':COST_MID,'cost_per_side_thin':COST_THIN,'text':rules_text()},'paper_only':True}
 
 LEDGER_COLS=('opened','closed','symbol','mint','strategy','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours',
              'version','spotted_at','spotted_price','posted_at','entry_at','buy_move_pct','signal_at','signal_price','sell_posted_at','sell_move_pct',
              'would_block','insiders','biggest_network','top10','clone_group','creator_tokens','sell_share','smart_holders',
              'bot_roundtrip_cost_pct','bot_pnl','bot_note','bot_quote_after_spot_s','bot_quote_before_paper_s','bot_sell_before_paper_s',
-             'run_up_m5_pct','run_up_h1_pct')
+             'run_up_m5_pct','run_up_h1_pct','rule_fails','trades_h1')
 def ledger_csv(s):
     """Every paper trade, one row each (published as ledger.csv on the radar-data branch)."""
     import csv, io
@@ -986,6 +1019,7 @@ def ledger_csv(s):
                  bot_roundtrip_cost_pct=pct((t.get('dry') or {}).get('roundtrip_cost')),bot_pnl=(t.get('dry') or {}).get('pnl'),
                  bot_note=next((v for k,v in (t.get('dry') or {}).items() if k.endswith('error')),None) or
                           ('skipped: '+t['dry']['skipped'] if (t.get('dry') or {}).get('skipped') else None),
+                 rule_fails=('+'.join(t['rules']['fails']) or 'none') if t.get('rules') else None,trades_h1=(t.get('rules') or {}).get('trades_h1'),
                  run_up_m5_pct=(t.get('run_up') or {}).get('m5'),run_up_h1_pct=(t.get('run_up') or {}).get('h1'),
                  bot_quote_after_spot_s=(t.get('dry') or {}).get('after_spot_s'),bot_quote_before_paper_s=(t.get('dry') or {}).get('lead_s'),
                  bot_sell_before_paper_s=(t.get('dry') or {}).get('sell_lead_s'))

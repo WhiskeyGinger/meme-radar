@@ -1,0 +1,47 @@
+"""🎓 Hard rules: linked X account on DexScreener, at most 5,000 trades in the last hour (owner OK 2026-12-25)."""
+import json, os, unittest
+os.environ['NO_SLEEP']='1'
+import radar as R, gradcard as GC
+import test_radar as T
+
+def pair(x=True, buys=900, sells=600, mint='Gpump', liq=25000):
+    return {'baseToken':{'address':mint},'liquidity':{'usd':liq},'txns':{'h1':{'buys':buys,'sells':sells}},'info':{'socials':[{'type':'twitter','url':'https://x.com/a'}] if x else [{'type':'telegram','url':'https://t.me/a'}]}}
+class Rules(unittest.TestCase):
+    def setUp(self):
+        T.zero_costs(self); self.mem=[]
+        os.environ['SKIP_HOLD']='off'; self.addCleanup(os.environ.pop,'SKIP_HOLD',None); R.SKIP_SEEN.clear()
+        for k,v in (('GRAD_RULES',True),('GRAD_HOOK','https://members'),('sleep_between',lambda s:None),('member_send',lambda p,mid=None,picture=None: self.mem.append(p) or 'g1')):
+            old=getattr(R,k); setattr(R,k,v); self.addCleanup(setattr,R,k,old)
+    def go(self, dex):
+        s=T.GraduateRugChecks.state(self); sent=[]
+        def fetch(url):
+            if 'dexscreener' in url:
+                if isinstance(dex,Exception): raise dex
+                return dex
+            if 'pools/multi' in url: return {'data':[T.gpool('GP','Gpump','GRAD',age_m=12)],'included':[T.tok('Gpump','GRAD')]}
+            if url.endswith('/report'): return T.grad_report('GP')
+            if url.endswith('/trades'): return {'data':[]}
+            raise AssertionError(url)
+        n=R.check_graduates(s,T.NOW,fetch,lambda h,p: sent.append(p) or True,lambda *a:None,False,False,clock=lambda:T.NOW); return s,n,sent
+    def test_good_coin_is_called_without_a_score(self):
+        s,n,sent=self.go([pair()]); self.assertEqual((n,len(sent),len(self.mem)),(1,1,1)); t=s['trades'][0]
+        self.assertEqual((t['practice'],t['rules']['fails'],t['rules']['trades_h1']),(False,[],1500))
+        txt=json.dumps(self.mem[0],ensure_ascii=False); self.assertNotRegex(txt.lower(),r'score'); self.assertIn('linked X account',txt)
+    def test_failing_coins_are_only_paper_traded(self):
+        for d,why in ((pair(x=False),['no_x']),(pair(buys=4000,sells=1001),['too_busy']),(pair(x=False,buys=9000),['no_x','too_busy'])):
+            s,n,sent=self.go([d]); self.assertEqual((n,sent,self.mem),(0,[],[])); t=s['trades'][0]; self.assertEqual((t['practice'],t['rules']['fails']),(True,why)); self.assertEqual(s['grads']['Gpump']['done'],'traded')
+        self.assertEqual(self.go([pair(buys=4000,sells=1000)])[1],1)       # exactly 5,000 is fine
+    def test_no_answer_waits(self):
+        nocount=pair(); nocount['txns']={}
+        for d in (OSError('down'),[],[pair(mint='Other')],[nocount]):
+            s,n,sent=self.go(d); g=s['grads']['Gpump']; self.assertEqual((n,sent,s['trades'],self.mem),(0,[],[],[])); self.assertFalse(g.get('done')); self.assertEqual(g['waiting'],T.NOW.timestamp()+60)
+    def test_report_compares_passed_and_blocked(self):
+        s={'trades':[]}
+        for i,(ret,f,b) in enumerate(((.5,[],'ok'),(-.95,['no_x'],'ok'),(-.3,['no_x','too_busy'],'ok'),(-.99,['no_x'],'skip'))):
+            t=R.open_trade(s,{'mint':'M%d'%i,'pool':'P','symbol':'G','price':1.0},T.NOW,strategy='graduate'); t['rules']={'fails':f,'trades_h1':10,'barkeep':b}; R._close(t,1+ret,T.NOW,'x')
+        r=R.summary(s)['graduate_rules']; self.assertEqual((r['passed']['finished'],r['passed']['wins'],r['blocked']['finished'],r['blocked']['lost_90'],r['too_busy']['finished']),(1,1,2,1,1))
+        c=R.ledger_csv(s); self.assertIn('no_x+too_busy',c); self.assertTrue(c.splitlines()[0].endswith('rule_fails,trades_h1'))
+    def test_old_calls_lose_their_score_on_the_next_redraw(self):
+        v=dict(GC_V,why=R.why_line(87,[('a',True)])); self.assertNotIn('87',json.dumps(GC.call_card(v,GC_V['at']+60)))
+GC_V={'mint':'Mpump','pool':'P','symbol':'X','price':1e-4,'mcap':1e5,'liq':2e4,'at':1798137645,'born':1798137000,'score':87,'age':6,'held':1.2,'buyers':70,'share':58,'vol':9e4,'checks':[['Mint revoked',True]],'holders':121,'names':['X'],'why':'w'}
+if __name__=='__main__': unittest.main()

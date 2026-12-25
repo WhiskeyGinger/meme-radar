@@ -112,6 +112,12 @@ on hundreds of past coins right away. Within a minute the price is read open →
 targets. Candles are cached on the `replay-data` branch (fetched once per coin, 15 calls/min). Posts one 🧪 replay board to the
 private radar channel, edited in place. Runs daily and on demand.
 
+**Two hard rules for 🎓 calls (from 2026-12-25, owner OK).** Right before a call, one DexScreener answer must show a linked X account
+and at most 5,000 buys + sells in the last hour (`GRAD_MAX_TRADES`). Coins that fail are paper-traded in silence, never posted;
+no answer = the coin waits. `summary.json` → `graduate_rules` compares passed and blocked coins, `ledger.csv` has `rule_fails` and
+`trades_h1`. Judge after 50 finished passed calls. Members' cards no longer show the score: higher scores did not do better.
+Off switch: `GRAD_RULES=off`.
+
 **🧪 Testing label on members' Graduates (from 2026-12-07).** The members channel copy of each 🎓 BUY/SELL and its scoreboard
 carry a 🧪 TESTING label saying the signals are still being tested and are down on paper so far. The owner's channel is unchanged.
 `MEMBERS_TESTING=off` removes it.
