@@ -42,6 +42,21 @@ class Checks(unittest.TestCase):
         t=B.open_trade(s,dict(r,mint='Y'),1.0,NOW); self.assertEqual(B.step(t,1.1,NOW+dt.timedelta(hours=6)),'time')
         b=B.scoreboard(s); self.assertEqual((b['closed'],b['wins']),(3,2))
 
+    def test_one_off_bad_quote_is_ignored_and_left_out(self):
+        s={}; r={'mint':MINT,'symbol':'FONE','p':pool()}
+        t=B.open_trade(s,r,0.0001,NOW)
+        self.assertFalse(B.plausible(t,2.94))                          # Dec 9: $0.0001 -> $2.94 in one check
+        self.assertTrue(B.plausible(t,0.00011)); self.assertNotIn('suspect',t)
+        self.assertIsNone(B.step(t,0.00011,NOW))
+        u=B.open_trade(s,dict(r,mint='U'),0.0001,NOW)
+        self.assertFalse(B.plausible(u,0.003)); self.assertTrue(B.plausible(u,0.0032))   # a repeated jump is real
+        self.assertEqual(B.step(u,0.0032,NOW),'take'); self.assertFalse(B.bad_price(u))
+        old=B.open_trade(s,dict(r,mint='O'),0.0001,NOW); B.step(old,2.94,NOW)            # sold before this fix
+        self.assertTrue(B.bad_price(old))
+        b=B.scoreboard(s)
+        self.assertEqual((b['trades'],b['bad_prices'],b['closed']),(2,1,1))
+        self.assertLess(b['pnl'],1000)
+
 class Run(unittest.TestCase):
     def fetch_for(self, p_attrs):
         def fetch(url):
