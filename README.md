@@ -117,6 +117,8 @@ and at most 5,000 buys + sells in the last hour (`GRAD_MAX_TRADES`). Coins that 
 no answer = the coin waits. `summary.json` → `graduate_rules` compares passed and blocked coins, `ledger.csv` has `rule_fails` and
 `trades_h1`. Judge after 50 finished passed calls. Members' cards no longer show the score: higher scores did not do better.
 Off switch: `GRAD_RULES=off`.
+Since the same day also the owner's filter sheet for graduated coins: developer 0 %, top 10 at most 20 %, insiders at most 5 %, $15K+ liquidity,
+250+ holders, 150+ buys in 5 minutes (`GRAD_SHEET=off` turns that part off).
 
 **🧪 Testing label on members' Graduates (from 2026-12-07).** The members channel copy of each 🎓 BUY/SELL and its scoreboard
 carry a 🧪 TESTING label saying the signals are still being tested and are down on paper so far. The owner's channel is unchanged.
