@@ -4,8 +4,8 @@ os.environ['NO_SLEEP']='1'
 import radar as R, gradcard as GC
 import test_radar as T
 
-def pair(x=True, buys=900, sells=600, mint='Gpump', liq=25000):
-    return {'baseToken':{'address':mint},'liquidity':{'usd':liq},'txns':{'h1':{'buys':buys,'sells':sells}},'info':{'socials':[{'type':'twitter','url':'https://x.com/a'}] if x else [{'type':'telegram','url':'https://t.me/a'}]}}
+def pair(x=True, buys=900, sells=600, mint='Gpump', liq=25000, m5=200):
+    return {'baseToken':{'address':mint},'liquidity':{'usd':liq},'txns':{'h1':{'buys':buys,'sells':sells},'m5':{'buys':m5}},'info':{'socials':[{'type':'twitter','url':'https://x.com/a'}] if x else [{'type':'telegram','url':'https://t.me/a'}]}}
 class Rules(unittest.TestCase):
     def setUp(self):
         T.zero_costs(self); self.mem=[]
@@ -43,5 +43,14 @@ class Rules(unittest.TestCase):
         c=R.ledger_csv(s); self.assertIn('no_x+too_busy',c); self.assertTrue(c.splitlines()[0].endswith('rule_fails,trades_h1'))
     def test_old_calls_lose_their_score_on_the_next_redraw(self):
         v=dict(GC_V,why=R.why_line(87,[('a',True)])); self.assertNotIn('87',json.dumps(GC.call_card(v,GC_V['at']+60)))
+class Sheet(Rules):
+    def test_limits(self):
+        ok={'creator_pct':0,'top10':15,'insider_pct':0,'holders':300}; f=lambda x={},liq=20000,b=200: R.sheet_fails({**ok,**x},liq,b)
+        self.assertEqual(f(),[])
+        for x,why in (({'creator_pct':1},'sheet_dev'),({'top10':20.1},'sheet_top10'),({'insider_pct':6},'sheet_insiders'),({'holders':249},'sheet_holders'),({'holders':None},'sheet_holders')): self.assertEqual(f(x),[why])
+        self.assertEqual(f(liq=14999),['sheet_liquidity']); self.assertEqual(f(b=149),['sheet_buys']); self.assertEqual(f(b=None),['sheet_buys'])
+    def test_too_few_buys_is_only_paper_traded(self):
+        s,n,sent=self.go([pair(m5=20)]); self.assertEqual((n,sent),(0,[])); self.assertEqual(s['trades'][0]['rules']['fails'],['sheet_buys'])
+        old=R.GRAD_SHEET; R.GRAD_SHEET=False; self.addCleanup(setattr,R,'GRAD_SHEET',old); self.assertEqual(self.go([pair(m5=20)])[1],1)
 GC_V={'mint':'Mpump','pool':'P','symbol':'X','price':1e-4,'mcap':1e5,'liq':2e4,'at':1798137645,'born':1798137000,'score':87,'age':6,'held':1.2,'buyers':70,'share':58,'vol':9e4,'checks':[['Mint revoked',True]],'holders':121,'names':['X'],'why':'w'}
 if __name__=='__main__': unittest.main()
