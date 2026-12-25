@@ -5,7 +5,7 @@ import radar as R, gradcard as GC
 import test_radar as T
 
 def pair(x=True, buys=900, sells=600, mint='Gpump', liq=25000, m5=200):
-    return {'baseToken':{'address':mint},'liquidity':{'usd':liq},'txns':{'h1':{'buys':buys,'sells':sells},'m5':{'buys':m5}},'info':{'socials':[{'type':'twitter','url':'https://x.com/a'}] if x else [{'type':'telegram','url':'https://t.me/a'}]}}
+    return {'baseToken':{'address':mint},'liquidity':{'usd':liq},'txns':{'h1':{'buys':buys,'sells':sells},'m5':{'buys':m5,'sells':50}},'volume':{'m5':30000},'info':{'socials':[{'type':'twitter','url':'https://x.com/a'}] if x else [{'type':'telegram','url':'https://t.me/a'}]}}
 class Rules(unittest.TestCase):
     def setUp(self):
         T.zero_costs(self); self.mem=[]
@@ -45,12 +45,13 @@ class Rules(unittest.TestCase):
         v=dict(GC_V,why=R.why_line(87,[('a',True)])); self.assertNotIn('87',json.dumps(GC.call_card(v,GC_V['at']+60)))
 class Sheet(Rules):
     def test_limits(self):
-        ok={'creator_pct':0,'top10':15,'insider_pct':0,'holders':300}; f=lambda x={},liq=20000,b=200: R.sheet_fails({**ok,**x},liq,b)
+        ok={'creator_pct':0,'top10':15,'insider_pct':0,'holders':300}; f=lambda x={},liq=20000,b=200,s=100,v=25000,cap=80000,age=10: R.sheet_fails({**ok,**x},liq,b,s,v,cap,age)
         self.assertEqual(f(),[])
-        for x,why in (({'creator_pct':1},'sheet_dev'),({'top10':20.1},'sheet_top10'),({'insider_pct':6},'sheet_insiders'),({'holders':249},'sheet_holders'),({'holders':None},'sheet_holders')): self.assertEqual(f(x),[why])
-        self.assertEqual(f(liq=14999),['sheet_liquidity']); self.assertEqual(f(b=149),['sheet_buys']); self.assertEqual(f(b=None),['sheet_buys'])
+        for x,why in (({'creator_pct':1},'sheet_dev'),({'top10':18.1},'sheet_top10'),({'insider_pct':6},'sheet_insiders'),({'holders':249},'sheet_holders'),({'holders':None},'sheet_holders')): self.assertEqual(f(x),[why])
+        self.assertEqual(f(liq=14999),['sheet_liquidity']); self.assertEqual(f(b=149),['sheet_buys']); self.assertEqual(f(b=None),['sheet_buys','sheet_buy_ratio'])
+        for k,why in (({'age':9.9},'sheet_age'),({'age':241},'sheet_age'),({'cap':79999},'sheet_cap'),({'cap':1000001},'sheet_cap'),({'v':24999},'sheet_volume'),({'s':170},'sheet_buy_ratio'),({'age':None},'sheet_age')): self.assertEqual(f(**k),[why])
     def test_too_few_buys_is_only_paper_traded(self):
-        s,n,sent=self.go([pair(m5=20)]); self.assertEqual((n,sent),(0,[])); self.assertEqual(s['trades'][0]['rules']['fails'],['sheet_buys'])
-        old=R.GRAD_SHEET; R.GRAD_SHEET=False; self.addCleanup(setattr,R,'GRAD_SHEET',old); self.assertEqual(self.go([pair(m5=20)])[1],1)
+        s,n,sent=self.go([pair(m5=100)]); self.assertEqual((n,sent),(0,[])); self.assertEqual(s['trades'][0]['rules']['fails'],['sheet_buys'])
+        old=R.GRAD_SHEET; R.GRAD_SHEET=False; self.addCleanup(setattr,R,'GRAD_SHEET',old); self.assertEqual(self.go([pair(m5=100)])[1],1)
 GC_V={'mint':'Mpump','pool':'P','symbol':'X','price':1e-4,'mcap':1e5,'liq':2e4,'at':1798137645,'born':1798137000,'score':87,'age':6,'held':1.2,'buyers':70,'share':58,'vol':9e4,'checks':[['Mint revoked',True]],'holders':121,'names':['X'],'why':'w'}
 if __name__=='__main__': unittest.main()
