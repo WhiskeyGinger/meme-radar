@@ -252,7 +252,7 @@ GRAD_ON=os.environ.get('GRADUATES','on').lower()!='off'
 GRAD_AT=int(os.environ.get('GRAD_SCORE','60') or 60)              # alert at this score or more (0-100)
 GRAD_MIN_LIQ=float(os.environ.get('GRAD_MIN_LIQUIDITY','10000') or 10000)
 GRAD_MAX_CAP_LIQ=20        # owner 2026-12-24: a fresh graduate is normally worth 3-6x its liquidity; above 20x the market cap isn't real ($P27: $245M on $99.5K)
-BOOST_WAIT=6; GRAD_WINDOW=45; GRAD_LOOKUPS=2                       # minutes, minutes, deep lookups per minute
+BOOST_WAIT=6; GRAD_WINDOW=45; GRAD_HOLD=30; GRAD_LOOKUPS=2                       # minutes, minutes, deep lookups per minute
 GRAD_DEX='pumpswap'
 RC_FULL='https://api.rugcheck.xyz/v1/tokens/%s/report'            # the summary endpoint returns 400 for brand-new coins
 
@@ -539,10 +539,11 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
     """Judge tracked graduates once their BOOST window is over. Returns alerts posted."""
     clock=clock or (lambda: now)
     g=s.get('grads') or {}; posts=0
-    due=[(m,v) for m,v in g.items() if not v.get('done') and m not in s['alerted']
-         and dt.timedelta(minutes=BOOST_WAIT)<=now-dt.datetime.fromisoformat(v['born'])<=dt.timedelta(minutes=GRAD_WINDOW)]
+    window=lambda v: dt.timedelta(minutes=GRAD_WINDOW+(GRAD_HOLD if v.get('waiting') else 0))   # a coin that waits for Barkeep's check gets more time
+    due=[(m,v) for m,v in g.items() if not v.get('done') and m not in s['alerted'] and now.timestamp()>=(v.get('waiting') or 0)
+         and dt.timedelta(minutes=BOOST_WAIT)<=now-dt.datetime.fromisoformat(v['born'])<=window(v)]
     for m,v in g.items():
-        if not v.get('done') and now-dt.datetime.fromisoformat(v['born'])>dt.timedelta(minutes=GRAD_WINDOW): v['done']='expired'
+        if not v.get('done') and now-dt.datetime.fromisoformat(v['born'])>window(v): v['done']='expired'
     if not due: return 0
     due=due[:30]; inc='?include=base_token,dex'
     try: live={q['mint']:q for q in pools(fetch(GT+'pools/multi/'+','.join(v['pool'] for _,v in due)+inc))}
@@ -588,10 +589,12 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
         safety=dict(cache['facts'],checked_at=cache['at'],sell_share=share,would_block=would_block(cache['facts'],share),
                     smart_holders=smart_holders(cache['facts']))
         if safety['would_block']: log('graduate test filters would block',p['symbol'],safety['would_block'])
-        if bridge and not dry and not safety['would_block']:
+        if bridge and not dry and not safety['would_block'] and not v.get('waiting'):
             bridge.offer(p,sc,now,'graduate',bridge_growth)
+        say='ok' if quiet or dry else barkeep(p,now,fetch,launched or b.timestamp(),log)
+        if say=='wait': v['waiting']=max(now.timestamp()+240,(launched or b.timestamp())+SK.MIN_AGE); continue   # judged again with fresh numbers
         v['done']='traded'
-        if quiet or (not dry and barkeep_skip(p,now,fetch,launched or b.timestamp(),log)):   # overnight, or Barkeep's SKIP: practice trade, not posted
+        if quiet or say=='skip':                                    # overnight, or Barkeep's SKIP: practice trade, not posted
             t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety)
             shoen_open(s,t,p,cache,v,sc,fetch,now,True,log); continue
         if dry: log('WOULD ALERT GRADUATE',p['symbol'],sc); s['alerted'][m]=now.isoformat(); continue
@@ -712,13 +715,14 @@ def testing_label(e):
     return e
 
 SKIP_SEEN={}
-def barkeep_skip(p, now, fetch, launched, log):
-    """Would Barkeep say SKIP right now? Then the coin is not sent, only paper-traded in silence like overnight."""
-    at,ts=SKIP_SEEN.get(p['mint'],0),now.timestamp()
-    if 0<=ts-at<240: return True                                    # asked a moment ago: no new candle yet
-    why=SK.check(lambda: GC.candles(fetch(GT+'pools/%s/ohlcv/minute?aggregate=5&limit=144&currency=usd&token=%s'%(p['pool'],p['mint']))),now.timestamp(),launched,p['liq'])
-    if why: SKIP_SEEN[p['mint']]=ts; log('not sent, Barkeep says SKIP',p['symbol'],why)
-    return bool(why)
+def barkeep(p, now, fetch, launched, log):
+    """'ok' = send it, 'skip' = Barkeep would say SKIP (paper-traded in silence, like overnight), 'wait' = he has no verdict yet."""
+    seen,ts=SKIP_SEEN.get(p['mint']),now.timestamp()
+    if seen and 0<=ts-seen[0]<240: return seen[1]                    # asked a moment ago: no new candle yet
+    state,why=SK.judge(lambda: GC.candles(fetch(GT+'pools/%s/ohlcv/minute?aggregate=5&limit=144&currency=usd&token=%s'%(p['pool'],p['mint']))),ts,launched,p['liq'] or None)
+    if len(SKIP_SEEN)>500: SKIP_SEEN.clear()
+    if state!='ok': SKIP_SEEN[p['mint']]=(ts,state); log('not sent, Barkeep says '+(why or 'wait'),p['symbol'])
+    return state
 def member_send(p, mid=None, picture=None): return GC.send(GRAD_HOOK,p,mid,picture)
 
 def member_bars(t, fetch):
@@ -1410,7 +1414,9 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
             continue
         if bridge and not dry:
             bridge.offer(p,sc,now,'radar',bridge_growth.get(p['mint']))
-        if sc<ALERT_AT or quiet or (not dry and not on_curve(p) and barkeep_skip(p,now,fetch,p['born'].timestamp() if p.get('born') else None,log)):   # near miss, overnight or Barkeep's SKIP: practice trade, never posted
+        say='ok' if sc<ALERT_AT or quiet or dry else barkeep(p,now,fetch,p['born'].timestamp() if p.get('born') else None,log)
+        if say=='wait': continue                                          # no verdict yet: asked again while it stays a candidate
+        if sc<ALERT_AT or quiet or say=='skip':                           # near miss, overnight or Barkeep's SKIP: practice trade, never posted
             if sc>=PRACTICE_AT and not any(t['mint']==p['mint'] and t.get('practice') for t in s['trades']):
                 open_practice(s,p,now,fetch,clock,score_=sc)
             continue

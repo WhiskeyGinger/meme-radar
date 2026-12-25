@@ -1,6 +1,6 @@
 """A coin Barkeep rates SKIP is not sent (owner 2026-12-24). Same rule as skip-gate.mjs in whisk3y-ultimate-meme, read from 5-minute candles:
 SKIP = liquidity under $8K, the last run failed under its 0.786 line, or no run that doubled. The scanner's own RugCheck comes before this.
-No verdict (under 30 minutes old, fewer than 4 candles, old candles, any error) never stops a call. Off switch: SKIP_GATE=off.
+No verdict yet (under 30 minutes old, fewer than 4 candles, old candles, any error): the coin waits for one. Off switch: SKIP_GATE=off.
 """
 import os
 BAR,MIN_RUN,TOP,BOTTOM,ABOVE,BOUNCE,STOP,BUFFER,MAX_BARS,MIN_LIQ,MIN_AGE=300,2,.5,.65,.05,.05,.786,.02,24,8000,30*60
@@ -35,8 +35,14 @@ def reason(bars, now, born=None, liq=None):
     if trade or (last is not None and len(bars)-1-last<=2) or hi>=lo*MIN_RUN: return None
     return 'run_failed' if broke else 'no_run'
 
-def check(read, now, born=None, liq=None):
-    """read() gives the candles. Never raises: trouble never stops a call."""
-    if not enabled() or (born and now<born+MIN_AGE): return None
-    try: return reason(read(),now,born,liq)
-    except Exception: return None
+def judge(read, now, born=None, liq=None):
+    """('skip', why) = do not send, ('ok', None) = send, ('wait', None) = no verdict yet, so it waits (owner 2026-12-24). read() gives the
+    candles. Never raises: no answer is not a yes. SKIP_HOLD=off sends unchecked coins again."""
+    wait=('ok' if os.environ.get('SKIP_HOLD','on').lower()=='off' else 'wait',None)
+    if not enabled(): return 'ok',None
+    if born and now<born+MIN_AGE: return wait
+    try: bars=read()[-144:]
+    except Exception: return wait
+    if len(bars)<4 or now-bars[-1][0]>25*60 or now<(born or bars[0][0])+MIN_AGE: return wait
+    why=reason(bars,now,born,liq)
+    return ('skip',why) if why else ('ok',None)
