@@ -13,6 +13,12 @@ def discovery(url):
     if 'trending' in url: return {'data':[pool('PX','MX','FROG')],'included':[tok('MX','FROG')]} if url.endswith('base_token') else {'data':[]}
     return None
 
+_HOLD=None
+def setUpModule():      # these tests are about everything else: a coin without candles is sent (test_skipgate.py tests the hold)
+    global _HOLD; import os; _HOLD=os.environ.get('SKIP_HOLD'); os.environ['SKIP_HOLD']='off'; __import__('radar').SKIP_SEEN.clear()
+def tearDownModule():
+    import os; os.environ.pop('SKIP_HOLD',None)
+
 class Pacing(unittest.TestCase):
     def test_pacer_keeps_under_the_limit(self):
         now=[0.0]; slept=[]

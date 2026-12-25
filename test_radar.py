@@ -20,6 +20,12 @@ def zero_costs(tc):
 
 SAFE={'risks':[{'name':'Mutable metadata','level':'warn'}],'score':101,'lpLockedPct':100}
 
+_HOLD=None
+def setUpModule():      # these tests are about everything else: a coin without candles is sent (test_skipgate.py tests the hold)
+    global _HOLD; import os; _HOLD=os.environ.get('SKIP_HOLD'); os.environ['SKIP_HOLD']='off'; __import__('radar').SKIP_SEEN.clear()
+def tearDownModule():
+    import os; os.environ.pop('SKIP_HOLD',None)
+
 class Radar(unittest.TestCase):
     def test_pools_and_safety(self):
         ps=R.pools({'data':[pool('P1','M1','FROG')],'included':[tok('M1','FROG')]})
@@ -358,9 +364,13 @@ class Graduates(unittest.TestCase):
         s,n,sent,_=self.run_flow(quiet=True)
         self.assertEqual((n,sent),(0,[])); self.assertTrue(any(t['practice'] and t['strategy']=='graduate' for t in s['trades']))
     def test_a_skip_is_not_sent_but_still_tested(self):
-        R.SKIP_SEEN.clear(); old=R.SK.check; R.SK.check=lambda *a: 'no_run'; self.addCleanup(setattr,R.SK,'check',old); self.addCleanup(R.SKIP_SEEN.clear)
+        R.SKIP_SEEN.clear(); old=R.SK.judge; R.SK.judge=lambda *a: ('skip','no_run'); self.addCleanup(setattr,R.SK,'judge',old); self.addCleanup(R.SKIP_SEEN.clear)
         s,n,sent,_=self.run_flow()
         self.assertEqual((n,sent),(0,[])); self.assertTrue(any(t['practice'] and t['strategy']=='graduate' for t in s['trades']))
+    def test_an_unchecked_coin_waits_and_nothing_is_traded_yet(self):
+        R.SKIP_SEEN.clear(); old=R.SK.judge; R.SK.judge=lambda *a: ('wait',None); self.addCleanup(setattr,R.SK,'judge',old); self.addCleanup(R.SKIP_SEEN.clear)
+        s,n,sent,_=self.run_flow(); g=s['grads']['Gpump']
+        self.assertEqual((n,sent,s['trades']),(0,[],[])); self.assertFalse(g.get('done')); self.assertGreater(g['waiting'],NOW.timestamp())
     def test_sell_and_board_show_graduates(self):
         s={'trades':[]}; t=R.open_trade(s,{'mint':'M','pool':'P','symbol':'G','price':1.0},NOW,strategy='graduate')
         R.update_trade(t,0.6,NOW+dt.timedelta(hours=1)); e=R.sell_embed(t,NOW+dt.timedelta(hours=1),s)   # a v1 trade finishing
