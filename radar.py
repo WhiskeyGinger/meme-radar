@@ -507,14 +507,19 @@ GRAD_MAX_TRADES=int(os.environ.get('GRAD_MAX_TRADES','5000') or 5000)
 # The owner's filter sheet, "Post-Migration" column (2026-12-25, "exactly the way it was pasted"). Free parts only: bundle, sniper, funding and
 # wallet-age checks need the chain reader in whisk3y-ultimate-meme (chain-trace.mjs). An unknown number fails. Off switch: GRAD_SHEET=off.
 GRAD_SHEET=os.environ.get('GRAD_SHEET','on').lower()!='off'
-SHEET={'dev':0.1,'top10':20,'insiders':5,'liq':15000,'holders':250,'buys_m5':150}
-def sheet_fails(facts, liq, buys_m5):
+# Scanner sheet, bucket C (owner, same day): 10 minutes to 4 hours after graduation, cap $80K to $1M, $25K+ volume and 55 %+ buys in 5 minutes, top 10
+# at most 18 % (stricter than the first sheet's 20). DexScreener has no buy volume, so the 55 % is of the number of trades. The LP burn is checked before.
+SHEET={'dev':0.1,'top10':18,'insiders':5,'liq':15000,'holders':250,'buys_m5':150,'age':(10,240),'cap':(80000,1000000),'vol_m5':25000,'buy_ratio':0.55}
+def sheet_fails(facts, liq, buys_m5, sells_m5=None, vol_m5=None, cap=None, age_min=None):
     n=lambda k: facts.get(k) if isinstance(facts.get(k),(int,float)) else None
     over=lambda v,m: v is None or v>m
     under=lambda v,m: v is None or v<m
+    out=lambda v,b: v is None or not b[0]<=v<=b[1]
+    ratio=buys_m5/(buys_m5+sells_m5) if buys_m5 is not None and sells_m5 is not None and buys_m5+sells_m5>0 else None
     return [k for k,bad in (('sheet_dev',over(n('creator_pct'),SHEET['dev'])),('sheet_top10',over(n('top10'),SHEET['top10'])),('sheet_insiders',over(n('insider_pct'),SHEET['insiders'])),
-                            ('sheet_liquidity',under(liq,SHEET['liq'])),('sheet_holders',under(n('holders'),SHEET['holders'])),('sheet_buys',under(buys_m5,SHEET['buys_m5']))) if bad]
-def grad_rules(mint, fetch, facts=None, liq=None):
+                            ('sheet_liquidity',under(liq,SHEET['liq'])),('sheet_holders',under(n('holders'),SHEET['holders'])),('sheet_buys',under(buys_m5,SHEET['buys_m5'])),('sheet_age',out(age_min,SHEET['age'])),('sheet_cap',out(cap,SHEET['cap'])),
+                            ('sheet_volume',under(vol_m5,SHEET['vol_m5'])),('sheet_buy_ratio',under(ratio,SHEET['buy_ratio']))) if bad]
+def grad_rules(mint, fetch, facts=None, liq=None, cap=None, age_min=None):
     """{'fails': [...], 'x': bool, 'trades_h1': n}, or None when DexScreener gave no answer (the coin waits)."""
     pr=dex_pair(mint,None if fetch is get or getattr(fetch,'live',False) else fetch)
     if not pr: return None
@@ -522,8 +527,8 @@ def grad_rules(mint, fetch, facts=None, liq=None):
     if h.get('buys') is None or h.get('sells') is None: return None
     x=any(isinstance(q,dict) and q.get('type')=='twitter' and q.get('url') for q in (pr.get('info') or {}).get('socials') or [])
     n=int(num(h['buys'])+num(h['sells']))
-    m5=((pr.get('txns') or {}).get('m5') or {}).get('buys')
-    return {'fails':([] if x else ['no_x'])+(['too_busy'] if n>GRAD_MAX_TRADES else [])+(sheet_fails(facts,liq,m5) if GRAD_SHEET and facts is not None else []),'x':x,'trades_h1':n}
+    t5=(pr.get('txns') or {}).get('m5') or {}; v5=(pr.get('volume') or {}).get('m5')
+    return {'fails':([] if x else ['no_x'])+(['too_busy'] if n>GRAD_MAX_TRADES else [])+(sheet_fails(facts,liq,t5.get('buys'),t5.get('sells'),v5,cap,age_min) if GRAD_SHEET and facts is not None else []),'x':x,'trades_h1':n}
 
 def rules_report(s):
     """Do the rules work? Finished graduate trades since they started: coins that passed vs coins they kept from members."""
@@ -633,7 +638,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
             bridge.offer(p,sc,now,'graduate',bridge_growth)
         say='ok' if quiet or dry else barkeep(p,now,fetch,launched or b.timestamp(),log)
         if say=='wait': v['waiting']=max(now.timestamp()+240,(launched or b.timestamp())+SK.MIN_AGE); continue   # judged again with fresh numbers
-        rules=grad_rules(m,fetch,cache['facts'],p['liq']) if GRAD_RULES else {'fails':[],'off':True}
+        rules=grad_rules(m,fetch,cache['facts'],p['liq'],p['mcap'],(now-b).total_seconds()/60) if GRAD_RULES else {'fails':[],'off':True}
         if rules is None: v['waiting']=now.timestamp()+60; log('graduate waits, no DexScreener answer',p['symbol']); continue   # no answer is not a yes
         rules['barkeep']=say
         if rules['fails']: log('not sent, graduate rules:',p['symbol'],rules)
