@@ -1,0 +1,23 @@
+name: Reword old Graduates posts
+# One-time job (owner approved 2026-12-24): BUY / SELL posts in #graduates become CALLED / RESULT cards. Edits only, no new posts, no deletes.
+on:
+  workflow_dispatch:
+    inputs:
+      max:
+        description: how many posts to edit at most
+        default: "2"
+permissions:
+  contents: read
+concurrency:
+  group: reword
+jobs:
+  reword:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: node --test reword.test.mjs
+      - run: node reword.mjs run
+        env:
+          HOOK: ${{ secrets.DISCORD_GRADUATES_WEBHOOK }}
+          MAX: ${{ inputs.max }}

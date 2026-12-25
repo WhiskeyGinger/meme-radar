@@ -14,6 +14,7 @@ import missed as MS                                              # 🕳️ silen
 import lab as L                                                   # 🧪 strategy lab: silent side-by-side sell strategies, see lab.py
 import botsim as B                                               # bot dry run: read-only quotes, see botsim.py
 import gradcard as GC
+import skipgate as SK
 import smart_feed as SF                                         # 🧠 smart trades feed: listed wallets' buys/sells, see smart_feed.py
 import pumpfeed as PF                                          # 📰 pump feed: followed callers' Pump.fun posts, see pumpfeed.py
 import calls as CALLS                                           # 📣 call check: pinned wallets' sells and Pump.fun callouts, see calls.py
@@ -602,7 +603,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
             if dry: log('WOULD SKIP GRADUATE (score %d, bar %d)'%(sc,GRAD_MAX),p['symbol']); continue
             t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety,over_bar=True)
             log('graduate over the score bar: practice only',p['symbol'],sc); continue
-        if quiet:                                                   # overnight: practice trade, not posted
+        if quiet or (not dry and barkeep_skip(p,now,fetch,launched or b.timestamp(),log)):   # overnight, or Barkeep's SKIP: practice trade, not posted
             t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety)
             shoen_open(s,t,p,cache,v,sc,fetch,now,True,log); continue
         if dry: log('WOULD ALERT GRADUATE',p['symbol'],sc); s['alerted'][m]=now.isoformat(); continue
@@ -722,6 +723,14 @@ def testing_label(e):
     if TESTING_NOTE not in f: e['footer']={**(e.get('footer') or {}),'text':(TESTING_NOTE+(' · '+f if f else ''))[:2048]}
     return e
 
+SKIP_SEEN={}
+def barkeep_skip(p, now, fetch, launched, log):
+    """Would Barkeep say SKIP right now? Then the coin is not sent, only paper-traded in silence like overnight."""
+    at,ts=SKIP_SEEN.get(p['mint'],0),now.timestamp()
+    if 0<=ts-at<240: return True                                    # asked a moment ago: no new candle yet
+    why=SK.check(lambda: GC.candles(fetch(GT+'pools/%s/ohlcv/minute?aggregate=5&limit=144&currency=usd&token=%s'%(p['pool'],p['mint']))),now.timestamp(),launched,p['liq'])
+    if why: SKIP_SEEN[p['mint']]=ts; log('not sent, Barkeep says SKIP',p['symbol'],why)
+    return bool(why)
 def member_send(p, mid=None, picture=None): return GC.send(GRAD_HOOK,p,mid,picture)
 
 def member_bars(t, fetch):
@@ -1415,7 +1424,7 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
             continue
         if bridge and not dry:
             bridge.offer(p,sc,now,'radar',bridge_growth.get(p['mint']))
-        if sc<ALERT_AT or quiet:                                          # near miss (or overnight): practice trade, never posted
+        if sc<ALERT_AT or quiet or (not dry and not on_curve(p) and barkeep_skip(p,now,fetch,p['born'].timestamp() if p.get('born') else None,log)):   # near miss, overnight or Barkeep's SKIP: practice trade, never posted
             if sc>=PRACTICE_AT and not any(t['mint']==p['mint'] and t.get('practice') for t in s['trades']):
                 open_practice(s,p,now,fetch,clock,score_=sc)
             continue

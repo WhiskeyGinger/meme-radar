@@ -10,9 +10,6 @@ class Resp(io.BytesIO):
     def __enter__(s): return s
     def __exit__(s,*a): return False
 class T_(unittest.TestCase):
-    def test_run(self):
-        self.assertEqual(G.find_run(mk([1,1.4,2,1.7])),[1,2]); self.assertEqual(G.find_run(mk([1,2,1.1,1,1.5,2.6,2.3])),[1,2.6])
-        self.assertEqual(G.find_run(mk([1,2,1.1,1.12])),[1,2]); self.assertIsNone(G.find_run(mk([1,1.1,1.05])))
     def test_candles(self):
         d={'data':{'attributes':{'ohlcv_list':[[600,1,2,1,2,5],[300,1,1,1,1,5],[900,1,0,1,1,5],None,['x']]}}}
         self.assertEqual([b[0] for b in G.candles(d)],[300,600]); self.assertEqual(G.candles(None),[]); self.assertEqual(G.candles({}),[])
@@ -22,13 +19,18 @@ class T_(unittest.TestCase):
             for c in ([1,1.4,2,1.7,1.5],[1,1.05,1.02,1.04,1.05]): self.assertEqual(G.chart(dict(v(),at=1200),mk(c),2000,(1800,1.6)),'/x.png')
         finally: F.draw=old
         for h in got: self.assertIn('CALLED',h); self.assertIn('ENDED',h); self.assertNotRegex(h,r'\b(BUY|SELL|SOLD|SKIP)\b')
-        self.assertIn('0.618',got[0]); self.assertNotIn('0.618',got[1]); self.assertIsNone(G.chart(v(),mk([1,2,3]),T))
+        self.assertIn('>high<',got[0]); [self.assertNotIn(k,g) for g in got for k in ('0.618','0.786','gold<')]; self.assertIsNone(G.chart(v(),mk([1,2,3]),T))
     def test_young_coin_shows_start_time(self):
         s=json.dumps(G.call_card(v(10),T)); self.assertIn('Starts <t:%d:R>'%(T+1200),s); self.assertEqual(G.wait_s(v(10),T),1200)
         self.assertEqual((G.wait_s(v(),T),G.wait_s(v(),T+7200)),(900,3600))
+    def test_ended_call_does_not_promise_a_chart(self):
+        over={'move':0.7,'reason':'reached the +50% target'}
+        for x in (v(10),v(60)):   # ended before and after the coin was 30 minutes old
+            s=json.dumps(G.call_card(x,T,None,None,over)); self.assertIn('RESULT',s); self.assertNotIn('**CHART**',s); self.assertIn('**CHART**',json.dumps(G.call_card(x,T)))
+        self.assertIn('attachment://fib.png',json.dumps(G.call_card(v(),T,None,'/x.png',over)))
     def test_card_is_a_container_with_every_part(self):
         p=G.call_card(v(),T,1.8,'/x.png'); s=json.dumps(p,ensure_ascii=False); self.assertEqual(p['flags'],1<<15); self.assertNotIn('embeds',p); self.assertEqual(p['components'][0]['type'],17)
-        for k in ('CALLED','EVIDENCE','MARKET','SAFETY','PRICE SINCE CALL','+20.0%','attachment://fib.png','CA: `Mpump`','DexScreener','Testing'): self.assertIn(k,s)
+        for k in ('CALLED','EVIDENCE','MARKET','SAFETY','PRICE SINCE CALL','+20.0%','attachment://fib.png','CA: `Mpump`','Live chart','Testing'): self.assertIn(k,s)
         self.assertNotIn('<@1>',s); self.assertLessEqual(len(p['components'][0]['components']),30)
     def test_send_never_posts_twice(self):
         f=tempfile.NamedTemporaryFile(suffix='.png'); f.write(b'PNG'); f.flush(); n=[]
@@ -43,4 +45,14 @@ class T_(unittest.TestCase):
         log=[]; post=lambda p,mid,pic: log.append(pic) or not pic
         self.assertTrue(G.deliver(post,lambda q:{},'/x','5')); self.assertEqual(log,['/x',None])
         log.clear(); G.deliver(lambda p,m,pic: log.append(pic),lambda q:{},'/x'); self.assertEqual(log,['/x'])
+class FastRiser(unittest.TestCase):
+    V={'mint':'M'*40+'pump','pool':'P'*43,'symbol':'X','price':1e-4,'mcap':1e5,'liq':2e4,'at':1798137645,'born':1798137000,'score':87,'age':6,'held':2.844,'buyers':700,'share':58,'vol':9e4,'checks':[['Mint revoked',True]],'holders':1210,'names':['X'],'why':'why'}
+    def test_note_only_on_open_calls_that_ran(self):
+        import json
+        j=lambda **k: json.dumps(G.call_card({**self.V,**k.pop('v',{})},1798137645,**k),ensure_ascii=False)
+        self.assertIn('already up 184% since it left Pump.fun',j()); self.assertIn('already up 50%',j(v={'held':1.5}))
+        for held in (1.49,0,None): self.assertNotIn('FAST RISER',j(v={'held':held}))
+        self.assertIn('over 1,000%',j(v={'held':40})); self.assertNotIn('FAST RISER',j(over={'move':-.6,'reason':'fell'}))
+        self.assertNotRegex(j(),r'\\b(BUY|SELL)\\b')
+
 if __name__=='__main__': unittest.main()

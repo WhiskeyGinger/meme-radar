@@ -1,4 +1,4 @@
-"""🎓 Graduates members channel: one neutral calling card per coin with the Fib chart, and one result post (owner 2026-12-24).
+"""🎓 Graduates members channel: one neutral calling card per coin with a price chart, and one result post (owner 2026-12-24).
 
 Members never read BUY, SELL or SKIP: a card says CALLED, later RESULT. The paper trade behind it (radar.py) is untouched, and every
 result is posted, losses too. The call goes out first and the chart is added right after, so a picture never delays a call. Candles come
@@ -7,7 +7,7 @@ from GeckoTerminal, which the scanner reads anyway. Coins under 30 minutes old s
 import datetime as dt, json, time, urllib.error, urllib.request
 import cardkit as K, fibchart as F
 
-MIN_AGE=30*60; MIN_RUN=1.25; NAME='fib.png'; LINE={'type':14}
+MIN_AGE=30*60; NAME='fib.png'; LINE={'type':14}
 WHO={'username':'Odds & Ends · Graduates','avatar_url':'https://raw.githubusercontent.com/WhiskeyGinger/prediction-contest/main/brand/avatars/frog.png'}
 TESTING='🧪 Testing: these calls are still being tested and have lost money on paper so far. Research only, not advice.'
 ENDED={'take_profit':'reached the +%g%% target','stop_loss':'fell to the −%g%% limit','time_limit':'reached the %g hour limit'}
@@ -16,17 +16,6 @@ def text(x): return {'type':10,'content':x}
 def clean(x, n=20): return ''.join(c for c in str(x or '') if c.isprintable() and c not in '`*_~|<>@[]()#\\')[:n] or '?'
 def pct(x): return '%s%.1f%%'%('+' if x>=0 else '−',abs(x)*100)
 def money(x): return '%s$%.2f'%('+' if x>=0 else '−',abs(x))
-
-def find_run(bars):
-    """The run the levels sit on: (low, top) or None. A fall through 0.786 or a new low ends a run (same rule as the other call cards)."""
-    r=failed=None
-    for t,o,h,l,c in bars:
-        for p in ((o,l,h,c) if c>=o else (o,h,l,c)):
-            big=r and r[1]>=r[0]*MIN_RUN
-            if r is None or p<r[0]: failed=r if big else failed; r=[p,p]
-            elif p>r[1]: r[1]=p
-            elif big and p<F.level(r[0],r[1],0.786): failed=r; r=[p,p]
-    return r if r and r[1]>=r[0]*MIN_RUN else failed
 
 def candles(data):
     """GeckoTerminal ohlcv answer -> [[start, open, high, low, close]], oldest first, sane rows only."""
@@ -41,18 +30,18 @@ def chart(v, bars, now, end=None):
     """Picture path or None. end = (unix time, price) once the call is over."""
     bars=bars[-84:]
     if len(bars)<4: return None
-    run=find_run(bars); lo,hi=run or (min(b[3] for b in bars),max(b[2] for b in bars))
-    return F.draw(clean(v['symbol']),bars,lo,hi,v['mcap']/v['price'] if v['price'] and v['mcap'] else 0,buy=(v['at'],v['price']),sell=end,names=('CALLED','ENDED'),fib=bool(run),
-                  title='GRADUATES',foot='Research only · not a buy signal' if run else 'No clear run yet, so no Fib levels',pill='RESULT' if end else 'TESTING',name=NAME)
+    lo,hi=min(b[3] for b in bars),max(b[2] for b in bars)          # no Fib levels since 2026-12-25 (owner): candles, high and low
+    return F.draw(clean(v['symbol']),bars,lo,hi,v['mcap']/v['price'] if v['price'] and v['mcap'] else 0,buy=(v['at'],v['price']),sell=end,names=('CALLED','ENDED'),fib=False,
+                  title='GRADUATES',foot='Research only · not a buy signal',pill='RESULT' if end else 'TESTING',name=NAME)
 
 def ready(v): return v['born']+MIN_AGE
 def chart_part(v, now, picture):
-    if picture: return {'type':12,'items':[{'media':{'url':'attachment://'+NAME},'description':'5-minute chart with Fibonacci levels'}]}
-    if now<ready(v): return text('**FIB CHART**\nStarts <t:%d:R>, once the coin is 30 minutes old.'%ready(v))
-    return text('**FIB CHART**\nThe chart is added here as soon as there is enough price history.')
+    if picture: return {'type':12,'items':[{'media':{'url':'attachment://'+NAME},'description':'5-minute price chart'}]}
+    if now<ready(v): return text('**CHART**\nStarts <t:%d:R>, once the coin is 30 minutes old.'%ready(v))
+    return text('**CHART**\nThe chart is added here as soon as there is enough price history.')
 
 def links(v): return {'type':1,'components':[{'type':2,'style':5,'label':a,'url':b} for a,b in (('Pump.fun','https://pump.fun/coin/'+v['mint']),
-    ('DexScreener','https://dexscreener.com/solana/'+v['pool']),('RugCheck','https://rugcheck.xyz/tokens/'+v['mint']))]}
+    ('📈 Live chart','https://dexscreener.com/solana/'+v['pool']),('RugCheck','https://rugcheck.xyz/tokens/'+v['mint']))]}
 def frame(color, parts, ping=''):
     inner=[p for p in parts if p is not None]
     top=[text('<@&%s>'%ping)] if ping else []
@@ -63,17 +52,25 @@ def facts(p, sc, held, age_min, checks, holders, names, born, now, why):
     return {'mint':p['mint'],'pool':p['pool'],'symbol':p['symbol'],'price':p['price'],'mcap':p['mcap'],'liq':p['liq'],'at':int(now.timestamp()),'born':int(born),'score':sc,'age':age_min,'held':held,
             'buyers':p['buyers15'],'share':round(100*p['buys15']/max(1,p['buys15']+p['sells15'])),'vol':p['vol15'],'checks':[[t,bool(ok)] for t,ok in checks],'holders':holders,'names':list(names or []),'why':why}
 
+RISER=1.5
+def riser(v):
+    """Fast-riser note for members (owner 2026-12-24). In the coin census, new coins already up 50 %+ lost half their value more often. A risk note, never a signal."""
+    if not v.get('held') or v['held']<RISER: return None
+    p=100*(v['held']-1)
+    return text('⚠️ **FAST RISER** · already up %s since it left Pump.fun\n-# Coins that already ran this far lost half their value much more often in our own tests. A risk note, not a signal.'%('over 1,000%' if p>=1000 else '%.0f%%'%p))
+
 def call_card(v, now, last=None, picture=None, over=None, ping='', testing=True):
     """over = {'move','reason'} when the call has ended."""
     move=over['move'] if over else (last/v['price']-1 if last and v['price'] else None)
     return frame(0x5865F2 if not over else 0x2EC27E if move>=0 else 0xF23F43,[
         text('-# ODDS & ENDS · GRADUATES\n## 🎓 $%s · %s'%(clean(v['symbol']),'RESULT '+pct(move) if over else 'CALLED')),
         text('Left Pump.fun **%d min** before the call · called <t:%d:R>'%(v['age'],v['at'])),
-        chart_part(v,now,picture),LINE,
+        chart_part(v,now,picture) if picture or not over else None,LINE,   # an ended call is never redrawn, so it must not promise a chart
         text('**EVIDENCE**\nScore **%d**/100 · last 15 min: %d buyers · %d%% buys · volume %s%s'%(v['score'],v['buyers'],v['share'],F.usd(v['vol']),
              '\nPrice vs graduation: **%s**'%pct(v['held']-1) if v['held'] else '')),
         text('**MARKET**\nMarket cap at call: **%s** · Liquidity: %s%s'%(F.usd(v['mcap']),F.usd(v['liq']),' · %s holders'%f"{v['holders']:,}" if v['holders'] else '')),
         text('**SAFETY**\n'+' · '.join(('✅ ' if ok else '⚠️ ')+t for t,ok in v['checks'])+'\n🔗 '+(', '.join(v['names']) or 'no socials listed')),LINE,
+        riser(v) if not over else None,
         text(v['why']),
         text('**PRICE SINCE CALL**\n'+('**%s**'%pct(move) if move is not None else 'Just called')+(' · ended: '+over['reason'] if over else ' · checked <t:%d:R>'%int(now) if move is not None else '')),LINE,
         text('CA: `%s`'%v['mint']),links(v),text('-# '+(TESTING if testing else 'Very high risk. Research only, not advice.'))],ping)

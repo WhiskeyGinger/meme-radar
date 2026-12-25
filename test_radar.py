@@ -357,6 +357,10 @@ class Graduates(unittest.TestCase):
     def test_overnight_graduates_are_practice(self):
         s,n,sent,_=self.run_flow(quiet=True)
         self.assertEqual((n,sent),(0,[])); self.assertTrue(any(t['practice'] and t['strategy']=='graduate' for t in s['trades']))
+    def test_a_skip_is_not_sent_but_still_tested(self):
+        R.SKIP_SEEN.clear(); old=R.SK.check; R.SK.check=lambda *a: 'no_run'; self.addCleanup(setattr,R.SK,'check',old); self.addCleanup(R.SKIP_SEEN.clear)
+        s,n,sent,_=self.run_flow()
+        self.assertEqual((n,sent),(0,[])); self.assertTrue(any(t['practice'] and t['strategy']=='graduate' for t in s['trades']))
     def test_sell_and_board_show_graduates(self):
         s={'trades':[]}; t=R.open_trade(s,{'mint':'M','pool':'P','symbol':'G','price':1.0},NOW,strategy='graduate')
         R.update_trade(t,0.6,NOW+dt.timedelta(hours=1)); e=R.sell_embed(t,NOW+dt.timedelta(hours=1),s)   # a v1 trade finishing

@@ -7,7 +7,7 @@ image = attachment://<name>. Any failure (no Chrome, render error, upload refuse
 caller sends its normal text message instead. Alerts are never lost because of a picture. No logos or trademarks of
 other companies are drawn; only text, colors and, where the source provides one, its own promo image.
 """
-import html, json, os, shutil, subprocess, tempfile, time, urllib.error, urllib.request, uuid
+import base64, html, json, os, shutil, subprocess, tempfile, time, urllib.error, urllib.request, uuid
 from pathlib import Path
 
 W, H = 1000, 560
@@ -87,11 +87,18 @@ body{font-family:Inter,"Helvetica Neue",Arial,"Liberation Sans","DejaVu Sans",sa
 .foot>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 '''
 
+def barkeep():
+    """CSS that puts the owner's Barkeep picture faintly behind the card's content (2026-12-24); '' when the file is missing."""
+    try: d = base64.b64encode((Path(__file__).resolve().parent / 'brand' / 'barkeep-faint.webp').read_bytes()).decode()
+    except OSError: return ''
+    return ('.card:before{background:url(data:image/webp;base64,%s) center 58%%/auto 82%% no-repeat,'
+            'repeating-linear-gradient(135deg,rgba(139,255,46,.035) 0 2px,transparent 2px 16px)}.tile{background:rgba(20,26,18,.8)}') % d
+
 def page(body, tag, pill='', bg=None, height=H, foot_left='', foot_right='Not financial advice'):
     """A full card: brand header (Whisk3y's W3 mark, wordmark, `tag`, `pill`), then `body` (already-escaped HTML), then a
     footer: `foot_left` and `foot_right` joined on the left, Whisk3y's signature stamp on the right."""
     bg = bg or INK
-    css = CSS % dict(green=GREEN, gold=GOLD, ink=INK, muted=MUTED, ember=EMBER, w=W, h=height, bg=bg) + SIGN_CSS
+    css = CSS % dict(green=GREEN, gold=GOLD, ink=INK, muted=MUTED, ember=EMBER, w=W, h=height, bg=bg) + SIGN_CSS + barkeep()
     pill_html = '<div class="pill m">%s</div>' % esc(pill) if pill else ''
     note = ' · '.join(x for x in (str(foot_left or ''), str(foot_right or '')) if x)
     return ('<!doctype html><html><head><meta charset="utf-8"><style>%s</style></head><body><div class="card">'
