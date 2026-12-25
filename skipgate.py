@@ -1,0 +1,42 @@
+"""A coin Barkeep rates SKIP is not sent (owner 2026-12-24). Same rule as skip-gate.mjs in whisk3y-ultimate-meme, read from 5-minute candles:
+SKIP = liquidity under $8K, the last run failed under its 0.786 line, or no run that doubled. The scanner's own RugCheck comes before this.
+No verdict (under 30 minutes old, fewer than 4 candles, old candles, any error) never stops a call. Off switch: SKIP_GATE=off.
+"""
+import os
+BAR,MIN_RUN,TOP,BOTTOM,ABOVE,BOUNCE,STOP,BUFFER,MAX_BARS,MIN_LIQ,MIN_AGE=300,2,.5,.65,.05,.05,.786,.02,24,8000,30*60
+def enabled(): return os.environ.get('SKIP_GATE','on').lower()!='off'
+def level(lo,hi,x): return hi-x*(hi-lo)
+
+def walk(bars, now):
+    """Each candle is judged only from what was known when it closed. Returns the current run, an open setup, the last one, a broken run."""
+    lo=hi=dip=trade=last=broke=None
+    def see(p):
+        nonlocal lo,hi,dip,broke
+        if lo is None or p<lo: lo=hi=p; dip=None; return
+        if p>hi: hi=p; dip=None; return
+        if hi<lo*MIN_RUN: return
+        if p<level(lo,hi,STOP): broke=True; lo=hi=p; dip=None; return
+        if p<=level(lo,hi,TOP): dip=p if dip is None else min(dip,p)
+    for i,(t,o,h,l,c) in enumerate(bars):
+        closed=t+BAR<=now
+        if trade and (l<=trade['stop'] or h>=trade['target'] or (closed and i-trade['i']>=MAX_BARS)): last=i; trade=None
+        for p in ((o,l,h,c) if c>=o else (o,h,l,c)): see(p)
+        if not closed or trade or dip is None or last==i: continue
+        back=(hi-c)/(hi-lo)
+        if TOP-ABOVE<=back<=BOTTOM and c>=dip*(1+BOUNCE) and c>o: trade={'i':i,'target':hi,'stop':level(lo,hi,STOP)*(1-BUFFER)}
+    return lo,hi,trade,last,broke
+
+def reason(bars, now, born=None, liq=None):
+    """bars: [[start, open, high, low, close]] oldest first, seconds. The reason not to send it, or None."""
+    bars=bars[-144:]
+    if len(bars)<4 or now-bars[-1][0]>25*60 or now<(born or bars[0][0])+MIN_AGE: return None
+    if liq is not None and liq<MIN_LIQ: return 'thin'
+    lo,hi,trade,last,broke=walk(bars,now)
+    if trade or (last is not None and len(bars)-1-last<=2) or hi>=lo*MIN_RUN: return None
+    return 'run_failed' if broke else 'no_run'
+
+def check(read, now, born=None, liq=None):
+    """read() gives the candles. Never raises: trouble never stops a call."""
+    if not enabled() or (born and now<born+MIN_AGE): return None
+    try: return reason(read(),now,born,liq)
+    except Exception: return None
