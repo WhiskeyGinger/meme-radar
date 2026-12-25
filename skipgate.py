@@ -1,5 +1,5 @@
 """A coin Barkeep rates SKIP is not sent (owner 2026-12-24). Same rule as skip-gate.mjs in whisk3y-ultimate-meme, read from 5-minute candles:
-SKIP = liquidity under $8K, the last run failed under its 0.786 line, or no run that doubled. The scanner's own RugCheck comes before this.
+SKIP = liquidity under $8K. The two run rules (failed run, no run that doubled) stop no call since 2026-12-25 (owner's yes); the sheets decide. The scanner's own RugCheck comes before this.
 No verdict yet (under 30 minutes old, fewer than 4 candles, old candles, any error): the coin waits for one. Off switch: SKIP_GATE=off.
 """
 import os
@@ -45,4 +45,4 @@ def judge(read, now, born=None, liq=None):
     except Exception: return wait
     if len(bars)<4 or now-bars[-1][0]>25*60 or now<(born or bars[0][0])+MIN_AGE: return wait
     why=reason(bars,now,born,liq)
-    return ('skip',why) if why else ('ok',None)
+    return ('skip',why) if why=='thin' else ('ok',None)
