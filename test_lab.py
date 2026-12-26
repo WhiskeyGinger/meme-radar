@@ -150,6 +150,10 @@ class BuyRules(unittest.TestCase):
         self.assertEqual(t['lab']['pos']['hh_no90'].get('skipped'),'buy_rule'); self.assertEqual(r['half_hour'][1],'take_profit')
         t=trade(score=89); r=run(t,[(0.1,1.6)]); self.assertEqual(r['hh_no90'][1],'take_profit')
         t=trade(); r=run(t,[(0.1,1.6)]); self.assertEqual(r['hh_no90'][1],'take_profit')      # no score recorded: bought
+    def test_under80_passes_on_hot_coins(self):
+        t=trade(score=85); run(t,[(0.1,1.6)]); self.assertEqual(t['lab']['pos']['hh_under80'].get('skipped'),'buy_rule')
+        t=trade(score=80); run(t,[(0.1,1.6)]); self.assertEqual(t['lab']['pos']['hh_under80'].get('skipped'),'buy_rule')
+        t=trade(score=79); r=run(t,[(0.1,1.6)]); self.assertEqual(r['hh_under80'][1],'take_profit')
     def test_clone_filter_only_skips_flagged_graduates(self):
         t=trade(safety={'would_block':['clone_balances','heavy_selling']}); run(t,[(0.1,1.6)])
         self.assertEqual(t['lab']['pos']['hh_clone'].get('skipped'),'buy_rule')
@@ -168,7 +172,7 @@ class BuyRules(unittest.TestCase):
 class LiveConfig(unittest.TestCase):
     def test_only_half_hour_family(self):
         tearDownModule()
-        try: self.assertEqual([x['id'] for x in L.STRATEGIES],['half_hour','hh_tight','hh_lock','hh_small','hh_quick','hh_no90','hh_clone'])
+        try: self.assertEqual([x['id'] for x in L.STRATEGIES],['half_hour','hh_tight','hh_lock','hh_small','hh_quick','hh_no90','hh_clone','hh_under80'])
         finally: setUpModule()
 
 

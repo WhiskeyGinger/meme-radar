@@ -101,7 +101,8 @@ Results: a 🧪 Strategy lab board in the private radar channel (one message, ed
 **🥃 Whisk3y Meme Scanner (from 2026-12-09).** The lab now runs only the Half-hour rules (+50% / −30% / 30 min) and variants that
 change one thing. Two variants change which coins are bought instead of how they're sold: **skip red-hot coins** (no buy when the
 score is 90+; in replay of 216 past coins those lost −15% per trade while the rest made +4.5%) and **rug filter** (no buy on 🎓
-graduates the clone-balance test filter flags; replay showed no gain yet, so it's tested live). Coins a variant passes on are
+graduates the clone-balance test filter flags; replay showed no gain yet, so it's tested live). A third, added 2026-12-14,
+**skips hot coins (score 80+)**: the lab's score bands showed 80+ coins doing worst both live and in replay. Coins a variant passes on are
 counted on the board ("Passed on by its buy rule") and left out of its totals. Every trade also records how far the coin had
 already run when spotted (`run_up`: GeckoTerminal's 5-minute and 1-hour price change; `run_up_m5_pct`, `run_up_h1_pct` in
 `ledger.csv`), so a "don't chase" buy rule can be tested once there's data.

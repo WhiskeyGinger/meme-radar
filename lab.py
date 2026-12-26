@@ -42,6 +42,10 @@ STRATEGIES=[
     {'id':'hh_no90','name':'🥃 Whisk3y + skip red-hot coins (score 90+)','tp':0.5,'sl':0.3,'hours':0.5,'buy':{'max_score':90}},
     {'id':'hh_clone','name':'🥃 Whisk3y + rug filter (skip clone-balance graduates)','tp':0.5,'sl':0.3,'hours':0.5,
      'buy':{'block':['clone_balances']}},
+    # Added 2026-12-14 (daily check-up): the lab's own score bands. Under Half-hour, score 80+ coins were the worst band both
+    # live (105 trades, −12.3% per trade, vs 70–79: 45 trades, +0.4%) and in replay (103 coins, −4.9%, vs under 80: 118
+    # coins, +3.9%). Skip-90+ (hh_no90) cut too little: live 80–89 coins still lost. This one buys only coins scoring under 80.
+    {'id':'hh_under80','name':'🥃 Whisk3y + skip hot coins (score 80+)','tp':0.5,'sl':0.3,'hours':0.5,'buy':{'max_score':80}},
 ]
 # Replay preview of the new ones on 201 past coins (Dec 9): half_hour +0.7% per trade (+1.8% on filtered coins) stayed best;
 # hh_tight −0.2% (+0.8%), hh_quick −0.7%, hh_small −1.5% (+0.8%), hh_lock −2.8%. Not added: a 5-minute confirm version (−5.9%)
