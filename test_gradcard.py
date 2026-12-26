@@ -30,7 +30,7 @@ class T_(unittest.TestCase):
         self.assertIn('attachment://fib.png',json.dumps(G.call_card(v(),T,None,'/x.png',over)))
     def test_card_is_a_container_with_every_part(self):
         p=G.call_card(v(),T,1.8,'/x.png'); s=json.dumps(p,ensure_ascii=False); self.assertEqual(p['flags'],1<<15); self.assertNotIn('embeds',p); self.assertEqual(p['components'][0]['type'],17)
-        for k in ('CALLED','EVIDENCE','MARKET','SAFETY','PRICE SINCE CALL','+20.0%','attachment://fib.png','CA: `Mpump`','Live chart','Testing'): self.assertIn(k,s)
+        for k in ('CALLED','💰 **','liquidity','🟩','% buys','SAFETY','PRICE SINCE CALL','+20.0%','attachment://fib.png','CA: `Mpump`','Live chart','Testing'): self.assertIn(k,s)
         self.assertNotIn('<@1>',s); self.assertLessEqual(len(p['components'][0]['components']),30)
     def test_send_never_posts_twice(self):
         f=tempfile.NamedTemporaryFile(suffix='.png'); f.write(b'PNG'); f.flush(); n=[]
