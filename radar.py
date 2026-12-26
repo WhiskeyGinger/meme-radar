@@ -76,6 +76,13 @@ MAX_HOURS=float(os.environ.get('MAX_HOURS','24') or 24)         # sell after 24 
 # the scan price and sold at the price that hit the rule. Each trade stores its version, so the two are never mixed.
 VERSION='v2'
 VERSION_TEXT='bought right after the 🟢 BUY post, sold right after the 🔴 SELL post'
+# 🎓 Graduates v3 (owner-approved 2026-12-23): same pricing and sell rules as v2, but only graduates scoring under GRAD_MAX_SCORE
+# are posted. Posted v2 by score: 60–69 +10.7% per trade (36), 80–89 −25.0% (133). Graduates at or over the bar become silent
+# practice trades ('over_bar') so the lab keeps measuring them. GRAD_MAX_SCORE=0 turns the bar off. Radar alerts stay v2.
+GRAD_VERSION='v3'
+GRAD_VERSION_TEXT='same as v2, but only graduates scoring under 80 are posted'
+POSTED_VERSIONS=('v2','v3')                                         # priced at the Discord posts
+def version_for(strategy): return GRAD_VERSION if strategy=='graduate' else VERSION
 V1_TEXT='bought at the scan price, before the post'
 TP=2.0; SL=0.5; MAX_DAYS=7                                      # earlier rules, kept only for trades opened before 2026-11-29
 COST=float(os.environ.get('TRADE_COST','0.015') or 0.015)       # per side: DEX/Pump.fun fee + typical slippage on a small buy (busy pools)
@@ -250,6 +257,7 @@ def score(p, now, trending, cluster, holder_growth):
 # demand: a graduate is judged from BOOST_WAIT minutes on, until GRAD_WINDOW minutes after it graduated, then dropped.
 GRAD_ON=os.environ.get('GRADUATES','on').lower()!='off'
 GRAD_AT=int(os.environ.get('GRAD_SCORE','60') or 60)              # alert at this score or more (0-100)
+GRAD_MAX=int(os.environ.get('GRAD_MAX_SCORE') or 80)          # post only below this score (0 = no bar)
 GRAD_MIN_LIQ=float(os.environ.get('GRAD_MIN_LIQUIDITY','10000') or 10000)
 GRAD_MAX_CAP_LIQ=20        # owner 2026-12-24: a fresh graduate is normally worth 3-6x its liquidity; above 20x the market cap isn't real ($P27: $245M on $99.5K)
 BOOST_WAIT=6; GRAD_WINDOW=45; GRAD_HOLD=30; GRAD_LOOKUPS=2                       # minutes, minutes, deep lookups per minute
@@ -636,6 +644,11 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
         if safety['would_block']: log('graduate test filters would block',p['symbol'],safety['would_block'])
         if bridge and not dry and not safety['would_block'] and not v.get('waiting'):
             bridge.offer(p,sc,now,'graduate',bridge_growth)
+        if GRAD_MAX and sc>=GRAD_MAX and not quiet:                 # v3: over the bar → silent practice trade, not posted (checked
+            v['done']='traded'                                      # before Barkeep, so these coins never wait on it)
+            if dry: log('WOULD SKIP GRADUATE (score %d, bar %d)'%(sc,GRAD_MAX),p['symbol']); continue
+            t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety,over_bar=True)
+            log('graduate over the score bar: practice only',p['symbol'],sc); continue
         say='ok' if quiet or dry else barkeep(p,now,fetch,launched or b.timestamp(),log)
         if say=='wait': v['waiting']=max(now.timestamp()+240,(launched or b.timestamp())+SK.MIN_AGE); continue   # judged again with fresh numbers
         rules=grad_rules(m,fetch,cache['facts'],p['liq'],p['mcap'],(now-b).total_seconds()/60) if GRAD_RULES else {'fails':[],'off':True}
@@ -921,7 +934,7 @@ def open_after_post(s, p, spotted, fetch, clock, score_=None, strategy='radar', 
     quote already taken before the post (early_quote); without one the bot is quoted right after the paper buy, as before."""
     posted=clock()
     t=open_trade(s,p,posted,score_=score_,strategy=strategy)
-    t.update(version=VERSION,spotted_at=spotted.isoformat(),spotted_price=p['price'],posted_at=posted.isoformat(),entry=None,fill=None,units=0)
+    t.update(version=version_for(strategy),spotted_at=spotted.isoformat(),spotted_price=p['price'],posted_at=posted.isoformat(),entry=None,fill=None,units=0)
     if skip: t['bot_skip']={'reason':'flagged_wallet','wallets':skip}     # 🤖 skip = flagged_holders(...): the bot wouldn't buy
     if quote:
         t['dry']=quote; B.mark_skip(t)
@@ -987,7 +1000,7 @@ def scoreboard(s, practice=False, current=True, strategy='radar', version=None):
     present sell rules (each trade stores its rules); current=False: only trades from the earlier rules.
     Posted trades are split by version (default: the current VERSION; 'v1' = priced at the scan). Practice trades are never
     posted, so they aren't split unless a version is asked for."""
-    if version is None and current and not practice: version=VERSION
+    if version is None and current and not practice: version=version_for(strategy)
     ts=[t for t in s['trades'] if bool(t.get('practice'))==practice and ('tp' in t)==current and strategy_of(t)==strategy
         and (version is None or version_of(t)==version)]
     closed=[t for t in ts if t['status']=='closed']; opened=[t for t in ts if t['status']=='open']
@@ -1006,8 +1019,10 @@ def scoreboard(s, practice=False, current=True, strategy='radar', version=None):
 
 def summary(s):
     """What the radar-data branch publishes in summary.json (read by Kalshi Formula 6's 🏆 leaderboard)."""
-    return {'version':VERSION,'version_text':VERSION_TEXT,'live':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s),
+    return {'version':VERSION,'version_text':VERSION_TEXT,'graduate_version':GRAD_VERSION,'graduate_version_text':GRAD_VERSION_TEXT,
+            'graduate_max_score':GRAD_MAX,'live':record(s),'practice':record(s,practice=True),'scoreboard':scoreboard(s),
             'v1_scoreboard':scoreboard(s,version='v1'),'v1_graduate_scoreboard':scoreboard(s,strategy='graduate',version='v1'),
+            'v2_graduate_scoreboard':scoreboard(s,strategy='graduate',version='v2'),
             'earlier_rules':scoreboard(s,current=False),
             'practice_scoreboard':scoreboard(s,practice=True),'graduate_scoreboard':scoreboard(s,strategy='graduate'),
             'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),
@@ -1056,7 +1071,7 @@ def score_line(s, strategy='radar', version=None):
     return pre+'Scoreboard: %d finished · **%.0f%%** win rate · avg **%s** per trade · total **%s**'%(b['closed'],100*b['win_rate'],_pct(b['avg_return']),_money(b['pnl']))
 
 def buy_embed(p, now, strategy='radar'):
-    return {'title':'🟢 BUY · $%s · %spaper trade %s'%(p['symbol'][:20],'' if strategy=='radar' else STRATEGIES[strategy]+' · ',VERSION),'color':5763719,
+    return {'title':'🟢 BUY · $%s · %spaper trade %s'%(p['symbol'][:20],'' if strategy=='radar' else STRATEGIES[strategy]+' · ',version_for(strategy)),'color':5763719,
             'description':'Spotted at **%s**. Simulated **$10** buy at the price right after this post (plus %.1f%% fees/slippage); '
                           'the 🔴 SELL post shows it.\nSell rules, whichever comes first, timed from this post: %s\n'
                           '_Paper only: no real coins are bought._'%(price(p["price"]),cost_for(p)*100,rules_text()),'timestamp':now.isoformat()}
@@ -1067,7 +1082,7 @@ def meme_card(p, sc, strategy='radar', testing=False):
     grad=strategy=='graduate'
     tag='MEME RADAR' if not grad else 'GRADUATES'
     pill='TESTING' if testing else 'PAPER BUY'
-    ctx=('JUST LEFT PUMP.FUN' if grad else 'SOLANA MEME COIN')+' · PAPER TRADE '+VERSION
+    ctx=('JUST LEFT PUMP.FUN' if grad else 'SOLANA MEME COIN')+' · PAPER TRADE '+version_for(strategy)
     tiles=[('SCORE','%d/100'%sc,'up' if sc>=TOP_AT else ''),('MARKET CAP',usd(p.get('mcap') or 0),''),('LIQUIDITY',usd(p.get('liq') or 0),'')]
     return K.standard(tag,ctx,'$'+str(p['symbol'])[:20],'Spotted at %s · simulated $10 buy right after this post'%price(p['price']),tiles,
                       pill=pill,foot_left='Very high risk · most go to zero',foot_right='Paper only · not advice')
@@ -1125,7 +1140,7 @@ def sell_embed(t, now, s):
     lines=['Bought $10 at %s · sold at %s (price %s) after %s'%(price(t['entry']),price(t.get('exit') or 0),_pct(move),_held(now-dt.datetime.fromisoformat(t['opened']))),
            '%s **%s** (%s on $10, after fees)'%('✅ Win:' if win else '❌ Loss:',_money(t['pnl']),_pct(t['pnl']/STAKE)),
            score_line(s,strategy_of(t),version_of(t) if 'tp' in t else None)]
-    if version_of(t)=='v2':
+    if version_of(t) in POSTED_VERSIONS:
         sig=t['signal']
         lines[0:1]=['Spotted at %s · 🟢 BUY posted %s later · bought at %s (%s since spotted)'%(price(t['spotted_price']),_gap(t['spotted_at'],t['posted_at']),
                         price(t['entry']),_pct(t.get('buy_move'))),
@@ -1159,7 +1174,7 @@ def _board_rows(b):
 def board_payload(s, now):
     b=scoreboard(s); g=scoreboard(s,strategy='graduate'); old=scoreboard(s,current=False)
     fields=[{'name':'🐸 Radar alerts · %s'%VERSION,'value':_board_rows(b),'inline':False}]
-    if GRAD_ON or g['trades']: fields.append({'name':'🎓 Graduates (just left Pump.fun) · %s'%VERSION,'value':_board_rows(g),'inline':False})
+    if GRAD_ON or g['trades']: fields.append({'name':'🎓 Graduates (just left Pump.fun) · %s'%GRAD_VERSION,'value':_board_rows(g),'inline':False})
     bot=B.board_rows(s['trades'])
     if bot: fields.append({'name':'🤖 Bot dry run (what a real buy bot would have got)','value':bot,'inline':False})
     lab=L.board_rows(s['trades'])
@@ -1222,7 +1237,7 @@ def grad_board_payload(s, now):
     """Scoreboard for the 🎓 Graduates members channel: Graduates only, current version, honest small-sample note."""
     g=scoreboard(s,strategy='graduate')
     rows=_board_rows(g).replace('if sold now','at the current price').replace('spotted → BUY post avg','seen → call posted avg').replace('sell signal → SELL post avg','limit reached → counted avg')
-    fields=[{'name':'🎓 Graduates (just left Pump.fun) · %s'%VERSION,'value':rows,'inline':False}]
+    fields=[{'name':'🎓 Graduates (just left Pump.fun) · %s'%GRAD_VERSION,'value':rows,'inline':False}]
     if g['closed']<30: fields.append({'name':'Notes','value':'_Small sample: give it a few weeks before reading much into this._','inline':False})
     return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'📊 🎓 Graduates paper scoreboard','color':15844367,
             'description':('🧪 **Testing:** these calls are still being tested and are down on paper so far. Not advice.\n' if MEMBERS_TESTING else '')+'Every call here is followed with a simulated **$10**, counted from the price right after the post until a limit is reached, fees included.\n'
@@ -1500,7 +1515,7 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
             if t['status']=='selling':                                  # v2 sell whose after-post price couldn't be read
                 if q: complete_sell(s,t,q,now,edit,fetch)
                 continue
-            if version_of(t)=='v2' and not t.get('practice') and not dry:
+            if version_of(t) in POSTED_VERSIONS and not t.get('practice') and not dry:
                 if sell_rule(t,q,now): sell_after_post(s,t,q,now,fetch,clock,post,edit)
                 elif q: t['last']=q; refresh_member_call(t,q,now,fetch)
                 continue
