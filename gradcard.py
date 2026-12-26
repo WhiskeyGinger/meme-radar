@@ -52,6 +52,15 @@ def facts(p, sc, held, age_min, checks, holders, names, born, now, why):
     return {'mint':p['mint'],'pool':p['pool'],'symbol':p['symbol'],'price':p['price'],'mcap':p['mcap'],'liq':p['liq'],'at':int(now.timestamp()),'born':int(born),'score':sc,'age':age_min,'held':held,
             'buyers':p['buyers15'],'share':round(100*p['buys15']/max(1,p['buys15']+p['sells15'])),'vol':p['vol15'],'checks':[[t,bool(ok)] for t,ok in checks],'holders':holders,'names':list(names or []),'why':why}
 
+def look(v):
+    """The WHISK3Y coin look (owner 2026-12-25), the same lines as row-look.mjs in whisk3y-ultimate-meme. Numbers are from the moment of the call."""
+    n=max(0,min(10,round(v['share']/10)))
+    return '\n'.join(x for x in ('💰 **%s** cap  ·  💧 **%s** liquidity'%(F.usd(v['mcap']),F.usd(v['liq'])),
+        '👥 %s holders'%f"{v['holders']:,}" if v['holders'] else '',
+        '📊 15 min: **%s** volume · %d buyers'%(F.usd(v['vol']),v['buyers']),
+        '📈 since graduation **%s**'%pct(v['held']-1) if v['held'] else '',
+        '🟩'*n+'🟥'*(10-n)+' %d%% buys'%v['share'],'-# at the call') if x)
+
 RISER=1.5
 def riser(v):
     """Fast-riser note for members (owner 2026-12-24). In the coin census, new coins already up 50 %+ lost half their value more often. A risk note, never a signal."""
@@ -66,9 +75,7 @@ def call_card(v, now, last=None, picture=None, over=None, ping='', testing=True)
         text('-# ODDS & ENDS · GRADUATES\n## 🎓 $%s · %s'%(clean(v['symbol']),'RESULT '+pct(move) if over else 'CALLED')),
         text('Left Pump.fun **%d min** before the call · called <t:%d:R>'%(v['age'],v['at'])),
         chart_part(v,now,picture) if picture or not over else None,LINE,   # an ended call is never redrawn, so it must not promise a chart
-        text('**EVIDENCE**\nLast 15 min: %d buyers · %d%% buys · volume %s%s'%(v['buyers'],v['share'],F.usd(v['vol']),
-             '\nPrice vs graduation: **%s**'%pct(v['held']-1) if v['held'] else '')),
-        text('**MARKET**\nMarket cap at call: **%s** · Liquidity: %s%s'%(F.usd(v['mcap']),F.usd(v['liq']),' · %s holders'%f"{v['holders']:,}" if v['holders'] else '')),
+        text(look(v)),
         text('**SAFETY**\n'+' · '.join(('✅ ' if ok else '⚠️ ')+t for t,ok in v['checks'])+'\n🔗 '+(', '.join(v['names']) or 'no socials listed')),LINE,
         riser(v) if not over else None,
         text(re.sub(r' \(score \d+/100\)','',v['why'])),   # calls from before 2026-12-25 still have it in their text
