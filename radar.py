@@ -30,6 +30,7 @@ STATE_PATH=Path(os.environ.get('STATE_PATH','.state/radar.json'))
 HOOK=os.environ.get('DISCORD_WEBHOOK_URL','').strip()
 PING_ROLE_ID=os.environ.get('PING_ROLE_ID','').strip()
 GRAD_HOOK=os.environ.get('DISCORD_GRADUATES_WEBHOOK','').strip()   # optional members channel: 🎓 Graduates only, neutral cards (gradcard.py): no BUY or SELL
+RISK_HOOK=os.environ.get('DISCORD_RISK_ALERTS_WEBHOOK','').strip()   # optional members #risk-alerts: a 🎓 graduate alert that hit its stop loss
 GRAD_PING_ROLE_ID=os.environ.get('GRAD_PING_ROLE_ID','').strip()
 SHOEN_HOOK=os.environ.get('DISCORD_SHOEN_WEBHOOK','').strip()      # optional private 🧪 test-lab channel: 🥃 Grads + Shoen (shoen.py)
 BOT_HOOK=os.environ.get('DISCORD_BOT_WEBHOOK','').strip()            # optional private 🤖 bot dry run channel (botsim.py)   # role pinged in that channel (none if unset)
@@ -1281,12 +1282,36 @@ def sell_after_post(s, t, px, now, fetch, clock, post, edit):
     got=post_card(HOOK,msg,sell_card(t)) if post is _post_id else None   # 🖼️ picture card (tests pass their own post)
     if got: mid,t['signal']['card']=got
     else: mid=post(msg)
+    if GRAD_HOOK: risk_alert(t)                                       # ⚠️ #risk-alerts (stop loss on a members call)
     t['signal']['posted_at']=clock().isoformat()
     if mid: t['signal']['msg']=mid if isinstance(mid,str) else None
     else: t['signal']['post_failed']=True
     t['status']='selling'; s['board_dirty']=True
     after=price_now(fetch,t['pool'])
     if after: complete_sell(s,t,after,clock(),edit,fetch)
+
+RISK_WHO={'username':'Odds & Ends · Risk Alerts','avatar_url':WHO['avatar_url']}
+
+def risk_embed(t):
+    """⚠️ #risk-alerts card: the 🎓 graduate call members saw is invalidated (its stop loss hit). Neutral words like gradcard.py
+    (no BUY or SELL); links the coin and names the original call (symbol, time and price) so members can find it in #graduates."""
+    sig=t['signal']; opened=dt.datetime.fromisoformat(t['opened'])
+    when=opened.astimezone(dt.timezone(dt.timedelta(hours=-6))).strftime('%b %d, %I:%M %p').replace(' 0',' ')+' Central'
+    return {'title':'⚠️ Invalidated · $%s · stop-loss limit'%t['symbol'][:20],'color':15548997,'url':'https://dexscreener.com/solana/%s'%t['mint'],
+            'description':'The 🎓 Graduates call on **$%s** (called %s at %s) fell to its stop-loss limit: now **%s** (%s).\n'
+                          'The call no longer holds. Its result is in #graduates.'%(
+                t['symbol'][:20],when,price(t['entry']),price(sig['price']),_pct(sig['price']/t['entry']-1)),
+            'footer':{'text':'Research only · not advice'},'timestamp':sig['at']}
+
+def risk_alert(t, post=None):
+    """Post one ⚠️ #risk-alerts card when a live 🎓 graduate trade (the alert members saw) sells at its stop loss. Once per
+    trade, never raises; nothing without DISCORD_RISK_ALERTS_WEBHOOK. Changes no trade or sell rule."""
+    if (not RISK_HOOK or strategy_of(t)!='graduate' or t.get('practice') or t.get('risk_posted')
+            or (t.get('signal') or {}).get('reason')!='stop_loss'): return None
+    try: mid=(post or post_message)(RISK_HOOK,{**RISK_WHO,'allowed_mentions':{'parse':[]},'embeds':[risk_embed(t)]})
+    except Exception: mid=None
+    if mid: t['risk_posted']=True
+    return mid
 
 BOT_WHO={'username':'Odds & Ends · Bot Dry Run','avatar_url':WHO['avatar_url']}
 
