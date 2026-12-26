@@ -1,0 +1,857 @@
+{
+ "version": "v2",
+ "version_text": "bought right after the \ud83d\udfe2 BUY post, sold right after the \ud83d\udd34 SELL post",
+ "live": {
+  "alerts": 506,
+  "closed": 505,
+  "wins": 203,
+  "pnl": -661.03
+ },
+ "practice": {
+  "alerts": 286,
+  "closed": 285,
+  "wins": 130,
+  "pnl": -257.52
+ },
+ "scoreboard": {
+  "version": "v2",
+  "trades": 153,
+  "closed": 152,
+  "open": 1,
+  "wins": 53,
+  "losses": 99,
+  "avg_buy_move": 0.0133,
+  "avg_sell_move": -0.0075,
+  "win_rate": 0.3487,
+  "avg_return": -0.1008,
+  "median_return": -0.346,
+  "pnl": -153.26,
+  "open_pnl": 0.61,
+  "reasons": {
+   "stop_loss": 99,
+   "take_profit": 53
+  },
+  "best": {
+   "symbol": "KEKIUS",
+   "pnl": 10.66
+  },
+  "worst": {
+   "symbol": "USAR",
+   "pnl": -10.0
+  }
+ },
+ "v1_scoreboard": {
+  "version": "v1",
+  "trades": 5,
+  "closed": 5,
+  "open": 0,
+  "wins": 1,
+  "losses": 4,
+  "avg_buy_move": null,
+  "avg_sell_move": null,
+  "win_rate": 0.2,
+  "avg_return": -0.311,
+  "median_return": -0.361,
+  "pnl": -15.55,
+  "open_pnl": 0,
+  "reasons": {
+   "stop_loss": 4,
+   "take_profit": 1
+  },
+  "best": {
+   "symbol": "INF",
+   "pnl": 5.06
+  },
+  "worst": {
+   "symbol": "Santadia",
+   "pnl": -9.95
+  }
+ },
+ "v1_graduate_scoreboard": {
+  "version": "v1",
+  "trades": 12,
+  "closed": 12,
+  "open": 0,
+  "wins": 6,
+  "losses": 6,
+  "avg_buy_move": null,
+  "avg_sell_move": null,
+  "win_rate": 0.5,
+  "avg_return": 0.0173,
+  "median_return": 0.1085,
+  "pnl": 2.07,
+  "open_pnl": 0,
+  "reasons": {
+   "stop_loss": 6,
+   "take_profit": 6
+  },
+  "best": {
+   "symbol": "Yumi",
+   "pnl": 6.9
+  },
+  "worst": {
+   "symbol": "BENI",
+   "pnl": -9.79
+  }
+ },
+ "earlier_rules": {
+  "version": null,
+  "trades": 6,
+  "closed": 6,
+  "open": 0,
+  "wins": 2,
+  "losses": 4,
+  "avg_buy_move": null,
+  "avg_sell_move": null,
+  "win_rate": 0.3333,
+  "avg_return": -0.3637,
+  "median_return": -0.5445,
+  "pnl": -21.82,
+  "open_pnl": 0,
+  "reasons": {
+   "": 4,
+   "stopped out at \u221250%": 2
+  },
+  "best": {
+   "symbol": "KarenBench",
+   "pnl": 2.58
+  },
+  "worst": {
+   "symbol": "JIFFPOM",
+   "pnl": -7.65
+  }
+ },
+ "practice_scoreboard": {
+  "version": null,
+  "trades": 159,
+  "closed": 158,
+  "open": 1,
+  "wins": 67,
+  "losses": 91,
+  "avg_buy_move": 0.1666,
+  "avg_sell_move": null,
+  "win_rate": 0.4241,
+  "avg_return": -0.1628,
+  "median_return": -0.3445,
+  "pnl": -257.17,
+  "open_pnl": 1.64,
+  "reasons": {
+   "take_profit": 55,
+   "stop_loss": 87,
+   "time_limit": 16
+  },
+  "best": {
+   "symbol": "ABTC",
+   "pnl": 13.88
+  },
+  "worst": {
+   "symbol": "RIKU",
+   "pnl": -10.0
+  }
+ },
+ "graduate_scoreboard": {
+  "version": "v2",
+  "trades": 330,
+  "closed": 330,
+  "open": 0,
+  "wins": 141,
+  "losses": 189,
+  "avg_buy_move": -0.0131,
+  "avg_sell_move": 0.7937,
+  "win_rate": 0.4273,
+  "avg_return": -0.1434,
+  "median_return": -0.34,
+  "pnl": -473.08,
+  "open_pnl": 0,
+  "reasons": {
+   "take_profit": 137,
+   "stop_loss": 181,
+   "time_limit": 12
+  },
+  "best": {
+   "symbol": "ASML",
+   "pnl": 24.86
+  },
+  "worst": {
+   "symbol": "P=U55Y",
+   "pnl": -9.93
+  }
+ },
+ "graduate_practice_scoreboard": {
+  "version": null,
+  "trades": 126,
+  "closed": 126,
+  "open": 0,
+  "wins": 63,
+  "losses": 63,
+  "avg_buy_move": -0.0467,
+  "avg_sell_move": null,
+  "win_rate": 0.5,
+  "avg_return": 0.0058,
+  "median_return": -0.0015,
+  "pnl": 7.33,
+  "open_pnl": 0,
+  "reasons": {
+   "take_profit": 60,
+   "stop_loss": 61,
+   "time_limit": 5
+  },
+  "best": {
+   "symbol": "RIKU",
+   "pnl": 24.05
+  },
+  "worst": {
+   "symbol": "Calypsius",
+   "pnl": -9.89
+  }
+ },
+ "practice_v2_scoreboard": {
+  "version": "v2",
+  "trades": 153,
+  "closed": 152,
+  "open": 1,
+  "wins": 64,
+  "losses": 88,
+  "avg_buy_move": 0.1666,
+  "avg_sell_move": null,
+  "win_rate": 0.4211,
+  "avg_return": -0.1686,
+  "median_return": -0.3445,
+  "pnl": -256.28,
+  "open_pnl": 1.64,
+  "reasons": {
+   "take_profit": 52,
+   "stop_loss": 84,
+   "time_limit": 16
+  },
+  "best": {
+   "symbol": "ABTC",
+   "pnl": 13.88
+  },
+  "worst": {
+   "symbol": "QI",
+   "pnl": -10.0
+  }
+ },
+ "graduate_practice_v2_scoreboard": {
+  "version": "v2",
+  "trades": 112,
+  "closed": 112,
+  "open": 0,
+  "wins": 54,
+  "losses": 58,
+  "avg_buy_move": -0.0467,
+  "avg_sell_move": null,
+  "win_rate": 0.4821,
+  "avg_return": -0.0293,
+  "median_return": -0.225,
+  "pnl": -32.78,
+  "open_pnl": 0,
+  "reasons": {
+   "take_profit": 51,
+   "stop_loss": 56,
+   "time_limit": 5
+  },
+  "best": {
+   "symbol": "fwog",
+   "pnl": 23.41
+  },
+  "worst": {
+   "symbol": "Calypsius",
+   "pnl": -9.89
+  }
+ },
+ "creator_practice_scoreboard": {
+  "version": null,
+  "trades": 0,
+  "closed": 0,
+  "open": 0,
+  "wins": 0,
+  "losses": 0,
+  "avg_buy_move": null,
+  "avg_sell_move": null,
+  "win_rate": null,
+  "avg_return": null,
+  "median_return": null,
+  "pnl": 0,
+  "open_pnl": 0,
+  "reasons": {},
+  "best": null,
+  "worst": null
+ },
+ "graduate_filters": {
+  "trades": 352,
+  "rugs": 94,
+  "filters": {
+   "wallet_groups": {
+    "text": "Linked wallet group of 8+ or 20+ linked wallets",
+    "blocked": 0,
+    "rugs_blocked": 0,
+    "winners_blocked": 0,
+    "avg_return_blocked": null,
+    "avg_return_kept": -0.1648
+   },
+   "clone_balances": {
+    "text": "6+ top wallets holding near-identical amounts",
+    "blocked": 99,
+    "rugs_blocked": 29,
+    "winners_blocked": 36,
+    "avg_return_blocked": -0.2276,
+    "avg_return_kept": -0.1403
+   },
+   "serial_creator": {
+    "text": "Creator launched 3+ other coins",
+    "blocked": 8,
+    "rugs_blocked": 0,
+    "winners_blocked": 5,
+    "avg_return_blocked": 0.0902,
+    "avg_return_kept": -0.1708
+   },
+   "heavy_selling": {
+    "text": "Sells in the last 2 min \u2265 10% of liquidity",
+    "blocked": 221,
+    "rugs_blocked": 50,
+    "winners_blocked": 82,
+    "avg_return_blocked": -0.1648,
+    "avg_return_kept": -0.1649
+   },
+   "flagged_wallet": {
+    "text": "A top holder is on the \ud83d\udee1\ufe0f Rug Intel flagged list",
+    "blocked": 49,
+    "rugs_blocked": 22,
+    "winners_blocked": 20,
+    "avg_return_blocked": -0.2157,
+    "avg_return_kept": -0.1566
+   },
+   "any": {
+    "text": "Any test filter",
+    "blocked": 293,
+    "rugs_blocked": 77,
+    "winners_blocked": 110,
+    "avg_return_blocked": -0.1788,
+    "avg_return_kept": -0.0957
+   }
+  }
+ },
+ "graduate_rules": {
+  "passed": {
+   "finished": 0,
+   "wins": 0,
+   "lost_90": 0,
+   "avg_return": null
+  },
+  "blocked": {
+   "finished": 9,
+   "wins": 2,
+   "lost_90": 2,
+   "avg_return": -0.3386
+  },
+  "no_x": {
+   "finished": 7,
+   "wins": 1,
+   "lost_90": 2,
+   "avg_return": -0.4154
+  },
+  "too_busy": {
+   "finished": 5,
+   "wins": 1,
+   "lost_90": 2,
+   "avg_return": -0.3384
+  },
+  "max_trades_h1": 5000,
+  "check_after": 50
+ },
+ "smart_signal": {
+  "with_smart": {
+   "trades": 2,
+   "take_profits": 0,
+   "rugs": 0,
+   "avg_return": -0.3895
+  },
+  "without": {
+   "trades": 326,
+   "take_profits": 127,
+   "rugs": 82,
+   "avg_return": -0.1468
+  }
+ },
+ "bot_dry_run": {
+  "quoted": 332,
+  "buy_quote_failed": 1,
+  "finished": 331,
+  "wins": 128,
+  "bot_pnl": -445.24,
+  "paper_pnl_same_trades": -435.68,
+  "bot_minus_paper": -9.56,
+  "avg_bot_return": -0.1345,
+  "avg_roundtrip_cost": 0.0247,
+  "avg_buy_impact": 0.0196,
+  "avg_sell_impact": 0.0307,
+  "avg_quote_after_spot_s": 76.3969,
+  "avg_quote_before_paper_s": 25.39,
+  "unsellable": 0,
+  "slippage_limit_bps": 300,
+  "network_fee_per_tx": 0.01,
+  "skipped_flagged": 37,
+  "skipped_finished": 37,
+  "skipped_would_have_pnl": -90.53,
+  "bot_pnl_if_bought_flagged": -535.77,
+  "dry_run_only": true
+ },
+ "copy_bot": {
+  "open": 0,
+  "finished": 113,
+  "wins": 36,
+  "pnl": -63.29,
+  "avg_return": -0.056,
+  "unsellable": 0,
+  "exits": {
+   "take_profit": 24,
+   "stop_loss": 39,
+   "time_limit": 2,
+   "leader_sold": 48,
+   "unsellable": 0
+  },
+  "avg_lag_s": 23.8,
+  "skips": {
+   "bought": 113,
+   "holding": 60,
+   "small": 134,
+   "cooldown": 76,
+   "stale": 124,
+   "copycat": 57,
+   "crowded": 54,
+   "flagged": 2,
+   "daily_loss": 89,
+   "impact": 20,
+   "roundtrip": 1
+  },
+  "by_leader": {
+   "kryptokingg": {
+    "trades": 113,
+    "wins": 36,
+    "pnl": -63.29
+   }
+  },
+  "paused": false,
+  "stake": 10.0,
+  "rules": {
+   "take_profit": 0.5,
+   "stop_loss": 0.3,
+   "max_hours": 24,
+   "max_open": 5,
+   "daily_loss": 30.0,
+   "min_leader_sol": 0.5
+  },
+  "dry_run_only": true
+ },
+ "strategy_lab": {
+  "since": "2026-12-07T15:00:00+00:00",
+  "coins": 515,
+  "strategies": {
+   "half_hour": {
+    "name": "\ud83e\udd43 Whisk3y: +50% / \u221230% / 30 min",
+    "all": {
+     "finished": 466,
+     "win_rate": 0.365,
+     "pnl": -445.45,
+     "avg_return": -0.0956,
+     "rugs": 71
+    },
+    "filters_pass": {
+     "finished": 252,
+     "win_rate": 0.353,
+     "pnl": -102.11,
+     "avg_return": -0.0405,
+     "rugs": 18
+    },
+    "day": {
+     "finished": 357,
+     "win_rate": 0.381,
+     "pnl": -369.87,
+     "avg_return": -0.1036,
+     "rugs": 63
+    },
+    "night": {
+     "finished": 109,
+     "win_rate": 0.312,
+     "pnl": -75.58,
+     "avg_return": -0.0693,
+     "rugs": 8
+    },
+    "bands": {
+     "score 55\u201369 (near misses)": {
+      "finished": 102,
+      "win_rate": 0.314,
+      "pnl": 12.87,
+      "avg_return": 0.0126,
+      "rugs": 7
+     },
+     "score 70\u201379": {
+      "finished": 95,
+      "win_rate": 0.421,
+      "pnl": -118.62,
+      "avg_return": -0.1249,
+      "rugs": 17
+     },
+     "score 80+": {
+      "finished": 269,
+      "win_rate": 0.364,
+      "pnl": -339.7,
+      "avg_return": -0.1263,
+      "rugs": 47
+     }
+    },
+    "skipped": 0,
+    "buy_rule": false
+   },
+   "hh_tight": {
+    "name": "\ud83e\udd43 Whisk3y + tight stop: +50% / \u221215% / 30 min",
+    "all": {
+     "finished": 428,
+     "win_rate": 0.311,
+     "pnl": -370.67,
+     "avg_return": -0.0866,
+     "rugs": 50
+    },
+    "filters_pass": {
+     "finished": 235,
+     "win_rate": 0.323,
+     "pnl": -52.21,
+     "avg_return": -0.0222,
+     "rugs": 13
+    },
+    "day": {
+     "finished": 329,
+     "win_rate": 0.319,
+     "pnl": -346.5,
+     "avg_return": -0.1053,
+     "rugs": 45
+    },
+    "night": {
+     "finished": 99,
+     "win_rate": 0.283,
+     "pnl": -24.17,
+     "avg_return": -0.0244,
+     "rugs": 5
+    },
+    "bands": {
+     "score 55\u201369 (near misses)": {
+      "finished": 93,
+      "win_rate": 0.28,
+      "pnl": 20.95,
+      "avg_return": 0.0225,
+      "rugs": 5
+     },
+     "score 70\u201379": {
+      "finished": 82,
+      "win_rate": 0.329,
+      "pnl": -116.24,
+      "avg_return": -0.1418,
+      "rugs": 11
+     },
+     "score 80+": {
+      "finished": 253,
+      "win_rate": 0.316,
+      "pnl": -275.38,
+      "avg_return": -0.1088,
+      "rugs": 34
+     }
+    },
+    "skipped": 0,
+    "buy_rule": false
+   },
+   "hh_lock": {
+    "name": "\ud83e\udd43 Whisk3y + profit lock: +50% / \u221230% / 30 min, stop to +5% once up 25%",
+    "all": {
+     "finished": 428,
+     "win_rate": 0.332,
+     "pnl": -381.28,
+     "avg_return": -0.0891,
+     "rugs": 59
+    },
+    "filters_pass": {
+     "finished": 235,
+     "win_rate": 0.332,
+     "pnl": -87.56,
+     "avg_return": -0.0373,
+     "rugs": 17
+    },
+    "day": {
+     "finished": 329,
+     "win_rate": 0.35,
+     "pnl": -306.25,
+     "avg_return": -0.0931,
+     "rugs": 53
+    },
+    "night": {
+     "finished": 99,
+     "win_rate": 0.273,
+     "pnl": -75.03,
+     "avg_return": -0.0758,
+     "rugs": 6
+    },
+    "bands": {
+     "score 55\u201369 (near misses)": {
+      "finished": 93,
+      "win_rate": 0.28,
+      "pnl": 1.89,
+      "avg_return": 0.002,
+      "rugs": 6
+     },
+     "score 70\u201379": {
+      "finished": 82,
+      "win_rate": 0.354,
+      "pnl": -110.88,
+      "avg_return": -0.1352,
+      "rugs": 13
+     },
+     "score 80+": {
+      "finished": 253,
+      "win_rate": 0.344,
+      "pnl": -272.29,
+      "avg_return": -0.1076,
+      "rugs": 40
+     }
+    },
+    "skipped": 0,
+    "buy_rule": false
+   },
+   "hh_small": {
+    "name": "\ud83e\udd43 Whisk3y + smaller target: +30% / \u221215% / 30 min",
+    "all": {
+     "finished": 428,
+     "win_rate": 0.374,
+     "pnl": -312.78,
+     "avg_return": -0.0731,
+     "rugs": 41
+    },
+    "filters_pass": {
+     "finished": 235,
+     "win_rate": 0.362,
+     "pnl": -45.27,
+     "avg_return": -0.0193,
+     "rugs": 11
+    },
+    "day": {
+     "finished": 329,
+     "win_rate": 0.377,
+     "pnl": -306.1,
+     "avg_return": -0.093,
+     "rugs": 37
+    },
+    "night": {
+     "finished": 99,
+     "win_rate": 0.364,
+     "pnl": -6.68,
+     "avg_return": -0.0067,
+     "rugs": 4
+    },
+    "bands": {
+     "score 55\u201369 (near misses)": {
+      "finished": 93,
+      "win_rate": 0.301,
+      "pnl": -11.31,
+      "avg_return": -0.0122,
+      "rugs": 5
+     },
+     "score 70\u201379": {
+      "finished": 82,
+      "win_rate": 0.402,
+      "pnl": -76.75,
+      "avg_return": -0.0936,
+      "rugs": 8
+     },
+     "score 80+": {
+      "finished": 253,
+      "win_rate": 0.391,
+      "pnl": -224.72,
+      "avg_return": -0.0888,
+      "rugs": 28
+     }
+    },
+    "skipped": 0,
+    "buy_rule": false
+   },
+   "hh_quick": {
+    "name": "\ud83e\udd43 Whisk3y + quick exit: +50% / \u221230% / 15 min",
+    "all": {
+     "finished": 428,
+     "win_rate": 0.357,
+     "pnl": -412.37,
+     "avg_return": -0.0963,
+     "rugs": 56
+    },
+    "filters_pass": {
+     "finished": 235,
+     "win_rate": 0.336,
+     "pnl": -98.14,
+     "avg_return": -0.0418,
+     "rugs": 15
+    },
+    "day": {
+     "finished": 329,
+     "win_rate": 0.371,
+     "pnl": -332.43,
+     "avg_return": -0.101,
+     "rugs": 51
+    },
+    "night": {
+     "finished": 99,
+     "win_rate": 0.313,
+     "pnl": -79.94,
+     "avg_return": -0.0807,
+     "rugs": 5
+    },
+    "bands": {
+     "score 55\u201369 (near misses)": {
+      "finished": 93,
+      "win_rate": 0.258,
+      "pnl": -27.37,
+      "avg_return": -0.0294,
+      "rugs": 6
+     },
+     "score 70\u201379": {
+      "finished": 82,
+      "win_rate": 0.354,
+      "pnl": -108.03,
+      "avg_return": -0.1317,
+      "rugs": 10
+     },
+     "score 80+": {
+      "finished": 253,
+      "win_rate": 0.395,
+      "pnl": -276.97,
+      "avg_return": -0.1095,
+      "rugs": 40
+     }
+    },
+    "skipped": 0,
+    "buy_rule": false
+   },
+   "hh_no90": {
+    "name": "\ud83e\udd43 Whisk3y + skip red-hot coins (score 90+)",
+    "all": {
+     "finished": 355,
+     "win_rate": 0.349,
+     "pnl": -381.82,
+     "avg_return": -0.1076,
+     "rugs": 53
+    },
+    "filters_pass": {
+     "finished": 208,
+     "win_rate": 0.337,
+     "pnl": -110.94,
+     "avg_return": -0.0533,
+     "rugs": 16
+    },
+    "day": {
+     "finished": 266,
+     "win_rate": 0.368,
+     "pnl": -307.11,
+     "avg_return": -0.1155,
+     "rugs": 49
+    },
+    "night": {
+     "finished": 89,
+     "win_rate": 0.292,
+     "pnl": -74.71,
+     "avg_return": -0.0839,
+     "rugs": 4
+    },
+    "bands": {
+     "score 55\u201369 (near misses)": {
+      "finished": 93,
+      "win_rate": 0.29,
+      "pnl": 10.43,
+      "avg_return": 0.0112,
+      "rugs": 6
+     },
+     "score 70\u201379": {
+      "finished": 82,
+      "win_rate": 0.402,
+      "pnl": -106.02,
+      "avg_return": -0.1293,
+      "rugs": 13
+     },
+     "score 80+": {
+      "finished": 180,
+      "win_rate": 0.356,
+      "pnl": -286.23,
+      "avg_return": -0.159,
+      "rugs": 34
+     }
+    },
+    "skipped": 73,
+    "buy_rule": true
+   },
+   "hh_clone": {
+    "name": "\ud83e\udd43 Whisk3y + rug filter (skip clone-balance graduates)",
+    "all": {
+     "finished": 363,
+     "win_rate": 0.364,
+     "pnl": -259.02,
+     "avg_return": -0.0714,
+     "rugs": 46
+    },
+    "filters_pass": {
+     "finished": 235,
+     "win_rate": 0.349,
+     "pnl": -94.15,
+     "avg_return": -0.0401,
+     "rugs": 18
+    },
+    "day": {
+     "finished": 270,
+     "win_rate": 0.389,
+     "pnl": -199.04,
+     "avg_return": -0.0737,
+     "rugs": 42
+    },
+    "night": {
+     "finished": 93,
+     "win_rate": 0.29,
+     "pnl": -59.98,
+     "avg_return": -0.0645,
+     "rugs": 4
+    },
+    "bands": {
+     "score 55\u201369 (near misses)": {
+      "finished": 90,
+      "win_rate": 0.267,
+      "pnl": -6.57,
+      "avg_return": -0.0073,
+      "rugs": 6
+     },
+     "score 70\u201379": {
+      "finished": 71,
+      "win_rate": 0.408,
+      "pnl": -77.33,
+      "avg_return": -0.1089,
+      "rugs": 9
+     },
+     "score 80+": {
+      "finished": 202,
+      "win_rate": 0.391,
+      "pnl": -175.12,
+      "avg_return": -0.0867,
+      "rugs": 31
+     }
+    },
+    "skipped": 65,
+    "buy_rule": true
+   }
+  }
+ },
+ "rules": {
+  "take_profit": 0.5,
+  "stop_loss": 0.3,
+  "max_hours": 24.0,
+  "stake": 10.0,
+  "cost_per_side": 0.015,
+  "cost_per_side_mid": 0.02,
+  "cost_per_side_thin": 0.03,
+  "text": "\ud83c\udfaf +50% take profit \u00b7 \ud83d\uded1 \u221230% stop loss \u00b7 \u23f0 24 h limit"
+ },
+ "paper_only": true
+}
