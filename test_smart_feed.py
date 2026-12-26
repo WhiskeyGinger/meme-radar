@@ -79,6 +79,7 @@ class Feed(unittest.TestCase):
         self.assertEqual(s['feed']['last'][W],'t3'); self.assertEqual(s['feed']['tries'],{})
         self.assertIn('5hAgYC8TJCcEZV7LTXAzkTrm7YL29YXyQQJPCNrG84zM',F.PINNED)
         self.assertEqual(F.PINNED['86PFZUBFNXNb9gVRuvB7iB4btDLVgDCGCLw6dkaMaCTc'],'®️ creator')
+        self.assertEqual(sorted(n for n in F.PINNED.values() if n.startswith('kryptokingg')),['kryptokingg','kryptokingg #2','kryptokingg #3','kryptokingg #4'])
 
     def test_first_look_posts_nothing_then_new_trades_in_order(self):
         s={}; self.sigs[W]=[{'signature':'old','blockTime':NOW.timestamp()-600}]
