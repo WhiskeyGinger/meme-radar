@@ -4,7 +4,7 @@ A squad is a named group of public Pump.fun wallets. Their buys and sells are re
 posted to Discord, and squad trades never reach the smart-trades feed, call check, the copy bot or any scanner's score.
 Kept apart from smart_feed.PINNED for that reason (everything pinned there posts and is copied by the copy bot's dry run).
 
-One member is read every SQUAD_EVERY (30) seconds, in turn, so 21 wallets take about 10 minutes per round and add only ~2 RPC
+One member is read every SQUAD_EVERY (30) seconds, in turn, so 31 wallets take about 15 minutes per round and add only ~2 RPC
 calls a minute plus one per new transaction: the followed wallets keep their speed. Trades are recorded from the moment a
 wallet is added; older ones are never counted. Results (squads.md) are published to the radar-data branch with the radar's
 hourly hand-off. Only single-coin swaps paid in SOL, USDC or USDT on Solana are counted, from the one wallet shown on the
@@ -43,6 +43,16 @@ SQUADS={
         'AekFAAby667DCcmG3yxpDbr3UHEAUbJdPmaBYRQ3Bzio':'AscendedOni',
         'GSjtBtRx6GVciZywxLvKA8L4DGQXj7Pe2hgmQhrxSwJn':'juandler',
         'HuSJyFDPyKWJsJHYtQYEAkZ9iQvtzimokeSWSc7vVFQj':'RoaringTitty',
+        '3LrEa4MAjFEerTujDCigpcySuLh4pmCMqkDUXD9ZqfMg':'itsjustamilly',
+        '14nmtvQfrbqSYYqN9cfUSAaixhQDdZrhVJzrLMobj66j':'stringbean5000',
+        '3kYukWCDZGs1Qj7REdv77rNVw6XSCXY34DoUhXxfR5zS':'SleepyInwa',
+        'Gk2x8gShyyajZF447PR9hZY2bNUpaKLx6NwpgWmBPQvq':'care2muchbear',
+        '3PPRDSoTPoSZPotPCspkUdWoVDoPx9jHf4GrTyzqszMN':'sublick',
+        '4cqJFXEkSmXAuQbeR1wNYCx5okzMTyJ6pS6haxXQpui7':'HankChinaski',
+        'AWiaFdByAaVmTVszvFHqtJpzy4oZLowdVbykdLXc3qjF':'CJSuperUp',
+        '4nHt4vaFLw2t9o8Nvp7S6uAn1fKn8Ry6SSYbWM5NQAUc':'powertrip',
+        'Exiwik9eS8wwqRTu8EqRJ9gCDbshv4b7pMW6GFYRQ8wF':'stoopa',
+        '5dRVhBXDi75sLKHF5LaGH1JHFroJQ9brTXL9LJBD6zk5':'Not_Lemmy',
     },
 }
 
