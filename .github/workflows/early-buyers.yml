@@ -18,7 +18,7 @@ jobs:
       - run: python -m unittest test_early_buyers
       - name: Read the first buyers
         env:
-          HELIUS_API_KEY: ${{ secrets.HELIUS_API_KEY }}
+          HELIUS_API_KEY: ${{ secrets.HELIUS_EARLY_BUYERS_KEY }}   # own name on purpose: HELIUS_API_KEY would switch four scanners to Helius
         run: python early_buyers.py
       - name: Publish the result
         run: |
