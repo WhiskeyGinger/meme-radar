@@ -1,0 +1,30 @@
+name: Early buyers (one-time)
+on:
+  push:
+    branches: [claude/early-buyers]     # runs only from this branch; nothing on main changes
+permissions:
+  contents: write                       # only to publish the result to the early-buyers-data branch
+concurrency:
+  group: early-buyers
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m unittest test_early_buyers
+      - name: Read the first buyers
+        env:
+          HELIUS_API_KEY: ${{ secrets.HELIUS_API_KEY }}
+        run: python early_buyers.py
+      - name: Publish the result
+        run: |
+          cd out
+          git init -q -b early-buyers-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Early buyers (run ${{ github.run_id }})"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" early-buyers-data
