@@ -79,6 +79,8 @@ jobs:
           DISCORD_PICK_IMAGES: ${{ vars.DISCORD_PICK_IMAGES || 'on' }}   # Odds & Ends picture card on BUY alerts (off: text only)
           HELIUS_API_KEY: ${{ secrets.HELIUS_API_KEY }}          # optional, free plan: 🧠/📣 feed + ⚡ live use Helius instead of the crowded public RPC
           JUP_API_KEY: ${{ secrets.JUP_API_KEY }}                # optional: free quote-API key from portal.jup.ag (not a wallet key)
+          GMGN_API_KEY: ${{ secrets.GMGN_API_KEY }}              # optional: read-only GMGN API key; 🔎 silent test on 🎓 paper trades (gmgn.py)
+          GMGN_TEST: ${{ vars.GMGN_TEST || 'on' }}               # off = stop the 🔎 GMGN test
           GH_TOKEN: ${{ github.token }}
           PUBLISH_CMD: ./publish_radar.sh                        # hourly hand-off so Rug Intel / Smart Money see new coins every hour, not every ~6h
         run: python radar.py
