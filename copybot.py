@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 import botsim as B, shoen as SH
 
 ON=os.environ.get('COPYBOT','on').lower()!='off'                    # GitHub variable COPYBOT=off turns it off for the next run
+HOLD=os.environ.get('COPY_BUYS','on').strip().lower()=='off'         # ⏸️ owner 2026-12-26: no new copy buys and no skip cards; open ones still sell. Stronger than /copybot start
 STAKE=float(os.environ.get('COPY_STAKE','10') or 10)               # $ per copy trade (USDC quote)
 MIN_LEADER_SOL=float(os.environ.get('COPY_MIN_SOL','0.5') or 0.5)  # leader buys smaller than this are noise / test buys
 MAX_LAG_S=120                                                      # a leader buy we only heard about 2+ minutes later is stale
@@ -38,7 +39,7 @@ GREEN=0x3DDC84; RED=0xFF5A5A; AMBER=0xF2C230; GREY=0x99AAB5
 DEX='https://dexscreener.com/solana/%s'; SOLSCAN='https://solscan.io/account/%s'
 PAUSED=False                                                       # set from /copybot (rugbot worker → followed.json), see smart_feed
 
-REASONS={'paused':'🛑 Paused with /copybot stop','small':'leader buy too small','stale':'heard about it too late','holding':'already holding it',
+REASONS={'on_hold':'⏸️ on hold','paused':'🛑 Paused with /copybot stop','small':'leader buy too small','stale':'heard about it too late','holding':'already holding it',
          'cooldown':'bought it in the last %dh'%COOLDOWN_H,'max_open':'%d positions already open'%MAX_OPEN,'daily_loss':'daily loss limit hit',
          'flagged':'🛡️ Rug Intel flagged wallet in the top holders','copycat':'🧛 copycat of an older coin with the same name',
          'crowded':'⚔️ crowded name (several coins fighting over it)','no_quote':'no price quote','impact':'price impact too high',
@@ -61,6 +62,7 @@ def lost_24h(c, now):
 def limit_reason(c, w, mint, sol, lag, now, leaders):
     """The first limit that stops this copy, or None. Cheap checks only: no network."""
     if w not in leaders: return 'not_leader'
+    if HOLD: return 'on_hold'
     if PAUSED: return 'paused'
     if sol<MIN_LEADER_SOL: return 'small'
     if lag is not None and lag>MAX_LAG_S: return 'stale'
@@ -183,7 +185,7 @@ def report(s):
             'avg_return':round(pnl/len(d)/STAKE,4) if d else None,'unsellable':sum(1 for x in d if x['reason']=='unsellable'),
             'exits':{k:sum(1 for x in d if x['reason']==k) for k in ('take_profit','stop_loss','time_limit','leader_sold','unsellable')},
             'avg_lag_s':round(sum(lags)/len(lags),1) if lags else None,'skips':dict(c['skips']),'by_leader':by,
-            'paused':PAUSED,'stake':STAKE,'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,'max_open':MAX_OPEN,
+            'paused':PAUSED or HOLD,'stake':STAKE,'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,'max_open':MAX_OPEN,
             'daily_loss':DAILY_LOSS,'min_leader_sol':MIN_LEADER_SOL},'dry_run_only':True}
 
 def buttons(mint):
@@ -221,7 +223,7 @@ def sell_embed(p):
 
 def board_embed(s, now):
     r=report(s); c=state(s)
-    rows=['**Status:** %s'%('🛑 PAUSED (/copybot start to resume)' if PAUSED else '🟢 watching %s'%('your followed wallets')),
+    rows=['**Status:** %s'%('⏸️ ON HOLD: no new copies, open ones still sell' if HOLD else '🛑 PAUSED (/copybot start to resume)' if PAUSED else '🟢 watching %s'%('your followed wallets')),
           '**Finished:** %d (%d wins) · **total %s** · avg %s per trade'%(r['finished'],r['wins'],_money(r['pnl']),_pct(r['avg_return'])),
           '**Open:** %d of %d'%(r['open'],MAX_OPEN)+''.join('\n• $%s via %s · %s'%(p['symbol'],p['leader_name'],'—' if p.get('value') is None else _pct(p['value']/p['stake']-1)) for p in c['pos'].values()),
           '**Exits:** '+' · '.join('%s %d'%(EXIT[k].split(' ')[0],v) for k,v in r['exits'].items() if v) if r['finished'] else '**Exits:** none yet']

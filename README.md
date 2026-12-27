@@ -52,6 +52,10 @@ column. Turn a filter on only once it blocks clearly more rugs than winners.
 
 **Paper only.** There is no wallet, key, swap or order code here, and a test fails if any is added.
 
+**⏸️ Paused (owner, 2026-12-26).** No new paper buys from these three; open trades still sell on their rules. To resume one, set its
+GitHub variable to `on`: main 🟢 BUY signals `RADAR_BUYS`, 📈 Volume Breakout `BREAKOUT_BUYS`, 🪞 copy bot `COPY_BUYS`
+(`/copybot start` does not lift this pause). 🎓 Graduates, Bonded Dip, 🧠 smart-trades and 📣 call-check are unchanged.
+
 **🤖 Bot dry run (`botsim.py`, from 2026-12-05).** Measures what a real buy bot would have got on every posted 🟢 BUY /
 🔴 SELL (🐸 radar and 🎓 graduates; practice trades are skipped), without a wallet. The moment a coin passes its checks (from
 2026-12-05: before the 🟢 BUY post, the way a real bot would buy; until then it was right after the paper buy) it asks
