@@ -22,8 +22,8 @@ class Chain:
         return None if p[0] in s.bad else s.tx[p[0]]
 
 class List(unittest.TestCase):
-    def test_bigtittycabal_has_21_valid_unique_wallets(self):
-        ws=SQ.SQUADS['BigTittyCabal']; self.assertEqual((len(ws),len(set(ws.values()))),(21,21))
+    def test_bigtittycabal_has_31_valid_unique_wallets(self):
+        ws=SQ.SQUADS['BigTittyCabal']; self.assertEqual((len(ws),len(set(ws.values()))),(31,31))
         for a in ws: self.assertEqual(b58len(a),32,a)
     def test_squad_wallets_stay_out_of_the_posting_and_copying_lists(self):
         ws=set(SQ.SQUADS['BigTittyCabal'])
