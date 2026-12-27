@@ -16,6 +16,8 @@ o=os.environ['OUT']; s=json.load(open(o+'/radar.json'))
 json.dump(R.summary(s),open(o+'/summary.json','w'),indent=1)
 open(o+'/ledger.csv','w').write(R.ledger_csv(s))
 open(o+'/calls.csv','w').write(CALLS.calls_csv(s))   # 📒 every judged Pump.fun call (call check)
+import datetime as dt, squads as SQ
+open(o+'/squads.md','w').write(SQ.page(s,dt.datetime.now(dt.timezone.utc)))   # watch-only wallet groups
 PY
 cd "$out" || exit 0
 git init -q -b radar-data

@@ -22,6 +22,7 @@ import live as LIVE                                              # ⚡ live trad
 import shoen as SH                                              # 🥃 Grads + Shoen: Graduates + Shoen's copycat rules (practice), see shoen.py
 import ultimate_bridge as UB
 import speed as SPD                                             # ⏱️ speed: delay from trade to Discord post, see speed.py
+import squads as SQ                                              # squads: groups of wallets watched silently on paper, see squads.py
 import copybot as CB                                            # 🪞 copy bot (dry run): copies followed wallets' buys, see copybot.py
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
@@ -1631,7 +1632,7 @@ def update_results_board(s, now, hook=None, post=post_message, edit=edit_message
 def feed_once(s, now, only=None):
     """only={wallets}: ⚡ a live alert said they just traded; read just those (their trades and 📣 sell cards) and return.
     🧠 smart trades, 📰 pump feed and 📣 call check: one look. Runs on its own thread (feed_loop), not after the radar scan,
-    so a slow scan (GeckoTerminal waits) can't hold trades and calls back. Touches only s['feed'] and s['calls']."""
+    so a slow scan (GeckoTerminal waits) can't hold trades and calls back. Touches only s['feed'], s['calls'] and s['squads']."""
     if CALLS.HOOK:                                              # 🤖 top Pump.fun callers, refreshed daily
         try: SF.AUTO=CALLS.refresh_auto(s,now,CALLS.pump_get,keep=set(SF.PINNED)); SF.GRAD=dict(CALLS.state(s)['grad'])
         except Exception as e: print('leaderboard error',type(e).__name__)
@@ -1655,6 +1656,8 @@ def feed_once(s, now, only=None):
         try: CALLS.check_calls(s,now,SF.pinned(),CALLS.pump_get,call_send,symbol_of=feed_symbol,price_of=feed_price,
                           post=lambda p: post_message(CALLS.HOOK,p),edit=lambda mid,p: edit_message(CALLS.HOOK,mid,p))
         except Exception as e: print('call check error',type(e).__name__)
+    try: SQ.tick(s,now)                                          # squads: paper record only, never posts
+    except Exception as e: print('squad error',type(e).__name__)
 
 LIVE_GAP=float(os.environ.get('LIVE_GAP_SECONDS','3') or 3)   # a wallet is re-read on live alerts at most this often
 

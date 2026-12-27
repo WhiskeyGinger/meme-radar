@@ -281,6 +281,8 @@ Alerts scoring `TOP_SCORE` (default 85) or more with every safety check passed a
 
 Secret: `DISCORD_WEBHOOK_URL`. Variables (optional): `PING_ROLE_ID`, `ALERT_SCORE` (default 70).
 
+**Squads (silent data, 2026-12-26).** `squads.py` watches named groups of public Pump.fun wallets on paper, starting with BigTittyCabal (21 wallets). It records their buys, sells and finished trades, and coins that 2+ members bought in 24 h, in `squads.md` on the radar-data branch. It never posts, and squad trades don't reach smart-trades, call check, the copy bot or any score. One wallet is read every 30 s. `SQUADS=off` turns it off.
+
 **📋 Coin census (silent data, 2026-12-07).** `census.py` logs every coin the radar pulls (new and trending pools) once, with its first numbers, and follows the ones big enough to matter (the radar's `big_enough()` test, trending, or a graduate) for 24 h through DexScreener's free token endpoint: price, liquidity, market cap, volume, buys/sells and socials at 15 min, 30 min, 1 h, 2 h, 4 h, 6 h, 12 h and 24 h, plus the peak, ending 🚀 10x / 🟢 2x / ⚪ flat / 🔴 collapsed. Stored in `.state/census.json` and published as `census.json` on the radar-data branch. At most 4 DexScreener calls per scan; it never posts, trades or changes alerts. `CENSUS=off` turns it off.
 
 ## 📊 Chart Filter (testing, paper only)
