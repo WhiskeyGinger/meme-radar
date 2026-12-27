@@ -121,13 +121,14 @@ Since the same day also the owner's filter sheet for graduated coins: developer 
 250+ holders, 50+ buys in 5 minutes (150 until 2026-12-28), and the scanner sheet's graduated bucket: 10 minutes to 4 hours old, cap $80K to $1M, $25K+ volume and
 55 %+ buys in 5 minutes, top 10 at most 18 % (`GRAD_SHEET=off` turns that part off).
 
-**🔎 GMGN test (`gmgn.py`, silent, from 2026-12-27).** Every 🎓 paper trade (posted and practice) also records GMGN's own risk numbers right
-after the buy: rug score, wash trading, insider and bundler volume, suspected insider holdings. It never blocks, posts or changes a
-trade. A coin is flagged above 0.3 (GMGN's danger line; fixed before any result) or when GMGN detects wash trading; a missing number is
-"unknown", never "fine". `summary.json` → `gmgn_test` shows per flag how many rugs it would have caught and how many winners it would
-have cost, `ledger.csv` has `gmgn_*` columns. Judge once `ready` is true (50 finished trades with numbers). Needs the secret
-`GMGN_API_KEY` (a normal GMGN API key without trading; never add a signing key here). Without it nothing happens. To test the key, run the
-workflow with mode `diagnose` and a coin's address. Off switch: `GMGN_TEST=off`.
+**🔎 GMGN test (`gmgn.py`, silent, from 2026-12-27).** Every 🎓 paper trade (posted and practice) also records GMGN's own numbers right after
+the buy: bundlers, insiders ("rat traders"), launch snipers, entrapment traders, bots and fresh wallets. It never blocks, posts or changes
+a trade. Flags, fixed before any result: bundlers above 30% (GMGN's own limit), insiders above 5%, snipers above 10%, entrapment above
+10%. A missing number is "unknown", never "fine". GMGN's rug score and wash-trading flag are not used: they are empty for new coins.
+`summary.json` → `gmgn_test` shows per flag how many rugs it would have caught and how many winners it would have cost, `ledger.csv`
+has `gmgn_*` columns. Judge once `ready` is true (50 finished trades with numbers). Needs the secret `GMGN_API_KEY` (a normal GMGN API
+key without trading; never add a signing key here). Without it nothing happens. To test the key, run the workflow with mode `diagnose`
+and a coin's address. Off switch: `GMGN_TEST=off`.
 
 **🧪 Testing label on members' Graduates (from 2026-12-07).** The members channel copy of each 🎓 BUY/SELL and its scoreboard
 carry a 🧪 TESTING label saying the signals are still being tested and are down on paper so far. The owner's channel is unchanged.

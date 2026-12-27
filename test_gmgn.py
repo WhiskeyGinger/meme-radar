@@ -4,7 +4,10 @@ os.environ['NO_SLEEP']='1'
 import gmgn as G, radar as R
 import test_graduate_rules as TG, test_radar as T
 
-RISKY={'rug_ratio':0.62,'is_wash_trading':True,'rat_trader_amount_rate':'0.41','bundler_trader_amount_rate':0.3,'suspected_insider_hold_rate':0,'sniper_count':7}
+def info(bundler='0',rat='0',sniper='0',trap='0'):       # shape of a live /v1/token/info answer, 2026-12-27
+    return {'address':'M','stat':{'top_rat_trader_percentage':rat,'top_bundler_trader_percentage':bundler,'top_entrapment_trader_percentage':trap,
+            'top_bot_degen_percentage':'0.2556','fresh_wallet_rate':'0.0268','top70_sniper_hold_rate':sniper}}
+RISKY=info('0.62','0.41','0.1','0.2')
 class Resp:
     def __init__(self,j): self.b=json.dumps(j).encode()
     def __enter__(self): return self
@@ -16,17 +19,16 @@ class Base(unittest.TestCase):
         for k,v in kw.items(): self.addCleanup(setattr,G,k,getattr(G,k)); setattr(G,k,v)
 class Numbers(Base):
     def test_flags(self):
-        n=G.numbers(RISKY); self.assertEqual(G.flags(n),['rug_score','wash_trading','insider_volume'])   # exactly 0.3 is not above it
-        self.assertEqual((n['suspected_insider_hold_rate'],n['sniper_count']),(0,7))
+        n=G.numbers(RISKY); self.assertEqual(G.flags(n),['bundlers','insiders','entrapment'])   # exactly at the limit is not above it
+        self.assertEqual((n['snipers'],n['bots']),(0.1,0.2556)); self.assertEqual(G.flags(G.numbers(info())),[])
     def test_missing_stays_unknown(self):
-        n=G.numbers({'rug_ratio':None,'is_wash_trading':'','rat_trader_amount_rate':'','bundler_trader_amount_rate':'x','suspected_insider_hold_rate':45})
-        self.assertTrue(all(v is None for v in n.values())); self.assertEqual(G.flags(n),[])
-        self.assertEqual(G.read('M',ask=lambda m: {}),{'state':'empty'})
+        n=G.numbers(info(None,'','x',45)); self.assertEqual([n[k] for k in G.FLAGS],[None]*4); self.assertEqual(G.flags(n),[])
+        for d in ({},{'stat':None},{'stat':[]}): self.assertEqual(G.read('M',ask=lambda m: d),{'state':'empty'})
 class Ask(Base):
     def test_request(self):
         seen=[]; d=G.ask('Mint',opener=lambda r,timeout: seen.append(r) or Resp({'code':0,'data':RISKY})); self.assertEqual(d,RISKY)
         self.assertEqual((seen[0].get_method(),seen[0].get_header('X-apikey')),('GET','k'*20)); self.assertNotIn('k'*20,seen[0].full_url)
-        self.assertTrue(seen[0].full_url.startswith('https://openapi.gmgn.ai/v1/token/security?chain=sol&address=Mint&timestamp='))
+        self.assertTrue(seen[0].full_url.startswith('https://openapi.gmgn.ai/v1/token/info?chain=sol&address=Mint&timestamp='))
     def refused(self,code,body,headers={}):
         def op(r,timeout): raise urllib.error.HTTPError('u',code,'x',headers,io.BytesIO(json.dumps(body).encode()))
         with self.assertRaises(G.Refused) as c: G.ask('M',opener=op,now=lambda: 1000)
@@ -64,13 +66,13 @@ class InGraduates(TG.Rules):
 class Report(Base):
     def test_summary_and_ledger(self):
         s={'trades':[]}
-        for i,(ret,d) in enumerate(((-.95,RISKY),(.5,{'rug_ratio':0.5}),(.5,{'rug_ratio':0.1,'is_wash_trading':False}),(-.3,None))):
+        for i,(ret,d) in enumerate(((-.95,RISKY),(.5,info('0.5',None)),(.5,info('0.1')),(-.3,None))):
             t=R.open_trade(s,{'mint':'M%d'%i,'pool':'P','symbol':'G','price':1.0},T.NOW,strategy='graduate')
             t['gmgn']=G.read('M',ask=lambda m: d) if d else {'state':'paused'}; R._close(t,1+ret,T.NOW,'take_profit' if ret>0 else 'stop_loss')
         r=R.summary(s)['gmgn_test']; self.assertEqual((r['finished'],r['no_numbers'],r['rugs'],r['winners'],r['ready']),(3,1,1,2,False))
-        f=r['flags']; self.assertEqual((f['rug_score']['flagged'],f['rug_score']['rugs_flagged'],f['rug_score']['winners_flagged']),(2,1,1))
-        self.assertEqual((f['wash_trading']['known'],f['wash_trading']['flagged']),(2,1)); self.assertEqual(f['insider_holding']['known'],1)
-        c=R.ledger_csv(s); self.assertIn('rug_score+wash_trading+insider_volume',c); self.assertIn('paused',c)
+        f=r['flags']; self.assertEqual((f['bundlers']['flagged'],f['bundlers']['rugs_flagged'],f['bundlers']['winners_flagged']),(2,1,1))
+        self.assertEqual((f['insiders']['known'],f['insiders']['flagged']),(2,1)); self.assertEqual(r['averages']['bundlers'],{'rugs':.62,'winners':.3})
+        c=R.ledger_csv(s); self.assertIn('bundlers+insiders+entrapment',c); self.assertIn('paused',c)
     def test_old_trades(self): self.assertEqual(R.summary({'trades':[]})['gmgn_test']['finished'],0)
 class PaperOnly(unittest.TestCase):
     def test_no_trading(self):

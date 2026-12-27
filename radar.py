@@ -1071,7 +1071,7 @@ LEDGER_COLS=('opened','closed','symbol','mint','strategy','practice','score','en
              'version','spotted_at','spotted_price','posted_at','entry_at','buy_move_pct','signal_at','signal_price','sell_posted_at','sell_move_pct',
              'would_block','insiders','biggest_network','top10','clone_group','creator_tokens','sell_share','smart_holders',
              'bot_roundtrip_cost_pct','bot_pnl','bot_note','bot_quote_after_spot_s','bot_quote_before_paper_s','bot_sell_before_paper_s',
-             'run_up_m5_pct','run_up_h1_pct','gmgn_state','gmgn_flags','gmgn_rug_ratio','gmgn_wash','gmgn_insider_vol','gmgn_bundler_vol','gmgn_insider_hold','rule_fails','trades_h1')
+             'run_up_m5_pct','run_up_h1_pct','gmgn_state','gmgn_flags',*('gmgn_'+k for k in GM.RATES),'rule_fails','trades_h1')
 def ledger_csv(s):
     """Every paper trade, one row each (published as ledger.csv on the radar-data branch)."""
     import csv, io
@@ -1088,9 +1088,7 @@ def ledger_csv(s):
                  bot_note=next((v for k,v in (t.get('dry') or {}).items() if k.endswith('error')),None) or
                           ('skipped: '+t['dry']['skipped'] if (t.get('dry') or {}).get('skipped') else None),
                  rule_fails=('+'.join(t['rules']['fails']) or 'none') if t.get('rules') else None,trades_h1=(t.get('rules') or {}).get('trades_h1'),
-                 gmgn_state=gm.get('state'),gmgn_flags=('+'.join(gm['flags']) or 'none') if 'flags' in gm else None,gmgn_rug_ratio=gm.get('rug_ratio'),
-                 gmgn_wash=gm.get('is_wash_trading'),gmgn_insider_vol=gm.get('rat_trader_amount_rate'),gmgn_bundler_vol=gm.get('bundler_trader_amount_rate'),
-                 gmgn_insider_hold=gm.get('suspected_insider_hold_rate'),
+                 gmgn_state=gm.get('state'),gmgn_flags=('+'.join(gm['flags']) or 'none') if 'flags' in gm else None,**{'gmgn_'+k:gm.get(k) for k in GM.RATES},
                  run_up_m5_pct=(t.get('run_up') or {}).get('m5'),run_up_h1_pct=(t.get('run_up') or {}).get('h1'),
                  bot_quote_after_spot_s=(t.get('dry') or {}).get('after_spot_s'),bot_quote_before_paper_s=(t.get('dry') or {}).get('lead_s'),
                  bot_sell_before_paper_s=(t.get('dry') or {}).get('sell_lead_s'))

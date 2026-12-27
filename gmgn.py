@@ -1,4 +1,4 @@
-"""🔎 GMGN test (silent, from 2026-12-27): GMGN's own rug, wash-trading, insider and bundler numbers on every 🎓 Graduates paper trade.
+"""🔎 GMGN test (silent, from 2026-12-27): GMGN's own bundler, insider, sniper and entrapment numbers on every 🎓 Graduates paper trade.
 
 Recorded right after the paper buy, in the background, so a slow answer never delays a call. It never blocks, posts or changes a
 trade, and it's kept apart from the test filters in t['safety']['would_block'], because those also decide what the Ultimate bridge
@@ -6,18 +6,19 @@ and two strategy-lab variants do. summary.json -> gmgn_test compares flagged and
 One read route of GMGN's official API, with a normal API key. No signing key, no order route. No key or GMGN_TEST=off = does nothing."""
 import datetime as dt, json, os, re, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 
-URL='https://openapi.gmgn.ai/v1/token/security'
+URL='https://openapi.gmgn.ai/v1/token/info'
 KEY=(os.environ.get('GMGN_API_KEY') or '').strip()
 ON=(os.environ.get('GMGN_TEST') or 'on').lower()!='off'
 CHECK_AFTER=50                                                          # judge only after this many finished trades with numbers
 RUG=-0.9                                                                # lost 90%+, same as the other test filters
-RATES=('rug_ratio','rat_trader_amount_rate','bundler_trader_amount_rate','suspected_insider_hold_rate')
-# GMGN's published danger line is 0.3. Fixed before any result was seen: don't tune them on the same trades they are judged on.
-FLAGS={'rug_score':('rug_ratio',0.3,'GMGN rug score above 0.3'),
-       'wash_trading':('is_wash_trading',None,'GMGN detected wash trading'),
-       'insider_volume':('rat_trader_amount_rate',0.3,'Insider (rat trader) volume above 30%'),
-       'bundler_volume':('bundler_trader_amount_rate',0.3,'Bundler volume above 30%'),
-       'insider_holding':('suspected_insider_hold_rate',0.3,'Suspected insiders hold above 30%')}
+# our name -> field in the answer's "stat". Checked against live answers on 2026-12-27. GMGN's docs also promise rug_ratio and
+# is_wash_trading, but the single-coin routes don't send them, and in the lists they were 0 / false for practically every fresh coin.
+RATES={'bundlers':'top_bundler_trader_percentage','insiders':'top_rat_trader_percentage','snipers':'top70_sniper_hold_rate',
+       'entrapment':'top_entrapment_trader_percentage','bots':'top_bot_degen_percentage','fresh_wallets':'fresh_wallet_rate'}
+# Fixed before any result was seen: don't tune them on the same trades they are judged on. 0.3 is GMGN's own "safe" limit for
+# bundlers. The others are ours, about the top tenth of that day's new graduates (GMGN's 0.3 would never have fired).
+FLAGS={'bundlers':(0.3,'Bundler wallets above 30%'),'insiders':(0.05,'Insider (rat trader) wallets above 5%'),
+       'snipers':(0.1,'Launch snipers hold above 10%'),'entrapment':(0.1,'Entrapment traders above 10%')}
 _LOCK=threading.Lock(); _STATE={'until':0.0,'last':0.0}
 
 class Refused(Exception):
@@ -30,15 +31,10 @@ def rate(x):
     except (TypeError,ValueError): return None
     return round(v,4) if 0<=v<=1 else None
 
-def yes_no(x):
-    if isinstance(x,bool): return x
-    return {'true':True,'yes':True,'1':True,'false':False,'no':False,'0':False}.get(str(x).strip().lower())
-
 def numbers(data):
-    d=data if isinstance(data,dict) else {}
-    n=d.get('sniper_count')
-    return {**{k:rate(d.get(k)) for k in RATES},'is_wash_trading':yes_no(d.get('is_wash_trading')),
-            'sniper_count':n if isinstance(n,int) and not isinstance(n,bool) else None}
+    st=data.get('stat') if isinstance(data,dict) else None
+    st=st if isinstance(st,dict) else {}
+    return {k:rate(st.get(f)) for k,f in RATES.items()}
 
 def ask(mint, key=None, opener=urllib.request.urlopen, now=time.time):
     """One request, no retry. Errors carry only a short code, never the key or the URL."""
@@ -62,12 +58,7 @@ def ask(mint, key=None, opener=urllib.request.urlopen, now=time.time):
     if not isinstance(j,dict) or str(j.get('code'))!='0' or not isinstance(j.get('data'),dict): raise Refused('bad_answer',300)
     return j['data']
 
-def flags(n):
-    out=[]
-    for name,(field,limit,_) in FLAGS.items():
-        v=n.get(field)
-        if v is not None and (v is True if limit is None else v>limit): out.append(name)
-    return out
+def flags(n): return [k for k,(limit,_) in FLAGS.items() if n.get(k) is not None and n[k]>limit]
 
 def read(mint, bought=None, ask=None, clock=time.time):
     """The record for one trade: {'state':'ok', numbers, 'flags', 'after_buy_s'} or {'state': why there are none}."""
@@ -80,7 +71,7 @@ def read(mint, bought=None, ask=None, clock=time.time):
         try: n=numbers(ask(mint))
         except Refused as e: _STATE['until']=clock()+e.wait; return {'state':e.code}
         except Exception as e: return {'state':type(e).__name__}
-    if all(n[f] is None for f,_,_ in FLAGS.values()): return {'state':'empty'}
+    if all(v is None for v in n.values()): return {'state':'empty'}
     at=clock()
     return {'state':'ok',**n,'flags':flags(n),'at':dt.datetime.fromtimestamp(at,dt.timezone.utc).isoformat(timespec='seconds'),
             'after_buy_s':round(at-bought,1) if bought else None}
@@ -111,7 +102,9 @@ def report(trades, stake):
                 'avg_return_flagged':avg(hits),'avg_return_unflagged':avg(kept)}
     out={'finished':len(ok),'no_numbers':len(ts)-len(ok),'rugs':rugs(ok),'winners':wins(ok),'check_after':CHECK_AFTER,
          'ready':len(ok)>=CHECK_AFTER,'log_only':True,'flags':{}}
-    for name,(field,_,text) in FLAGS.items():
-        out['flags'][name]=row(text,[t for t in ok if t['gmgn'].get(field) is not None],lambda t,name=name: name in t['gmgn']['flags'])
+    for name,(_,text) in FLAGS.items():
+        out['flags'][name]=row(text,[t for t in ok if t['gmgn'].get(name) is not None],lambda t,name=name: name in t['gmgn']['flags'])
     out['flags']['any']=row('Any GMGN flag',ok,lambda t: bool(t['gmgn']['flags']))
+    mean=lambda l,k: (lambda v: round(sum(v)/len(v),4) if v else None)([t['gmgn'][k] for t in l if t['gmgn'].get(k) is not None])
+    out['averages']={k:{'rugs':mean([t for t in ok if ret(t)<=RUG],k),'winners':mean([t for t in ok if t.get('reason')=='take_profit'],k)} for k in RATES}
     return out
