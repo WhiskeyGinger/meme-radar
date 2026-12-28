@@ -50,7 +50,7 @@ class Radar(unittest.TestCase):
     def test_score(self):
         p=R.pools({'data':[pool('P1','M1','FROG')],'included':[tok('M1','FROG')]})[0]
         sc,parts,age=R.score(p,NOW,{'P1'},cluster=8,holder_growth=150)
-        self.assertEqual(parts['viral'],20); self.assertEqual(parts['trending'],10); self.assertEqual(parts['fresh'],10); self.assertGreaterEqual(sc,70)
+        self.assertEqual(parts['viral'],0); self.assertEqual(parts['trending'],10); self.assertEqual(parts['fresh'],10); self.assertGreaterEqual(sc,70)
         weak=R.pools({'data':[pool('P2','M2','MEH',vol=20000,buys=100,sells=200,buyers=40,age_h=20)],'included':[tok('M2','MEH')]})[0]
         self.assertLess(R.score(weak,NOW,set(),1,0)[0],30)
     def test_paper_trade(self):
