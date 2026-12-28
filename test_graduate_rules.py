@@ -61,7 +61,7 @@ class SecondLook(Rules):
     def test_posted_when_it_passes_later_and_only_once(self):
         s,got,sent,calls=self.flow([(0,pair(m5=100)),(5,pair()),(10,pair(m5=100)),(21,pair()),(40,pair())])
         self.assertEqual(got,[0,0,0,1,0]); self.assertEqual((len(sent),len(self.mem)),(1,1)); self.assertFalse([c for c in calls if c[0] in (5,40)])
-        self.assertEqual([(t['practice'],t['rules']['fails'],bool(t['rules'].get('second_look'))) for t in s['trades']],[(True,['sheet_buys'],False),(False,[],True)]); self.assertEqual(s['grads']['Gpump']['done'],'traded')
+        self.assertEqual([(t['practice'],t['rules']['fails'],bool(t['rules'].get('second_look'))) for t in s['trades'] if R.strategy_of(t)=='graduate'],[(True,['sheet_buys'],False),(False,[],True)]); self.assertEqual(s['grads']['Gpump']['done'],'traded')
     def test_ends_after_four_hours_and_never_opens_a_second_silent_trade(self):
         s,got,sent,calls=self.flow([(0,pair(x=False)),(60,pair(x=False)),(200,pair(x=False)),(240,pair())])
         self.assertEqual((got,sent,len(s['trades']),s['grads']['Gpump']['done']),([0,0,0,0],[],1,'expired'))

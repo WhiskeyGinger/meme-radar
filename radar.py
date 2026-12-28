@@ -394,9 +394,25 @@ def band_practice(s, p, v, now, fetch, clock, sc):
     if not BAND[0]<=sc<BAND[1] or any(t['mint']==p['mint'] and strategy_of(t)=='band' for t in s['trades']): return None
     return open_practice(s,p,now,fetch,clock,score_=sc,strategy='band')
 
-def band_report(s):
+# 🏃 Busy coins test (2026-12-28). The owner's sheet wants $25K+ volume in 5 minutes, but of 501 census looks at that pace only 12 had 5,000 trades an hour or
+# fewer, so almost nothing can pass both. An outside review asked for no trade cap and 50 buys in 5 minutes instead of 150; in the census such coins still lost
+# (149 coins, -11.3 % on average). So: a silent paper trade the first time a coin passes that version, at any look, in the daytime. Never posted, and the
+# rules for members stay as they are. Off switch: BUSY_TEST=off.
+BUSY_TEST=os.environ.get('BUSY_TEST','on').lower()!='off'
+BUSY_BUYS=50
+def busy_passes(rules):
+    if rules.get('off') or rules.get('barkeep')=='skip': return False
+    left=[f for f in rules['fails'] if f!='too_busy' and not (f=='sheet_buys' and (rules.get('buys_m5') or 0)>=BUSY_BUYS)]
+    return not left
+def busy_practice(s, p, now, fetch, clock, sc, rules):
+    if not BUSY_TEST or not busy_passes(rules) or any(t['mint']==p['mint'] and strategy_of(t)=='busy' for t in s['trades']): return None
+    t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='busy')
+    if t: t['rules']=dict(rules)
+    return t
+
+def band_report(s, strategy='band'):
     """The verdict needs BAND_NEEDS finished trades, a profit in the older AND the newer half, and still a profit without the 3 best."""
-    ts=sorted((t for t in s['trades'] if strategy_of(t)=='band'),key=lambda t:t['opened']); x=[t['pnl']/STAKE for t in ts if t['status']=='closed']; h=len(x)//2
+    ts=sorted((t for t in s['trades'] if strategy_of(t)==strategy),key=lambda t:t['opened']); x=[t['pnl']/STAKE for t in ts if t['status']=='closed']; h=len(x)//2
     out={'needs':BAND_NEEDS,'finished':len(x),'open':len(ts)-len(x),'since':ts[0]['opened'] if ts else None,'wins':sum(1 for v in x if v>0),'lost_80':sum(1 for v in x if v<=RUG),
          'pnl':round(sum(x)*STAKE,2),'avg_return':_avg(x),'older_half':_avg(x[:h]),'newer_half':_avg(x[h:]),'without_best_3':_avg(sorted(x)[:-3])}
     good=[out[k] is not None and out[k]>0 for k in ('avg_return','older_half','newer_half','without_best_3')]
@@ -551,7 +567,7 @@ def grad_rules(mint, fetch, facts=None, liq=None, cap=None, age_min=None):
     x=any(isinstance(q,dict) and q.get('type')=='twitter' and q.get('url') for q in (pr.get('info') or {}).get('socials') or [])
     n=int(num(h['buys'])+num(h['sells']))
     t5=(pr.get('txns') or {}).get('m5') or {}; v5=(pr.get('volume') or {}).get('m5')
-    return {'fails':([] if x else ['no_x'])+(['too_busy'] if n>GRAD_MAX_TRADES else [])+(sheet_fails(facts,liq,t5.get('buys'),t5.get('sells'),v5,cap,age_min) if GRAD_SHEET and facts is not None else []),'x':x,'trades_h1':n}
+    return {'fails':([] if x else ['no_x'])+(['too_busy'] if n>GRAD_MAX_TRADES else [])+(sheet_fails(facts,liq,t5.get('buys'),t5.get('sells'),v5,cap,age_min) if GRAD_SHEET and facts is not None else []),'x':x,'trades_h1':n,'buys_m5':t5.get('buys')}
 
 def rules_report(s):
     """Do the rules work? Finished graduate trades since they started: coins that passed vs coins they kept from members."""
@@ -673,6 +689,11 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
         if rules is None: v['waiting']=now.timestamp()+60; log('graduate waits, no DexScreener answer',p['symbol']); continue   # no answer is not a yes
         rules['barkeep']=say
         if rules['fails']: log('not sent, graduate rules:',p['symbol'],rules)
+        def busy():                                                    # a coin that is posted gets its silent trade after the post, so a call never waits for it
+            try:
+                if not dry and not quiet and busy_practice(s,p,now,fetch,clock,sc,rules): log('busy coins test: silent paper trade',p['symbol'])
+            except Exception as e: log('busy coins test error',type(e).__name__)
+        if rules['fails']: busy()
         if v.get('again') and (rules['fails'] or say=='skip'): continue   # still not there; its silent paper trade was opened at the first look
         if rules['fails'] and GRAD_WATCH and not quiet and not dry and say!='skip': v['again']=now.timestamp()+GRAD_AGAIN*60
         else: v['done']='traded'
@@ -693,6 +714,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
                                                                      skip=flagged_holders(cache['facts'].get('wallets'))); posts+=1
             t.update(checks=cache['checks'],safety=safety,rules=dict(rules,second_look=True) if v.get('again') else rules); shoen_open(s,t,p,cache,v,sc,fetch,now,False,log)
             if mem: t['gcall']={'id':mem,'v':call,'next':0}
+            busy()
         else: v['done']=None
     return posts
 
@@ -1045,7 +1067,7 @@ def summary(s):
             'practice_scoreboard':scoreboard(s,practice=True),'graduate_scoreboard':scoreboard(s,strategy='graduate'),
             'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),
             'practice_v2_scoreboard':scoreboard(s,practice=True,version='v2'),'graduate_practice_v2_scoreboard':scoreboard(s,practice=True,strategy='graduate',version='v2'),
-            'creator_practice_scoreboard':scoreboard(s,practice=True,strategy='creator'),'score_60s_test':band_report(s),
+            'creator_practice_scoreboard':scoreboard(s,practice=True,strategy='creator'),'score_60s_test':band_report(s),'busy_coins_test':band_report(s,'busy'),
             'graduate_filters':filter_report(s),'graduate_rules':rules_report(s),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'copy_bot':CB.report(s),'strategy_lab':L.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
             'stake':STAKE,'cost_per_side':COST,'cost_per_side_mid':COST_MID,'cost_per_side_thin':COST_THIN,'text':rules_text()},'paper_only':True}
 

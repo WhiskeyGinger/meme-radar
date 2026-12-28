@@ -117,6 +117,9 @@ and at most 5,000 buys + sells in the last hour (`GRAD_MAX_TRADES`). Coins that 
 no answer = the coin waits. `summary.json` → `graduate_rules` compares passed and blocked coins, `ledger.csv` has `rule_fails` and
 `trades_h1`. Judge after 50 finished passed calls. Members' cards no longer show the score: higher scores did not do better.
 Off switch: `GRAD_RULES=off`.
+**🏃 Busy coins test (from 2026-12-28, silent paper only):** the same rules without the 5,000 trades cap and with 50 buys in 5 minutes instead
+of 150, because the volume rule and the cap almost never pass together. `summary.json` → `busy_coins_test`, judged after 100 finished
+trades. Never posted; the rules for members did not change. Off switch: `BUSY_TEST=off`.
 Since the same day also the owner's filter sheet for graduated coins: developer 0 %, top 10 at most 20 %, insiders at most 5 %, $15K+ liquidity,
 250+ holders, 150+ buys in 5 minutes, and the scanner sheet's graduated bucket: 10 minutes to 4 hours old, cap $80K to $1M, $25K+ volume and
 55 %+ buys in 5 minutes, top 10 at most 18 % (`GRAD_SHEET=off` turns that part off).
