@@ -254,6 +254,9 @@ GRAD_AT=int(os.environ.get('GRAD_SCORE','60') or 60)              # alert at thi
 GRAD_MIN_LIQ=float(os.environ.get('GRAD_MIN_LIQUIDITY','10000') or 10000)
 GRAD_MAX_CAP_LIQ=20        # owner 2026-12-24: a fresh graduate is normally worth 3-6x its liquidity; above 20x the market cap isn't real ($P27: $245M on $99.5K)
 BOOST_WAIT=6; GRAD_WINDOW=45; GRAD_HOLD=30; GRAD_LOOKUPS=2                       # minutes, minutes, deep lookups per minute
+# A safe coin that only misses the owner's rules is looked at again: his sheet allows 10 minutes to 4 hours after graduation and a cap from $80K, which few
+# coins have at the first look (2026-12-28: 0 of 11 passed in 3 days, each judged once). The rules stay the same. Off switch: GRAD_WATCH=0.
+GRAD_WATCH=int(os.environ.get('GRAD_WATCH','240') or 0); GRAD_AGAIN=10; GRAD_WATCHED=12      # minutes, minutes between looks, coins per scan
 GRAD_DEX='pumpswap'
 RC_FULL='https://api.rugcheck.xyz/v1/tokens/%s/report'            # the summary endpoint returns 400 for brand-new coins
 
@@ -585,13 +588,17 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
     """Judge tracked graduates once their BOOST window is over. Returns alerts posted."""
     clock=clock or (lambda: now)
     g=s.get('grads') or {}; posts=0
-    window=lambda v: dt.timedelta(minutes=GRAD_WINDOW+(GRAD_HOLD if v.get('waiting') else 0))   # a coin that waits for Barkeep's check gets more time
-    due=[(m,v) for m,v in g.items() if not v.get('done') and m not in s['alerted'] and now.timestamp()>=(v.get('waiting') or 0)
+    window=lambda v: dt.timedelta(minutes=GRAD_WATCH if v.get('again') else GRAD_WINDOW+(GRAD_HOLD if v.get('waiting') else 0))   # a coin that waits for Barkeep's check gets more time
+    due=[(m,v) for m,v in g.items() if not v.get('done') and m not in s['alerted'] and now.timestamp()>=max(v.get('waiting') or 0,v.get('again') or 0)
          and dt.timedelta(minutes=BOOST_WAIT)<=now-dt.datetime.fromisoformat(v['born'])<=window(v)]
     for m,v in g.items():
         if not v.get('done') and now-dt.datetime.fromisoformat(v['born'])>window(v): v['done']='expired'
+    again=[x for x in due if x[1].get('again')]; due=[x for x in due if not x[1].get('again')][:30]      # new coins first
+    if not quiet: due+=sorted(again,key=lambda x:x[1]['again'])[:min(GRAD_WATCHED,30-len(due))]             # nothing is posted overnight, so no second looks
     if not due: return 0
-    due=due[:30]; inc='?include=base_token,dex'
+    for _,v in due:
+        if v.get('again'): v['again']=now.timestamp()+GRAD_AGAIN*60
+    inc='?include=base_token,dex'
     try: live={q['mint']:q for q in pools(fetch(GT+'pools/multi/'+','.join(v['pool'] for _,v in due)+inc))}
     except Exception as e: log('graduates error',type(e).__name__); return 0
     if dry: log('GRADS DUE',[(v['symbol'],int((now-dt.datetime.fromisoformat(v['born'])).total_seconds()//60),round(live[m]['liq']) if m in live else None,
@@ -635,7 +642,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
         safety=dict(cache['facts'],checked_at=cache['at'],sell_share=share,would_block=would_block(cache['facts'],share),
                     smart_holders=smart_holders(cache['facts']))
         if safety['would_block']: log('graduate test filters would block',p['symbol'],safety['would_block'])
-        if bridge and not dry and not safety['would_block'] and not v.get('waiting'):
+        if bridge and not dry and not safety['would_block'] and not v.get('waiting') and not v.get('again'):
             bridge.offer(p,sc,now,'graduate',bridge_growth)
         say='ok' if quiet or dry else barkeep(p,now,fetch,launched or b.timestamp(),log)
         if say=='wait': v['waiting']=max(now.timestamp()+240,(launched or b.timestamp())+SK.MIN_AGE); continue   # judged again with fresh numbers
@@ -643,7 +650,9 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
         if rules is None: v['waiting']=now.timestamp()+60; log('graduate waits, no DexScreener answer',p['symbol']); continue   # no answer is not a yes
         rules['barkeep']=say
         if rules['fails']: log('not sent, graduate rules:',p['symbol'],rules)
-        v['done']='traded'
+        if v.get('again') and (rules['fails'] or say=='skip'): continue   # still not there; its silent paper trade was opened at the first look
+        if rules['fails'] and GRAD_WATCH and not quiet and not dry and say!='skip': v['again']=now.timestamp()+GRAD_AGAIN*60
+        else: v['done']='traded'
         if quiet or say=='skip' or rules['fails']:                   # overnight, Barkeep's SKIP or a hard rule: practice trade, not posted
             t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety,rules=rules)
             shoen_open(s,t,p,cache,v,sc,fetch,now,True,log); continue
@@ -657,9 +666,9 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
         mem=member_send(GC.call_card(call,clock().timestamp(),ping=GRAD_PING_ROLE_ID if GRAD_PING_ROLE_ID.isdigit() else '',testing=MEMBERS_TESTING)) if call else False   # members: neutral card, the chart follows
         if own or mem:                                                  # 2026-12-20: either channel is enough (the radar's own channel
             if not own: log('graduate posted to members channel only (radar channel refused it)',p['symbol'])   # vanished Dec 19 and 🎓 went silent)
-            s['alerted'][m]=now.isoformat(); t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate',quote=quote,
+            s['alerted'][m]=now.isoformat(); v['done']='traded'; t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate',quote=quote,
                                                                      skip=flagged_holders(cache['facts'].get('wallets'))); posts+=1
-            t.update(checks=cache['checks'],safety=safety,rules=rules); shoen_open(s,t,p,cache,v,sc,fetch,now,False,log)
+            t.update(checks=cache['checks'],safety=safety,rules=dict(rules,second_look=True) if v.get('again') else rules); shoen_open(s,t,p,cache,v,sc,fetch,now,False,log)
             if mem: t['gcall']={'id':mem,'v':call,'next':0}
         else: v['done']=None
     return posts
@@ -1256,7 +1265,7 @@ def save(s, now, path=STATE_PATH):
     s['launches']=[l for l in s['launches'] if l['at']>=cut]
     s['holders']={k:v for k,v in s['holders'].items() if v[-1][0]>=cut}
     s['checked']={k:v for k,v in s['checked'].items() if isinstance(v,dict) and v['at']>=cut}
-    s['grads']={k:v for k,v in (s.get('grads') or {}).items() if v['born']>=cut}
+    s['grads']={k:v for k,v in (s.get('grads') or {}).items() if v['born']>=cut or v.get('again') and not v.get('done')}   # coins on their second looks end by themselves after GRAD_WATCH
     obs=(now-dt.timedelta(hours=WALLET_OBS_HOURS)).isoformat()      # 🛡️ Rug Intel copies these into its own record every hour
     s['wallet_obs']={k:v for k,v in (s.get('wallet_obs') or {}).items() if v['at']>=obs}
     s['wallet_follow']={k:v for k,v in (s.get('wallet_follow') or {}).items() if v['at']>=obs}

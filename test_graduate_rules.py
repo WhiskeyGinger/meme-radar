@@ -1,5 +1,5 @@
 """🎓 Hard rules: linked X account on DexScreener, at most 5,000 trades in the last hour (owner OK 2026-12-25)."""
-import json, os, unittest
+import datetime as dt, json, os, unittest
 os.environ['NO_SLEEP']='1'
 import radar as R, gradcard as GC
 import test_radar as T
@@ -29,7 +29,7 @@ class Rules(unittest.TestCase):
         txt=json.dumps(self.mem[0],ensure_ascii=False); self.assertNotRegex(txt.lower(),r'score'); self.assertIn('linked X account',txt)
     def test_failing_coins_are_only_paper_traded(self):
         for d,why in ((pair(x=False),['no_x']),(pair(buys=4000,sells=1001),['too_busy']),(pair(x=False,buys=9000),['no_x','too_busy'])):
-            s,n,sent=self.go([d]); self.assertEqual((n,sent,self.mem),(0,[],[])); t=s['trades'][0]; self.assertEqual((t['practice'],t['rules']['fails']),(True,why)); self.assertEqual(s['grads']['Gpump']['done'],'traded')
+            s,n,sent=self.go([d]); self.assertEqual((n,sent,self.mem),(0,[],[])); t=s['trades'][0]; self.assertEqual((t['practice'],t['rules']['fails']),(True,why)); self.assertFalse(s['grads']['Gpump'].get('done')); self.assertEqual(s['grads']['Gpump']['again'],T.NOW.timestamp()+600)
         self.assertEqual(self.go([pair(buys=4000,sells=1000)])[1],1)       # exactly 5,000 is fine
     def test_no_answer_waits(self):
         nocount=pair(); nocount['txns']={}
@@ -43,6 +43,38 @@ class Rules(unittest.TestCase):
         c=R.ledger_csv(s); self.assertIn('no_x+too_busy',c); self.assertTrue(c.splitlines()[0].endswith('rule_fails,trades_h1'))
     def test_old_calls_lose_their_score_on_the_next_redraw(self):
         v=dict(GC_V,why=R.why_line(87,[('a',True)])); self.assertNotIn('87',json.dumps(GC.call_card(v,GC_V['at']+60)))
+class SecondLook(Rules):
+    """A safe coin that misses the owner's rules is judged again every 10 minutes, until 4 hours after graduation."""
+    def flow(self, steps, quiet=()):
+        s=T.GraduateRugChecks.state(self); sent=[]; got=[]; calls=[]
+        for mins,d in steps:
+            now=T.NOW+dt.timedelta(minutes=mins)
+            def fetch(url):
+                calls.append((mins,url))
+                if 'dexscreener' in url: return [d]
+                if 'pools/multi' in url: return {'data':[T.gpool('GP','Gpump','GRAD',age_m=12)],'included':[T.tok('Gpump','GRAD')]}
+                if url.endswith('/report'): return T.grad_report('GP')
+                if url.endswith('/trades'): return {'data':[]}
+                raise AssertionError(url)
+            got.append(R.check_graduates(s,now,fetch,lambda h,p: sent.append(p) or True,lambda *a:None,False,mins in quiet,clock=lambda:now))
+        return s,got,sent,calls
+    def test_posted_when_it_passes_later_and_only_once(self):
+        s,got,sent,calls=self.flow([(0,pair(m5=100)),(5,pair()),(10,pair(m5=100)),(21,pair()),(40,pair())])
+        self.assertEqual(got,[0,0,0,1,0]); self.assertEqual((len(sent),len(self.mem)),(1,1)); self.assertFalse([c for c in calls if c[0] in (5,40)])
+        self.assertEqual([(t['practice'],t['rules']['fails'],bool(t['rules'].get('second_look'))) for t in s['trades']],[(True,['sheet_buys'],False),(False,[],True)]); self.assertEqual(s['grads']['Gpump']['done'],'traded')
+    def test_ends_after_four_hours_and_never_opens_a_second_silent_trade(self):
+        s,got,sent,calls=self.flow([(0,pair(x=False)),(60,pair(x=False)),(200,pair(x=False)),(240,pair())])
+        self.assertEqual((got,sent,len(s['trades']),s['grads']['Gpump']['done']),([0,0,0,0],[],1,'expired'))
+    def test_a_watched_coin_survives_the_save(self):
+        import tempfile
+        s=R.fresh() if hasattr(R,'fresh') else R.load('/nonexistent'); old=(T.NOW-dt.timedelta(hours=3)).isoformat()
+        s['grads']={'a':{'born':old,'again':1},'b':{'born':old},'c':{'born':old,'again':1,'done':'expired'}}
+        with tempfile.TemporaryDirectory() as d: R.save(s,T.NOW,os.path.join(d,'r.json'))
+        self.assertEqual(list(s['grads']),['a'])
+    def test_no_second_look_overnight_or_when_switched_off(self):
+        s,got,sent,calls=self.flow([(0,pair(x=False)),(30,pair())],quiet=(30,)); self.assertEqual((got,sent),([0,0],[])); self.assertFalse([c for c in calls if c[0]==30])
+        old=R.GRAD_WATCH; R.GRAD_WATCH=0; self.addCleanup(setattr,R,'GRAD_WATCH',old)
+        s,got,sent,_=self.flow([(0,pair(x=False)),(30,pair())]); self.assertEqual((got,s['grads']['Gpump']['done']),([0,0],'traded'))
 class Sheet(Rules):
     def test_limits(self):
         ok={'creator_pct':0,'top10':15,'insider_pct':0,'holders':300}; f=lambda x={},liq=20000,b=200,s=100,v=25000,cap=80000,age=10: R.sheet_fails({**ok,**x},liq,b,s,v,cap,age)
