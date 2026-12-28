@@ -383,6 +383,25 @@ def proven_practice(s, p, cache, now, fetch, clock, sc, proven=None):
     t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='creator'); t['creator']=cr
     return t
 
+# 🎯 Score 60-69 test (owner OK 2026-12-28). Finished graduate trades: 60-69 made +11% each (60 trades), every higher band lost, but a few big winners made most
+# of it. So: a silent paper trade for each safe graduate whose FIRST score of 60+ is 60-69, day and night, before Barkeep's check and the owner's rules,
+# because the old trades were bought that way too. Never posted. Judged on new trades only. Off switch: BAND_TEST=off.
+BAND_TEST=os.environ.get('BAND_TEST','on').lower()!='off'
+BAND=(60,70); BAND_NEEDS=100
+def band_practice(s, p, v, now, fetch, clock, sc):
+    if not BAND_TEST or 'first_score' in v: return None
+    v['first_score']=sc
+    if not BAND[0]<=sc<BAND[1] or any(t['mint']==p['mint'] and strategy_of(t)=='band' for t in s['trades']): return None
+    return open_practice(s,p,now,fetch,clock,score_=sc,strategy='band')
+
+def band_report(s):
+    """The verdict needs BAND_NEEDS finished trades, a profit in the older AND the newer half, and still a profit without the 3 best."""
+    ts=sorted((t for t in s['trades'] if strategy_of(t)=='band'),key=lambda t:t['opened']); x=[t['pnl']/STAKE for t in ts if t['status']=='closed']; h=len(x)//2
+    out={'needs':BAND_NEEDS,'finished':len(x),'open':len(ts)-len(x),'since':ts[0]['opened'] if ts else None,'wins':sum(1 for v in x if v>0),'lost_80':sum(1 for v in x if v<=RUG),
+         'pnl':round(sum(x)*STAKE,2),'avg_return':_avg(x),'older_half':_avg(x[:h]),'newer_half':_avg(x[h:]),'without_best_3':_avg(sorted(x)[:-3])}
+    good=[out[k] is not None and out[k]>0 for k in ('avg_return','older_half','newer_half','without_best_3')]
+    out['verdict']='early' if len(x)<BAND_NEEDS else 'passes' if all(good) else 'fails'; return out
+
 def smart_holders(facts, smart=None):
     smart=SMART if smart is None else smart
     return sum(1 for w in facts.get('wallets') or [] if w[0] in smart)
@@ -637,6 +656,10 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
             finally: sleep_between(1.5)
             cache=v['deep']=grad_deep(v['info'],rep,p['pool'],now); observe_wallets(s,m,p,cache,now)
             if not cache['ok']: log('graduate failed recheck',p['symbol'],[t for t,good in cache['checks'] if not good]); continue
+        if not dry:
+            try:
+                if band_practice(s,p,v,now,fetch,clock,sc): log('score 60-69 test: silent paper trade',p['symbol'],sc)
+            except Exception as e: log('score 60-69 test error',type(e).__name__)      # a test never holds up a call
         try: share=recent_sells(fetch(GT+'pools/%s/trades'%p['pool']),now,p['liq'])
         except Exception: share=None
         safety=dict(cache['facts'],checked_at=cache['at'],sell_share=share,would_block=would_block(cache['facts'],share),
@@ -1022,7 +1045,7 @@ def summary(s):
             'practice_scoreboard':scoreboard(s,practice=True),'graduate_scoreboard':scoreboard(s,strategy='graduate'),
             'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),
             'practice_v2_scoreboard':scoreboard(s,practice=True,version='v2'),'graduate_practice_v2_scoreboard':scoreboard(s,practice=True,strategy='graduate',version='v2'),
-            'creator_practice_scoreboard':scoreboard(s,practice=True,strategy='creator'),
+            'creator_practice_scoreboard':scoreboard(s,practice=True,strategy='creator'),'score_60s_test':band_report(s),
             'graduate_filters':filter_report(s),'graduate_rules':rules_report(s),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'copy_bot':CB.report(s),'strategy_lab':L.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
             'stake':STAKE,'cost_per_side':COST,'cost_per_side_mid':COST_MID,'cost_per_side_thin':COST_THIN,'text':rules_text()},'paper_only':True}
 
