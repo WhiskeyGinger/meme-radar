@@ -1,9 +1,9 @@
 """A coin Barkeep rates SKIP is not sent (owner 2026-12-24). Same rule as skip-gate.mjs in whisk3y-ultimate-meme, read from 5-minute candles:
 SKIP = liquidity under $8K. The two run rules (failed run, no run that doubled) stop no call since 2026-12-25 (owner's yes); the sheets decide. The scanner's own RugCheck comes before this.
-No verdict yet (under 30 minutes old, fewer than 4 candles, old candles, any error): the coin waits for one. Off switch: SKIP_GATE=off.
+No verdict yet (fewer than 2 candles, old candles, any error): the coin waits for one. Off switch: SKIP_GATE=off.
 """
 import os
-BAR,MIN_RUN,TOP,BOTTOM,ABOVE,BOUNCE,STOP,BUFFER,MAX_BARS,MIN_LIQ,MIN_AGE=300,2,.5,.65,.05,.05,.786,.02,24,8000,30*60
+BAR,MIN_RUN,TOP,BOTTOM,ABOVE,BOUNCE,STOP,BUFFER,MAX_BARS,MIN_LIQ,MIN_AGE,MIN_BARS=300,2,.5,.65,.05,.05,.786,.02,24,8000,0,2   # no 30-minute wait any more (owner 2026-12-28)
 def enabled(): return os.environ.get('SKIP_GATE','on').lower()!='off'
 def level(lo,hi,x): return hi-x*(hi-lo)
 
@@ -29,7 +29,7 @@ def walk(bars, now):
 def reason(bars, now, born=None, liq=None):
     """bars: [[start, open, high, low, close]] oldest first, seconds. The reason not to send it, or None."""
     bars=bars[-144:]
-    if len(bars)<4 or now-bars[-1][0]>25*60 or now<(born or bars[0][0])+MIN_AGE: return None
+    if len(bars)<MIN_BARS or now-bars[-1][0]>25*60 or now<(born or bars[0][0])+MIN_AGE: return None
     if liq is not None and liq<MIN_LIQ: return 'thin'
     lo,hi,trade,last,broke=walk(bars,now)
     if trade or (last is not None and len(bars)-1-last<=2) or hi>=lo*MIN_RUN: return None
@@ -43,6 +43,6 @@ def judge(read, now, born=None, liq=None):
     if born and now<born+MIN_AGE: return wait
     try: bars=read()[-144:]
     except Exception: return wait
-    if len(bars)<4 or now-bars[-1][0]>25*60 or now<(born or bars[0][0])+MIN_AGE: return wait
+    if len(bars)<MIN_BARS or now-bars[-1][0]>25*60 or now<(born or bars[0][0])+MIN_AGE: return wait
     why=reason(bars,now,born,liq)
     return ('skip',why) if why=='thin' else ('ok',None)

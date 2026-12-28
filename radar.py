@@ -229,6 +229,10 @@ def scale(x, lo, hi, pts):
     if x<=lo: return 0.0
     return pts*min(1.0,(x-lo)/(hi-lo))
 
+def name_leader(p, others):
+    """Of the coins with the same name, only the one with the most volume counts (owner 2026-12-28)."""
+    n=norm_name(p); return not n or not any(q['mint']!=p['mint'] and norm_name(q)==n and q['vol_h1']>p['vol_h1'] for q in others)
+
 def score(p, now, trending, cluster, holder_growth):
     """0-100. holder_growth=None means no holder data yet: the other parts are scaled up to 100 instead of losing 15 points."""
     parts={}
@@ -240,7 +244,7 @@ def score(p, now, trending, cluster, holder_growth):
     age=(now-p['born']).total_seconds()/3600 if p['born'] else 99
     parts['fresh']=10 if age<=6 else max(0.0,10*(24-age)/18)
     parts['trending']=10 if p['pool'] in trending else 0
-    parts['viral']=0 if cluster<4 else (10 if cluster<8 else 20)
+    parts['viral']=0                                                    # no points for copycats (owner 2026-12-28); name_leader() keeps the busiest one
     total=sum(parts.values())
     if holder_growth is None: total=(total-parts['holders'])*100/85
     return min(100,round(total)), {k:round(v) for k,v in parts.items()}, age
@@ -526,13 +530,15 @@ def socials_of(info):
 # (18 calls), none listed = 40% (25 calls). GeckoTerminal's twitter_handle is NOT the same thing (it often names an X that DexScreener doesn't
 # list), so it doesn't count. A coin that fails is still paper-traded in silence, so the rules can be checked. Off switch: GRAD_RULES=off.
 GRAD_RULES=os.environ.get('GRAD_RULES','on').lower()!='off'
-GRAD_MAX_TRADES=int(os.environ.get('GRAD_MAX_TRADES','5000') or 5000)
+# The owner's change of 2026-12-28: no trades cap (0 = off; it was 5,000 and almost never passed together with $25K+ volume in 5 minutes), 50 buys instead of 150.
+GRAD_MAX_TRADES=int(os.environ.get('GRAD_MAX_TRADES','0') or 0)
+RULES_V=2                                                               # raise it with every change of the rules: results of different rules never mix
 # The owner's filter sheet, "Post-Migration" column (2026-12-25, "exactly the way it was pasted"). Free parts only: bundle, sniper, funding and
 # wallet-age checks need the chain reader in whisk3y-ultimate-meme (chain-trace.mjs). An unknown number fails. Off switch: GRAD_SHEET=off.
 GRAD_SHEET=os.environ.get('GRAD_SHEET','on').lower()!='off'
 # Scanner sheet, bucket C (owner, same day): 10 minutes to 4 hours after graduation, cap $80K to $1M, $25K+ volume and 55 %+ buys in 5 minutes, top 10
 # at most 18 % (stricter than the first sheet's 20). DexScreener has no buy volume, so the 55 % is of the number of trades. The LP burn is checked before.
-SHEET={'dev':0.1,'top10':18,'insiders':5,'liq':15000,'holders':250,'buys_m5':150,'age':(10,240),'cap':(80000,1000000),'vol_m5':25000,'buy_ratio':0.55}
+SHEET={'dev':0.1,'top10':18,'insiders':5,'liq':15000,'holders':250,'buys_m5':50,'age':(10,240),'cap':(80000,1000000),'vol_m5':25000,'buy_ratio':0.55}
 def sheet_fails(facts, liq, buys_m5, sells_m5=None, vol_m5=None, cap=None, age_min=None):
     n=lambda k: facts.get(k) if isinstance(facts.get(k),(int,float)) else None
     over=lambda v,m: v is None or v>m
@@ -551,14 +557,14 @@ def grad_rules(mint, fetch, facts=None, liq=None, cap=None, age_min=None):
     x=any(isinstance(q,dict) and q.get('type')=='twitter' and q.get('url') for q in (pr.get('info') or {}).get('socials') or [])
     n=int(num(h['buys'])+num(h['sells']))
     t5=(pr.get('txns') or {}).get('m5') or {}; v5=(pr.get('volume') or {}).get('m5')
-    return {'fails':([] if x else ['no_x'])+(['too_busy'] if n>GRAD_MAX_TRADES else [])+(sheet_fails(facts,liq,t5.get('buys'),t5.get('sells'),v5,cap,age_min) if GRAD_SHEET and facts is not None else []),'x':x,'trades_h1':n}
+    return {'fails':([] if x else ['no_x'])+(['too_busy'] if 0<GRAD_MAX_TRADES<n else [])+(sheet_fails(facts,liq,t5.get('buys'),t5.get('sells'),v5,cap,age_min) if GRAD_SHEET and facts is not None else []),'x':x,'trades_h1':n,'v':RULES_V}
 
 def rules_report(s):
     """Do the rules work? Finished graduate trades since they started: coins that passed vs coins they kept from members."""
-    ts=[t for t in s['trades'] if strategy_of(t)=='graduate' and t['status']=='closed' and t.get('rules') and t['rules'].get('barkeep')!='skip']
+    ts=[t for t in s['trades'] if strategy_of(t)=='graduate' and t['status']=='closed' and t.get('rules') and t['rules'].get('barkeep')!='skip' and t['rules'].get('v',1)==RULES_V]
     def r(l): return {'finished':len(l),'wins':sum(1 for t in l if t['pnl']>0),'lost_90':sum(1 for t in l if t['pnl']/STAKE<=RUG),'avg_return':_avg(t['pnl']/STAKE for t in l)}
     has=lambda k:[t for t in ts if k in t['rules']['fails']]
-    return {'passed':r([t for t in ts if not t['rules']['fails']]),'blocked':r([t for t in ts if t['rules']['fails']]),'no_x':r(has('no_x')),'too_busy':r(has('too_busy')),'max_trades_h1':GRAD_MAX_TRADES,'check_after':50}
+    return {'passed':r([t for t in ts if not t['rules']['fails']]),'blocked':r([t for t in ts if t['rules']['fails']]),'no_x':r(has('no_x')),'too_busy':r(has('too_busy')),'max_trades_h1':GRAD_MAX_TRADES or None,'rules_version':RULES_V,'check_after':50}
 
 def why_members(checks, x=True):
     """The members' 💡 Why line: no score, because higher scores did not do better in the paper test (owner 2026-12-25)."""
@@ -1456,6 +1462,7 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
     for p in new+trend:
         if p['mint'] in s['alerted'] or not big_enough(p): continue
         if p['born'] and now-p['born']>dt.timedelta(hours=24): continue
+        if not name_leader(p,new+trend): continue
         cands.setdefault(p['mint'],p)
     rows=[]; posts=0; lookups=0
     ranked=[]

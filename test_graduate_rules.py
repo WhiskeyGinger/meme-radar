@@ -5,7 +5,7 @@ import radar as R, gradcard as GC
 import test_radar as T
 
 def pair(x=True, buys=900, sells=600, mint='Gpump', liq=25000, m5=200):
-    return {'baseToken':{'address':mint},'liquidity':{'usd':liq},'txns':{'h1':{'buys':buys,'sells':sells},'m5':{'buys':m5,'sells':50}},'volume':{'m5':30000},'info':{'socials':[{'type':'twitter','url':'https://x.com/a'}] if x else [{'type':'telegram','url':'https://t.me/a'}]}}
+    return {'baseToken':{'address':mint},'liquidity':{'usd':liq},'txns':{'h1':{'buys':buys,'sells':sells},'m5':{'buys':m5,'sells':20}},'volume':{'m5':30000},'info':{'socials':[{'type':'twitter','url':'https://x.com/a'}] if x else [{'type':'telegram','url':'https://t.me/a'}]}}
 class Rules(unittest.TestCase):
     def setUp(self):
         T.zero_costs(self); self.mem=[]
@@ -27,7 +27,10 @@ class Rules(unittest.TestCase):
         s,n,sent=self.go([pair()]); self.assertEqual((n,len(sent),len(self.mem)),(1,1,1)); t=s['trades'][0]
         self.assertEqual((t['practice'],t['rules']['fails'],t['rules']['trades_h1']),(False,[],1500))
         txt=json.dumps(self.mem[0],ensure_ascii=False); self.assertNotRegex(txt.lower(),r'score'); self.assertIn('linked X account',txt)
+    def test_no_trades_cap_and_fifty_buys(self):                            # owner 2026-12-28
+        self.assertEqual((R.GRAD_MAX_TRADES,R.SHEET['buys_m5']),(0,50)); self.assertEqual(self.go([pair(buys=9000,sells=6000,m5=61)])[1],1); self.assertEqual(self.go([pair(m5=49)])[1],0)
     def test_failing_coins_are_only_paper_traded(self):
+        R.GRAD_MAX_TRADES=5000; self.addCleanup(setattr,R,'GRAD_MAX_TRADES',0)
         for d,why in ((pair(x=False),['no_x']),(pair(buys=4000,sells=1001),['too_busy']),(pair(x=False,buys=9000),['no_x','too_busy'])):
             s,n,sent=self.go([d]); self.assertEqual((n,sent,self.mem),(0,[],[])); t=s['trades'][0]; self.assertEqual((t['practice'],t['rules']['fails']),(True,why)); self.assertFalse(s['grads']['Gpump'].get('done')); self.assertEqual(s['grads']['Gpump']['again'],T.NOW.timestamp()+600)
         self.assertEqual(self.go([pair(buys=4000,sells=1000)])[1],1)       # exactly 5,000 is fine
@@ -38,7 +41,8 @@ class Rules(unittest.TestCase):
     def test_report_compares_passed_and_blocked(self):
         s={'trades':[]}
         for i,(ret,f,b) in enumerate(((.5,[],'ok'),(-.95,['no_x'],'ok'),(-.3,['no_x','too_busy'],'ok'),(-.99,['no_x'],'skip'))):
-            t=R.open_trade(s,{'mint':'M%d'%i,'pool':'P','symbol':'G','price':1.0},T.NOW,strategy='graduate'); t['rules']={'fails':f,'trades_h1':10,'barkeep':b}; R._close(t,1+ret,T.NOW,'x')
+            t=R.open_trade(s,{'mint':'M%d'%i,'pool':'P','symbol':'G','price':1.0},T.NOW,strategy='graduate'); t['rules']={'fails':f,'trades_h1':10,'barkeep':b,'v':R.RULES_V}; R._close(t,1+ret,T.NOW,'x')
+        t=R.open_trade(s,{'mint':'Old','pool':'P','symbol':'G','price':1.0},T.NOW,strategy='graduate'); t['rules']={'fails':[],'barkeep':'ok'}; R._close(t,9,T.NOW,'x')   # the old rules' results are not mixed in
         r=R.summary(s)['graduate_rules']; self.assertEqual((r['passed']['finished'],r['passed']['wins'],r['blocked']['finished'],r['blocked']['lost_90'],r['too_busy']['finished']),(1,1,2,1,1))
         c=R.ledger_csv(s); self.assertIn('no_x+too_busy',c); self.assertTrue(c.splitlines()[0].endswith('rule_fails,trades_h1'))
     def test_old_calls_lose_their_score_on_the_next_redraw(self):
@@ -59,7 +63,7 @@ class SecondLook(Rules):
             got.append(R.check_graduates(s,now,fetch,lambda h,p: sent.append(p) or True,lambda *a:None,False,mins in quiet,clock=lambda:now))
         return s,got,sent,calls
     def test_posted_when_it_passes_later_and_only_once(self):
-        s,got,sent,calls=self.flow([(0,pair(m5=100)),(5,pair()),(10,pair(m5=100)),(21,pair()),(40,pair())])
+        s,got,sent,calls=self.flow([(0,pair(m5=40)),(5,pair()),(10,pair(m5=40)),(21,pair()),(40,pair())])
         self.assertEqual(got,[0,0,0,1,0]); self.assertEqual((len(sent),len(self.mem)),(1,1)); self.assertFalse([c for c in calls if c[0] in (5,40)])
         self.assertEqual([(t['practice'],t['rules']['fails'],bool(t['rules'].get('second_look'))) for t in s['trades']],[(True,['sheet_buys'],False),(False,[],True)]); self.assertEqual(s['grads']['Gpump']['done'],'traded')
     def test_ends_after_four_hours_and_never_opens_a_second_silent_trade(self):
@@ -80,10 +84,10 @@ class Sheet(Rules):
         ok={'creator_pct':0,'top10':15,'insider_pct':0,'holders':300}; f=lambda x={},liq=20000,b=200,s=100,v=25000,cap=80000,age=10: R.sheet_fails({**ok,**x},liq,b,s,v,cap,age)
         self.assertEqual(f(),[])
         for x,why in (({'creator_pct':1},'sheet_dev'),({'top10':18.1},'sheet_top10'),({'insider_pct':6},'sheet_insiders'),({'holders':249},'sheet_holders'),({'holders':None},'sheet_holders')): self.assertEqual(f(x),[why])
-        self.assertEqual(f(liq=14999),['sheet_liquidity']); self.assertEqual(f(b=149),['sheet_buys']); self.assertEqual(f(b=None),['sheet_buys','sheet_buy_ratio'])
+        self.assertEqual(f(liq=14999),['sheet_liquidity']); self.assertEqual(f(b=49,s=30),['sheet_buys']); self.assertEqual(f(b=None),['sheet_buys','sheet_buy_ratio'])
         for k,why in (({'age':9.9},'sheet_age'),({'age':241},'sheet_age'),({'cap':79999},'sheet_cap'),({'cap':1000001},'sheet_cap'),({'v':24999},'sheet_volume'),({'s':170},'sheet_buy_ratio'),({'age':None},'sheet_age')): self.assertEqual(f(**k),[why])
     def test_too_few_buys_is_only_paper_traded(self):
-        s,n,sent=self.go([pair(m5=100)]); self.assertEqual((n,sent),(0,[])); self.assertEqual(s['trades'][0]['rules']['fails'],['sheet_buys'])
-        old=R.GRAD_SHEET; R.GRAD_SHEET=False; self.addCleanup(setattr,R,'GRAD_SHEET',old); self.assertEqual(self.go([pair(m5=100)])[1],1)
+        s,n,sent=self.go([pair(m5=40)]); self.assertEqual((n,sent),(0,[])); self.assertEqual(s['trades'][0]['rules']['fails'],['sheet_buys'])
+        old=R.GRAD_SHEET; R.GRAD_SHEET=False; self.addCleanup(setattr,R,'GRAD_SHEET',old); self.assertEqual(self.go([pair(m5=40)])[1],1)
 GC_V={'mint':'Mpump','pool':'P','symbol':'X','price':1e-4,'mcap':1e5,'liq':2e4,'at':1798137645,'born':1798137000,'score':87,'age':6,'held':1.2,'buyers':70,'share':58,'vol':9e4,'checks':[['Mint revoked',True]],'holders':121,'names':['X'],'why':'w'}
 if __name__=='__main__': unittest.main()
