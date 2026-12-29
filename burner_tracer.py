@@ -79,6 +79,9 @@ CONFIG = {
     'SNIPER_KOLS': 3,               # early on coins of this many different KOLs with no funding link = sniper bot, dropped
     # Helius limits (free plan: ~10 RPC calls/s, ~2 enhanced-API calls/s)
     'RPC_PER_SEC': 8, 'ENHANCED_PER_SEC': 2, 'MAX_CALLS': 4000, 'MAX_RETRIES': 6,
+    # Enhanced calls cost about 100 credits each, plain RPC calls 1; the free plan has 1M a month.
+    'MAX_ENHANCED': 600,            # per scan (about 60,000 credits); env BURNER_MAX_ENHANCED
+    'FUNDING_SHARE': 0.6,           # modules 1 and 2 may use this part, so module 3 always gets its turn
 }
 WSOL = 'So11111111111111111111111111111111111111112'
 STABLES = {'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'}
@@ -135,16 +138,19 @@ class Limiter:
             now = time.monotonic(); t = max(now, self.next); self.next = t + self.gap
         if t > now: await asyncio.sleep(t - now)
 
+class Budget(RuntimeError): pass
+
 class Helius:
     def __init__(self, key, cfg, session):
         self.key, self.cfg, self.s = key, cfg, session
         self.rpc_url = 'https://mainnet.helius-rpc.com/?api-key=' + key
         self.api = 'https://api.helius.xyz/v0'
         self.rl, self.el = Limiter(cfg['RPC_PER_SEC']), Limiter(cfg['ENHANCED_PER_SEC'])
-        self.calls = Counter()
+        self.calls = Counter(); self.enhanced_limit = cfg['MAX_ENHANCED']
 
     async def _go(self, method, url, body, lim, kind):
-        if sum(self.calls.values()) >= self.cfg['MAX_CALLS']: raise RuntimeError('call budget used up (MAX_CALLS)')
+        if sum(self.calls.values()) >= self.cfg['MAX_CALLS']: raise Budget('call budget used up (MAX_CALLS)')
+        if kind == 'enhanced' and self.calls['enhanced'] >= self.enhanced_limit: raise Budget('credit budget used up (MAX_ENHANCED)')
         delay = 1.0
         for attempt in range(self.cfg['MAX_RETRIES']):
             await lim.wait()
@@ -154,7 +160,7 @@ class Helius:
                     if r.status == 429 or r.status >= 500:
                         ra = r.headers.get('Retry-After')
                         await asyncio.sleep(float(ra) if ra and ra.replace('.', '', 1).isdigit() else delay); delay = min(delay * 2, 30); continue
-                    if r.status >= 400: return None
+                    if r.status >= 400: self.calls['refused'] += 1; return None
                     return await r.json(content_type=None)
             except (asyncio.TimeoutError, OSError) as e:
                 await asyncio.sleep(delay); delay = min(delay * 2, 30)
@@ -298,6 +304,7 @@ class Tracer:
         self.since = int(time.time()) - cfg['LOOKBACK_DAYS'] * 86400
         self.kol_txs, self.fresh_cache, self.busy_cache = {}, {}, {}
         self.burners = {}                       # address -> record
+        self.partial = False                    # True = the budget ran out before everything was read
         self.outflows = defaultdict(list)       # kol -> [(ts, sol, via, to)] module 2 log
         self.hops = defaultdict(set)            # kol -> hop-1 / hop-2 addresses (module 1, flagged or not)
         self.early = defaultdict(set)           # early buyer -> KOLs whose coins they bought early
@@ -452,15 +459,23 @@ class Tracer:
         return []
 
     async def run(self, tokens):
+        # The budget running out ends a part, never the scan: what was found until then is kept.
+        cap = self.cfg['MAX_ENHANCED']; self.h.enhanced_limit = int(cap * self.cfg['FUNDING_SHARE'])
         for kol, name in self.name_of.items():
             self.log('%s (%s…)' % (name, kol[:6]))
-            await self.module1(kol); await self.module2_log(kol)
+            try: await self.module1(kol); await self.module2_log(kol)
+            except Budget as e: self.partial = True; self.log('stopped early: %s' % e); break
+        self.h.enhanced_limit = cap
         targets = [(m, ts, k, 'tweet') for m, ts, k in tokens]
         if not tokens:
-            for kol in self.name_of: targets += [(m, ts, k, "KOL's own first buy") for m, ts, k in await self.kol_targets(kol)]
+            per = []
+            for kol in self.name_of:
+                try: per.append([(m, ts, k, "KOL's own first buy") for m, ts, k in await self.kol_targets(kol)])
+                except Budget as e: self.partial = True; self.log('stopped early: %s' % e); break
+            targets = [x[i] for i in range(self.cfg['AUTO_COINS_PER_KOL']) for x in per if i < len(x)]   # one coin of each KOL in turn
         for mint, ref_ts, kol, source in targets:
             try: await self.module3(mint, ref_ts, kol, source)
-            except RuntimeError as e: self.log('stopped early: %s' % e); break
+            except Budget as e: self.partial = True; self.log('stopped early: %s' % e); break
         return self.finish()
 
     def finish(self):
@@ -538,6 +553,7 @@ async def amain(argv=None):
     cfg = dict(CONFIG)
     days = args.days or float(os.environ.get('BURNER_DAYS', '') or 0)
     if days: cfg['LOOKBACK_DAYS'] = days
+    if os.environ.get('BURNER_MAX_ENHANCED', '').isdigit(): cfg['MAX_ENHANCED'] = int(os.environ['BURNER_MAX_ENHANCED'])
     stdin_text = sys.stdin.read() if args.paste else None
     kols = build_kols(args, cfg, stdin_text)
     if not kols: raise SystemExit('No KOL wallets to scan.')
@@ -549,7 +565,7 @@ async def amain(argv=None):
         tr = Tracer(h, kols, cfg, log=lambda *a: print(*a, flush=True))
         burners = await tr.run(tokens)
     os.makedirs(args.out, exist_ok=True)
-    meta = {'generated_at': int(time.time()), 'lookback_days': cfg['LOOKBACK_DAYS'], 'kols': kols, 'helius_calls': dict(h.calls),
+    meta = {'generated_at': int(time.time()), 'lookback_days': cfg['LOOKBACK_DAYS'], 'kols': kols, 'helius_calls': dict(h.calls), 'partial': tr.partial,
             'note': 'Research only. A match is evidence, not proof: check each wallet on Solscan.'}
     with open(os.path.join(args.out, 'discovered_burners.json'), 'w', encoding='utf-8') as f: json.dump({**meta, 'burners': burners}, f, indent=2, ensure_ascii=False)
     with open(os.path.join(args.out, 'watchlist_import.json'), 'w', encoding='utf-8') as f: json.dump(watchlist(burners), f, indent=2, ensure_ascii=False)
