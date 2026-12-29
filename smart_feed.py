@@ -85,7 +85,8 @@ PINNED={
     '5hAgYC8TJCcEZV7LTXAzkTrm7YL29YXyQQJPCNrG84zM':'Shoen',         # owner's pick (added 2026-12-08)
     '86PFZUBFNXNb9gVRuvB7iB4btDLVgDCGCLw6dkaMaCTc':'®️ creator',     # owner's pick: launched ®️ (Edwhka1D…pump), added 2026-12-09
     # Owner's picks, added 2026-12-29 (name · X account as the owner gave it). slingoor (@slingoorio) was on the same list but
-    # is already followed silently in squads.BigTittyCabal, and squad wallets must stay out of PINNED.
+    # is already followed silently in squads.BigTittyCabal, and squad wallets must stay out of PINNED. "West" (JDd3…CJPN) was
+    # left out: it is the ratwizard wallet the owner asked to take off (406 trades a day).
     '6HJetMbdHBuk3mLUainxAPpBpWzDgYbHGTS2TqDAUSX2':'LJC',           # @OnlyLJC
     '8deJ9xeUvXSJwicYptA9mHsU2rN2pDx37KWzkDkEXhU6':'Cooker',        # @CookerFlips
     'D2wBctC1K2mEtA17i8ZfdEubkiksiAH2j8F7ri3ec71V':'Dior',          # @Dior100x
@@ -93,7 +94,6 @@ PINNED={
     'suqh5sHtr8HyJ7q8scBimULPkPpA557prMG47xCHQfK':'Cupsey (trading)',  # @Cupseyy: the owner's address for him; the Pump.fun "cupsey" one above stays
     'CyaE1VxvBrahnPWkqm5VsdCvyS2QmNht2UFrKJHga54o':'Cented',        # @Cented7
     'DNfuF1L62WWyW3pNakVkyGGFzVVhj4Yr52jSmdTyeBHm':'Gake',          # @Ga__ke
-    'JDd3hy3gQn2V982mi1zqhNqUw1GfV2UL6g76STojCJPN':'West',          # no verified X account
     'J6TDXvarvpBdPXTaTU8eJbtso1PUCYKGkVtMKUUY8iEa':'Pain',          # no verified X account
 }
 
