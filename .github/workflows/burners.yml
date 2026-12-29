@@ -65,17 +65,19 @@ jobs:
         id: again
         if: github.event_name != 'workflow_dispatch'
         run: python burner_queue.py check pub
-      - name: Mark the request as taken, before a single credit is used
+      - name: Mark the request as taken, before a single credit is used (no key saved = it keeps waiting)
         id: take
         if: github.event_name == 'workflow_dispatch' || steps.again.outputs.go == 'true'
+        env:
+          HAS_KEY: ${{ secrets.HELIUS_BURNER_API_KEY != '' }}   # its own secret: HELIUS_API_KEY would also switch on extra radar calls
         run: |
           python burner_queue.py take pub pub
-          git -C pub add -A && git -C pub commit -q -m "Scan started (run ${{ github.run_id }})"
+          git -C pub add -A && { git -C pub diff --cached --quiet && exit 0; git -C pub commit -q -m "Scan status (run ${{ github.run_id }})"; }
           git -C pub push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:burners-data
       - name: Trace
         if: steps.take.outputs.go == 'true'
         env:
-          HELIUS_API_KEY: ${{ secrets.HELIUS_API_KEY }}
+          HELIUS_API_KEY: ${{ secrets.HELIUS_BURNER_API_KEY }}
           BURNER_KOLS: ${{ inputs.kols }}
           BURNER_TOKENS: ${{ inputs.tokens }}
           BURNER_DAYS: ${{ inputs.days }}

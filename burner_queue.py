@@ -14,7 +14,7 @@ import burner_tracer as B
 
 URL = os.environ.get('BURNER_QUEUE_URL', 'https://whisk3y-live-feed.sphelps693.workers.dev/cc/burner-queue.json')
 MAX_WALLETS = 10
-MONTH_ENHANCED = 3000            # about 300,000 of the 1M free Helius credits a month; the radar needs the rest
+MONTH_ENHANCED = 3000            # about 300,000 of the 1M free Helius credits a month; the chain checks on the same key need the rest
 RANK = {'CRITICAL': 0, 'HIGH': 1, 'MEDIUM': 2}
 
 def load(path, default):
@@ -73,6 +73,10 @@ def main(argv, now=None, get=fetch):
         return go
     out = argv[2]; path = os.path.join(out, 'request.json'); n = used(status, now)
     if cmd == 'take':
+        if os.environ.get('HAS_KEY') == 'false':                      # not taken: scanned by itself in the hour after the key is saved
+            if status.get('state') != 'no_key': save(path, {**status, 'id': status.get('id') or 0, 'state': 'no_key', 'at': now})
+            print('No key: save the repo secret HELIUS_BURNER_API_KEY.')
+            return False
         rid = load('kols.json', {}).get('id') or status.get('id') or 0
         ok = n < MONTH_ENHANCED
         save(path, {'id': rid, 'state': 'running' if ok else 'limit', 'at': now, 'month': month(now), 'month_enhanced': n})

@@ -29,6 +29,12 @@ class Queue(unittest.TestCase):
         def down(): raise OSError('x')
         self.assertFalse(Q.main(['check', 'pub'], NOW, down))
 
+    def test_without_a_key_the_request_keeps_waiting(self):
+        get = lambda: {'id': 5, 'kols': 'Cooker ' + A}; os.environ['HAS_KEY'] = 'false'; self.addCleanup(os.environ.pop, 'HAS_KEY', None)
+        Q.main(['check', 'pub'], NOW, get); self.assertFalse(Q.main(['take', 'pub', 'pub'], NOW)); self.assertEqual(Q.load('pub/request.json', {}), {'id': 0, 'state': 'no_key', 'at': NOW})
+        self.assertFalse(Q.main(['take', 'pub', 'pub'], NOW + 3600)); self.assertEqual(Q.load('pub/request.json', {})['at'], NOW)      # nothing new to save every hour
+        os.environ['HAS_KEY'] = 'true'; self.assertTrue(Q.main(['check', 'pub'], NOW, get)); self.assertTrue(Q.main(['take', 'pub', 'pub'], NOW)); self.assertEqual(Q.load('pub/request.json', {})['id'], 5)
+
     def test_month_limit(self):
         Q.save('pub/request.json', {'id': 1, 'month': Q.month(NOW), 'month_enhanced': Q.MONTH_ENHANCED})
         Q.save('kols.json', {'id': 2}); self.assertFalse(Q.main(['take', 'pub', 'pub'], NOW)); self.assertEqual(Q.load('pub/request.json', {})['state'], 'limit')

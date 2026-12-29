@@ -79,7 +79,7 @@ CONFIG = {
     'SNIPER_KOLS': 3,               # early on coins of this many different KOLs with no funding link = sniper bot, dropped
     # Helius limits (free plan: ~10 RPC calls/s, ~2 enhanced-API calls/s)
     'RPC_PER_SEC': 8, 'ENHANCED_PER_SEC': 2, 'MAX_CALLS': 4000, 'MAX_RETRIES': 6,
-    # Enhanced calls cost about 100 credits each, plain RPC calls 1; the free plan has 1M a month and the radar lives on the same key.
+    # Enhanced calls cost about 100 credits each, plain RPC calls 1; the free plan has 1M a month.
     'MAX_ENHANCED': 600,            # per scan (about 60,000 credits); env BURNER_MAX_ENHANCED
     'FUNDING_SHARE': 0.6,           # modules 1 and 2 may use this part, so module 3 always gets its turn
 }

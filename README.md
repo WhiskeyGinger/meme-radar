@@ -364,10 +364,11 @@ built-in list in `CONFIG` (`--only` scans just the added ones). For a coin the K
 
 **From the dashboard (2026-12-29):** add wallets in the Burner Tracer tab. `burners.yml` looks at that queue with every hourly radar
 start (`burner_queue.py`), scans up to 10 wallets once and never repeats a request after an error. Limits: 600 enhanced Helius calls a
-scan (about 60,000 credits) and 3,000 a month, because the radar uses the same free key. `all_burners.json` on `burners-data` holds
+scan (about 60,000 credits) and 3,000 a month. Needs the repo secret `HELIUS_BURNER_API_KEY`; without it a request keeps waiting.
+(Not `HELIUS_API_KEY`: that one also switches on extra calls in the radar.) `all_burners.json` on `burners-data` holds
 every find so far with its best confidence; `request.json` says how the last request went.
 
-In GitHub: **Actions → 🕵️ Burner tracer → Run workflow**, paste the wallets into **kols**. It uses the repo's `HELIUS_API_KEY`
+In GitHub: **Actions → 🕵️ Burner tracer → Run workflow**, paste the wallets into **kols**. It uses the repo's `HELIUS_BURNER_API_KEY`
 secret and saves the results to the `burners-data` branch (`burners.md` to read, `watchlist_import.json` for GMGN, Axiom or
 Telegram trackers, `discovered_burners.json` with the full evidence).
 
