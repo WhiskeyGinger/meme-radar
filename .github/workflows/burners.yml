@@ -1,6 +1,12 @@
 name: 🕵️ Burner tracer
-# Manual only: Actions → 🕵️ Burner tracer → Run workflow. Research only (public Helius data, nothing posted, no trades).
+# Two ways to start: the owner adds wallets on his dashboard (Burner Tracer tab), looked at with every hourly radar start, or by hand:
+# Actions → 🕵️ Burner tracer → Run workflow. Research only (public Helius data, nothing posted, no trades).
 on:
+  workflow_run:                    # GitHub skips many schedules, so look whenever the hourly Meme radar run starts
+    workflows: ["Meme radar"]
+    types: [requested]
+  schedule:
+    - cron: "33 * * * *"           # backup only
   workflow_dispatch:
     inputs:
       kols:
@@ -19,13 +25,27 @@ on:
         description: "Days to look back"
         required: false
         default: "7"
-concurrency:
-  group: burners
-  cancel-in-progress: false
 permissions:
   contents: write   # only to publish results to the burners-data branch
 jobs:
+  look:             # a few seconds: is there a new request from the dashboard?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ github.event_name == 'workflow_dispatch' || steps.q.outputs.go == 'true' }}
+    steps:
+      - uses: actions/checkout@v5
+      - if: github.event_name != 'workflow_dispatch'
+        id: q
+        run: |
+          mkdir -p old && git fetch -q --depth=1 origin burners-data && git show FETCH_HEAD:request.json > old/request.json || rm -f old/request.json
+          python3 burner_queue.py check old
   trace:
+    needs: look
+    if: needs.look.outputs.go == 'true'
+    concurrency:
+      group: burners
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -34,27 +54,41 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q aiohttp
-      - run: python -m unittest test_burner_tracer
+      - run: python -m unittest test_burner_tracer test_burner_queue
+      - name: Read the results so far
+        run: |
+          url="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git clone -q --depth 1 -b burners-data "$url" pub 2>/dev/null || { mkdir -p pub && git -C pub init -q -b burners-data; }
+          git -C pub config user.name "github-actions[bot]"
+          git -C pub config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Look again (another run may have taken the request while this one waited)
+        id: again
+        if: github.event_name != 'workflow_dispatch'
+        run: python burner_queue.py check pub
+      - name: Mark the request as taken, before a single credit is used
+        id: take
+        if: github.event_name == 'workflow_dispatch' || steps.again.outputs.go == 'true'
+        run: |
+          python burner_queue.py take pub pub
+          git -C pub add -A && git -C pub commit -q -m "Scan started (run ${{ github.run_id }})"
+          git -C pub push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:burners-data
       - name: Trace
+        if: steps.take.outputs.go == 'true'
         env:
           HELIUS_API_KEY: ${{ secrets.HELIUS_API_KEY }}
           BURNER_KOLS: ${{ inputs.kols }}
           BURNER_TOKENS: ${{ inputs.tokens }}
           BURNER_DAYS: ${{ inputs.days }}
+          BURNER_MAX_ENHANCED: ${{ steps.take.outputs.max }}
           ONLY: ${{ inputs.only }}
         run: |
-          if [ "$ONLY" = "true" ]; then python burner_tracer.py --only --out out; else python burner_tracer.py --out out; fi
-      - name: Publish to the burners-data branch (latest at the top, every scan kept under runs/)
-        if: always()
-        continue-on-error: true
+          if [ -f kols.txt ]; then python burner_tracer.py --only --kols-file kols.txt --out out
+          elif [ "$ONLY" = "true" ]; then python burner_tracer.py --only --out out; else python burner_tracer.py --out out; fi
+      - name: Publish to the burners-data branch (all_burners.json = every find so far, every scan kept under runs/)
+        if: always() && steps.take.outputs.go == 'true'
         run: |
-          test -f out/discovered_burners.json || exit 0
-          url="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
-          git clone -q --depth 1 -b burners-data "$url" pub 2>/dev/null || { mkdir pub && cd pub && git init -q -b burners-data && cd ..; }
+          mkdir -p out && python burner_queue.py finish pub out
           stamp="$(date -u +%Y-%m-%d_%H%M)_${{ github.run_id }}"
           mkdir -p "pub/runs/$stamp" && cp out/* "pub/runs/$stamp/" && cp out/* pub/
-          cd pub
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A && git commit -q -m "Burner tracer scan (run ${{ github.run_id }})"
-          git push -q "$url" HEAD:burners-data
+          git -C pub add -A && git -C pub commit -q -m "Burner tracer scan (run ${{ github.run_id }})"
+          git -C pub push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:burners-data
