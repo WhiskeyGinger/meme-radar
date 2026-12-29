@@ -1,7 +1,5 @@
 # 🕵️ Burner tracer
 
-KOLs: Cupsey, Cented, Gake, slingoor, Cooker, Decu · Helius calls: {'enhanced': 112, 'rpc': 170}
+KOLs: 5YRgrP, 87rRds, 6HJetM, 88e2kB, BQVz7f, JDd3hy, Hw5UKB, EqiFgy, GJA1HE, 2W14ah · Helius calls: {'enhanced': 242, 'rpc': 299}
 
-| Confidence | KOL | Wallet | Cluster | Coins bought early | How it links |
-|---|---|---|---|---|---|
-| MEDIUM | slingoor | [6wTT…Q6Vg](https://solscan.io/account/6wTT2kY1raA5kDkuN9euEVdSw55wiEgndTeLMv35Q6Vg) | C1 | 2 | early buys only (no funding link) |
+No burners found that pass the rules.

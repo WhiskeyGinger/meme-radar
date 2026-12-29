@@ -1,0 +1,23 @@
+{
+  "generated_at": 1798571469,
+  "lookback_days": 7,
+  "kols": {
+    "5YRgrP": "5YRgrP3mjGzrzirYYN5HAQH19cTYREYwGxW6XRJQUzij",
+    "87rRds": "87rRdssFiTJKY4MGARa4G5vQ31hmR7MxSmhzeaJ5AAxJ",
+    "6HJetM": "6HJetMbdHBuk3mLUainxAPpBpWzDgYbHGTS2TqDAUSX2",
+    "88e2kB": "88e2kBDJoN7eQCBj2sxT15etUZ3jPNzD4ijCs1TNySWJ",
+    "BQVz7f": "BQVz7fQ1WsQmSTMY3umdPEPPTm1sdcBcX9sP7o6kPRmB",
+    "JDd3hy": "JDd3hy3gQn2V982mi1zqhNqUw1GfV2UL6g76STojCJPN",
+    "Hw5UKB": "Hw5UKBU5k3YudnGwaykj5E8cYUidNMPuEewRRar5Xoc7",
+    "EqiFgy": "EqiFgyNw6kgrmYstWyrP8VjKhka7XEmKTZzHSmwpr1Zb",
+    "GJA1HE": "GJA1HEbxGnqBhBifH9uQauzXSB53to5rhDrzmKxhSU65",
+    "2W14ah": "2W14ahXD3XBfWJchQ4K5NLXmguWWcTTUTuHDhEzeuvP3"
+  },
+  "helius_calls": {
+    "enhanced": 242,
+    "rpc": 299
+  },
+  "partial": false,
+  "note": "Research only. A match is evidence, not proof: check each wallet on Solscan.",
+  "burners": []
+}
