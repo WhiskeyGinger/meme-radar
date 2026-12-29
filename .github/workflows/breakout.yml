@@ -39,6 +39,7 @@ jobs:
         env:
           DISCORD_BREAKOUT_WEBHOOK: ${{ secrets.DISCORD_BREAKOUT_WEBHOOK }}   # optional own channel; otherwise the testing lab
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          BREAKOUT_BUYS: ${{ vars.BREAKOUT_BUYS || 'off' }}   # ⏸️ paused by the owner 2026-12-26; variable BREAKOUT_BUYS=on resumes
           MODE: ${{ inputs.mode || 'run' }}
           PASSES: ${{ inputs.mode == 'preview' && '1' || '4' }}   # 4 scans, 15 minutes apart
         run: python breakout.py

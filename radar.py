@@ -93,6 +93,9 @@ def cost_for(p):
 def rate(t): return t.get('cost',COST)
 ALLOW_CURVE=os.environ.get('ALLOW_CURVE','off').lower()=='on'   # strict mode (owner's choice): no LP lock -> no alert
 PRACTICE_AT=int(os.environ.get('PRACTICE_SCORE','55') or 55)    # near misses (score 55-69, safe) are practice-traded, never posted
+# ⏸️ Main 🟢 BUY signals on hold (owner 2026-12-26: 155 finished trades, avg −9.5%). off = no new BUY posts or paper buys from them; open trades
+# still get their 🔴 SELL, and 🎓 Graduates, near-miss practice trades and the ultimate bridge go on. radar.yml sets it; RADAR_BUYS=on resumes.
+RADAR_BUYS=os.environ.get('RADAR_BUYS','on').strip().lower()!='off'
 QUIET_UTC=tuple(int(h) for h in (os.environ.get('QUIET_HOURS_UTC','5,6,7,8,9,10,11,12') or '').split(',') if h.strip().isdigit())  # 11 PM-7 AM Central: track prices, no alerts
 GT_TOKEN=GT+'tokens/%s/info'
 UA={'User-Agent':'MemeRadar/1.0','Accept':'application/json'}
@@ -1212,7 +1215,7 @@ def board_payload(s, now):
     if bot: fields.append({'name':'🤖 Bot dry run (what a real buy bot would have got)','value':bot,'inline':False})
     lab=L.board_rows(s['trades'])
     if lab: fields.append({'name':'🧪 Strategy lab (silent test: every strategy on the same coins)','value':lab[:1024],'inline':False})
-    notes=[]
+    notes=[] if RADAR_BUYS else ['⏸️ Main 🐸 Radar BUY signals are paused: no new ones. Open trades still sell, 🎓 Graduates go on.']
     v1=[scoreboard(s,version='v1'),scoreboard(s,strategy='graduate',version='v1')]
     if sum(x['trades'] for x in v1):
         notes.append('v1 (%s), kept separate: %d trades, %s finished P&L.'%(V1_TEXT,sum(x['trades'] for x in v1),_money(sum(x['pnl'] for x in v1))))
@@ -1513,6 +1516,7 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
             continue
         if bridge and not dry:
             bridge.offer(p,sc,now,'radar',bridge_growth.get(p['mint']))
+        if not RADAR_BUYS and sc>=ALERT_AT and not quiet: continue         # ⏸️ on hold: no post, no paper buy
         say='ok' if sc<ALERT_AT or quiet or dry else barkeep(p,now,fetch,p['born'].timestamp() if p.get('born') else None,log)
         if say=='wait': continue                                          # no verdict yet: asked again while it stays a candidate
         if sc<ALERT_AT or quiet or say=='skip':                           # near miss, overnight or Barkeep's SKIP: practice trade, never posted

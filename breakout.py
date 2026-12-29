@@ -41,6 +41,7 @@ MIN_CHG=env('BREAKOUT_MIN_CHG',10); MAX_CHG=env('BREAKOUT_MAX_CHG',300); PULLBAC
 MAX_TOP10=env('BREAKOUT_MAX_TOP10',35); MAX_CLUSTER=env('BREAKOUT_MAX_CLUSTER',10)
 STAKE=10.0; TAKE=env('BREAKOUT_TAKE',0.5); STOP=env('BREAKOUT_STOP',0.25); MAX_HOURS=env('BREAKOUT_MAX_HOURS',6)
 MAX_OPEN=int(env('BREAKOUT_MAX_OPEN',10))
+PAUSED=os.environ.get('BREAKOUT_BUYS','on').strip().lower()=='off'   # ⏸️ owner 2026-12-26: no scan or new buys; open trades still sell (breakout.yml)
 VERSION='v1'
 VERSION_TEXT='buy a 1h volume breakout under $8M; sell at +50%, −25% stop or after 6 hours'
 SOURCES=('trending_pools?include=base_token&duration=1h&page=1','trending_pools?include=base_token&duration=1h&page=2')
@@ -185,6 +186,7 @@ def board_payload(s, rows, now):
     if near: fields.append({'name':'👀 Closest right now','value':C.cut('\n'.join('$%s · missing: %s'%(r['symbol'][:12],'; '.join(t for t,ok in r['checks'] if not ok)) for r in near)),'inline':False})
     desc=('Video method: the 1-hour **Trending** list (not the Trenches), coins whose volume is surging (%gx their usual hour, %s+) and price '
           'is rising, caught under %s before the big callers pile in around $10M. **%s.**'%(SURGE,R.usd(VOL_H1),R.usd(MAX_MCAP),VERSION_TEXT.capitalize()))
+    if PAUSED: desc='⏸️ **Paused: no new buys.** Open trades still sell on their rules.\n'+desc
     return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'📈 %s · scoreboard'%NAME,'color':5763719,'description':desc,
             'fields':fields,'timestamp':now.isoformat(),'footer':{'text':'Testing · paper only · high risk · not advice · updates every 15 min'}}]}
 
@@ -220,6 +222,8 @@ def run(s, now, fetch=R.get, send=None, log=print, preview=False, clock=None):
             if px.get(t['pool']):
                 ev=step(t,px[t['pool']],now)
                 if ev: send({**WHO,'allowed_mentions':{'parse':[]},'embeds':[event_embed(ev,t,now)],'components':R.buy_button(t['mint'],R.SELL_LABEL)})
+    if PAUSED and not preview:                                                     # exits only
+        s['last_run']=now.isoformat(); update_board(s,board_payload(s,[],now)); log('paused: no scan or new buys'); return [],[]
     rows=scan(s,now,fetch,log)
     for r in rows[:15]: log('%s %-10s %s'%('BUY ' if r['ok'] else 'fail',r['symbol'][:10],'; '.join(t for t,ok in r['checks'] if not ok)))
     if preview: return rows,[]
@@ -238,7 +242,7 @@ def run(s, now, fetch=R.get, send=None, log=print, preview=False, clock=None):
     return rows,new
 
 def summary(s):
-    return {'name':NAME,'version':VERSION,'version_text':VERSION_TEXT,'scoreboard':scoreboard(s),'last_run':s.get('last_run'),'paper_only':True}
+    return {'name':NAME,'version':VERSION,'version_text':VERSION_TEXT,'scoreboard':scoreboard(s),'last_run':s.get('last_run'),'paused':PAUSED,'paper_only':True}
 
 EVERY_MIN=15
 
@@ -249,6 +253,8 @@ def main():
         if i: time.sleep(max(0,(start+dt.timedelta(minutes=EVERY_MIN*i)-clock()).total_seconds()))
         rows,new=run(s,clock(),preview=mode=='preview',clock=clock)
         if mode!='preview': save(s)
+        done=PAUSED and not any(t['status']=='open' for t in s['trades'])           # nothing left to sell: no need to wait for the next pass
         print(json.dumps({'pass':i+1,'checked':len(rows),'new_paper_buys':[t['symbol'] for t in new],'scoreboard':scoreboard(s)}),flush=True)
+        if done: break
 
 if __name__=='__main__': main()
