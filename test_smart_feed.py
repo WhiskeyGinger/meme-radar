@@ -79,6 +79,9 @@ class Feed(unittest.TestCase):
         self.assertEqual(s['feed']['last'][W],'t3'); self.assertEqual(s['feed']['tries'],{})
         self.assertIn('5hAgYC8TJCcEZV7LTXAzkTrm7YL29YXyQQJPCNrG84zM',F.PINNED)
         self.assertEqual(F.PINNED['86PFZUBFNXNb9gVRuvB7iB4btDLVgDCGCLw6dkaMaCTc'],'®️ creator')
+        for a,n in (('6HJetMbdHBuk3mLUainxAPpBpWzDgYbHGTS2TqDAUSX2','LJC'),('CyaE1VxvBrahnPWkqm5VsdCvyS2QmNht2UFrKJHga54o','Cented'),
+                    ('J6TDXvarvpBdPXTaTU8eJbtso1PUCYKGkVtMKUUY8iEa','Pain')): self.assertEqual(F.PINNED[a],n)
+        self.assertEqual(len(F.PINNED),14); self.assertNotIn('JDd3hy3gQn2V982mi1zqhNqUw1GfV2UL6g76STojCJPN',F.PINNED); self.assertTrue(all(32<=len(a)<=44 for a in F.PINNED))
 
     def test_first_look_posts_nothing_then_new_trades_in_order(self):
         s={}; self.sigs[W]=[{'signature':'old','blockTime':NOW.timestamp()-600}]
