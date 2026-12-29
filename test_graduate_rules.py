@@ -34,6 +34,12 @@ class Rules(unittest.TestCase):
         for d,why in ((pair(x=False),['no_x']),(pair(buys=4000,sells=1001),['too_busy']),(pair(x=False,buys=9000),['no_x','too_busy'])):
             s,n,sent=self.go([d]); self.assertEqual((n,sent,self.mem),(0,[],[])); t=s['trades'][0]; self.assertEqual((t['practice'],t['rules']['fails']),(True,why)); self.assertFalse(s['grads']['Gpump'].get('done')); self.assertEqual(s['grads']['Gpump']['again'],T.NOW.timestamp()+600)
         self.assertEqual(self.go([pair(buys=4000,sells=1000)])[1],1)       # exactly 5,000 is fine
+    def test_fake_crowd_is_only_paper_traded(self):                         # owner 2026-12-28
+        f=R.fake_crowd; self.assertTrue(f(17323,3369,207000*.9)); self.assertFalse(f(19700,18281,1648199)); self.assertFalse(f(300,200,5000)); self.assertTrue(f(300,200,4999)); self.assertFalse(f(299,0,10))
+        self.assertTrue(f(10,10,1e5,89300,11158)); self.assertFalse(f(10,10,1e5,15000,1000)); self.assertFalse(f(10,10,None,None,None)); self.assertFalse(f(900,600,None))
+        d=pair(); d['volume']['h1']=9000; s,n,sent=self.go([d]); self.assertEqual((n,sent,self.mem),(0,[],[])); self.assertEqual((s['trades'][0]['practice'],s['trades'][0]['rules']['fails']),(True,['fake_crowd']))
+        d['volume']['h1']=90000; self.assertEqual(self.go([d])[1],1)
+        os.environ['CROWD_GATE']='off'; self.addCleanup(os.environ.pop,'CROWD_GATE',None); d['volume']['h1']=9000; self.assertEqual(self.go([d])[1],1)
     def test_no_answer_waits(self):
         nocount=pair(); nocount['txns']={}
         for d in (OSError('down'),[],[pair(mint='Other')],[nocount]):
