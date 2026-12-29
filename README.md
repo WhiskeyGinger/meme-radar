@@ -18,6 +18,8 @@ rules (half out at 2x, −50%, 7 days) and are counted separately.
 neutral cards (`gradcard.py`): **CALLED** with a price chart and a Live chart button, then the same card plus one post with the **RESULT**, losses too. No BUY, SELL or SKIP and no
 "Buy on Pump.fun" button there (owner's order). The 📊 scoreboard uses the same wording. The private radar channel and the paper trades are unchanged.
 
+**⚠️ Risk alerts (optional).** Set `DISCORD_RISK_ALERTS_WEBHOOK` to a webhook in the members #risk-alerts channel and every live 🎓 Graduates alert that hits its stop loss gets one ⚠️ "Invalidated" card there (coin link, original call time and price, the move; neutral words, no BUY or SELL). Practice trades, 🐸 Radar alerts and take-profits never post. Without the secret nothing is sent. No trade or sell rule changes.
+
 **Buy on Pump.fun button.** Every buy alert (🐸 radar and 🎓 graduates) has a "Buy on Pump.fun" link button that opens
 `https://pump.fun/coin/<contract address>`. It's only a link; the radar itself never buys. If Discord refuses the button, the
 alert is posted with a plain link instead.
