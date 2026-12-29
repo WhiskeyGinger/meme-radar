@@ -1,0 +1,47 @@
+{
+ "generated_at": 1798568317,
+ "lookback_days": 7.0,
+ "note": "Research only. A match is evidence, not proof: check each wallet on Solscan.",
+ "partial": false,
+ "kols": {
+  "Cupsey": "suqh5sHtr8HyJ7q8scBimULPkPpA557prMG47xCHQfK",
+  "Cented": "CyaE1VxvBrahnPWkqm5VsdCvyS2QmNht2UFrKJHga54o",
+  "Gake": "DNfuF1L62WWyW3pNakVkyGGFzVVhj4Yr52jSmdTyeBHm",
+  "slingoor": "5YRgrP3mjGzrzirYYN5HAQH19cTYREYwGxW6XRJQUzij",
+  "Cooker": "8deJ9xeUvXSJwicYptA9mHsU2rN2pDx37KWzkDkEXhU6",
+  "Decu": "4vw54BmAogeRV3vPKWyFet5yf8DTLcREzdSzx4rw9Ud9"
+ },
+ "burners": [
+  {
+   "burner_address": "6wTT2kY1raA5kDkuN9euEVdSw55wiEgndTeLMv35Q6Vg",
+   "suspected_kol_owner": "slingoor",
+   "linked_cluster_id": "C1",
+   "confidence_score": "MEDIUM",
+   "funding_trail": [],
+   "pre_tweet_tokens_sniped": [
+    {
+     "mint": "5jJDrd15n6kEFXuA2V2MS5bSzaQJ9yvPoTSck9rPpump",
+     "buy_ts": 1798315219,
+     "minutes_before": 4211.3,
+     "supply_pct": 0.54,
+     "reference": "KOL's own first buy",
+     "sig": "4tnmg1Lj6UxFxZHc8GCnKoAUCXg97gheAgwgvKgieUynHEPK9DH6De9ER6u72xQQUEfNfU7n9sxohmpijP7p8wYX"
+    },
+    {
+     "mint": "4niN9QbzbsNh2SP4wSpn1dNARyuTjUHxnHYt6BNMpump",
+     "buy_ts": 1798315219,
+     "minutes_before": 4210.5,
+     "supply_pct": 1.77,
+     "reference": "KOL's own first buy",
+     "sig": "4tnmg1Lj6UxFxZHc8GCnKoAUCXg97gheAgwgvKgieUynHEPK9DH6De9ER6u72xQQUEfNfU7n9sxohmpijP7p8wYX"
+    }
+   ],
+   "kol_address": "5YRgrP3mjGzrzirYYN5HAQH19cTYREYwGxW6XRJQUzij",
+   "parent_funder": null,
+   "pump_buys_after_funding": [],
+   "solscan": "https://solscan.io/account/6wTT2kY1raA5kDkuN9euEVdSw55wiEgndTeLMv35Q6Vg",
+   "found_at": 1798568317,
+   "seen_at": 1798568317
+  }
+ ]
+}
