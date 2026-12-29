@@ -1,0 +1,14 @@
+{
+  "generated_at": 1798574086,
+  "lookback_days": 7,
+  "kols": {
+    "69z4qT": "69z4qTgQ5DBRTJvnQzx2h8jZhNsv5UgADotEwwKUm2JS"
+  },
+  "helius_calls": {
+    "enhanced": 37,
+    "rpc": 54
+  },
+  "partial": false,
+  "note": "Research only. A match is evidence, not proof: check each wallet on Solscan.",
+  "burners": []
+}
