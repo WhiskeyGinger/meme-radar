@@ -70,3 +70,13 @@ class TestingLabel(unittest.TestCase):
         self.assertEqual(R.for_members(msg)['embeds'][0]['title'],'🟢 BUY $FROG')
 
 if __name__=='__main__': unittest.main()
+
+
+class BoardPostRefused(unittest.TestCase):
+    def test_deleted_webhook_does_not_crash_the_run(self):
+        import urllib.error
+        def opener(req, timeout=None): raise urllib.error.HTTPError(req.full_url, 404, 'Not Found', {}, None)
+        state = {'board_id': '123'}
+        with mock.patch.object(P, 'HOOK', 'https://discord.com/api/webhooks/1/x'):
+            P.post_board({'title': 't'}, state, opener=opener)    # edit 404 → post 404 → logged, no exception
+        self.assertEqual(state['board_id'], '123')
