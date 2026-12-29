@@ -1,7 +1,7 @@
 {
  "id": 0,
- "state": "running",
- "at": 1798566350,
+ "state": "failed",
+ "at": 1798566352,
  "month": "2026-12",
- "month_enhanced": 0
+ "month_enhanced": 600
 }
