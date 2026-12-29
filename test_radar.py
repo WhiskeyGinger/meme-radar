@@ -1,3 +1,4 @@
+import json
 import unittest, datetime as dt, tempfile
 from pathlib import Path
 import os
@@ -18,6 +19,12 @@ def zero_costs(tc):
         tc.addCleanup(setattr,R,k,getattr(R,k)); setattr(R,k,0.0)
 
 SAFE={'risks':[{'name':'Mutable metadata','level':'warn'}],'score':101,'lpLockedPct':100}
+
+_HOLD=None
+def setUpModule():      # these tests are about everything else: a coin without candles is sent (test_skipgate.py tests the hold)
+    global _HOLD; import os; _HOLD=os.environ.get('SKIP_HOLD'); os.environ['SKIP_HOLD']='off'; __import__('radar').SKIP_SEEN.clear(); __import__('radar').GRAD_RULES=False   # test_graduate_rules.py tests the rules
+def tearDownModule():
+    import os; os.environ.pop('SKIP_HOLD',None); __import__('radar').GRAD_RULES=True
 
 class Radar(unittest.TestCase):
     def test_pools_and_safety(self):
@@ -43,7 +50,7 @@ class Radar(unittest.TestCase):
     def test_score(self):
         p=R.pools({'data':[pool('P1','M1','FROG')],'included':[tok('M1','FROG')]})[0]
         sc,parts,age=R.score(p,NOW,{'P1'},cluster=8,holder_growth=150)
-        self.assertEqual(parts['viral'],20); self.assertEqual(parts['trending'],10); self.assertEqual(parts['fresh'],10); self.assertGreaterEqual(sc,70)
+        self.assertEqual(parts['viral'],0); self.assertEqual(parts['trending'],10); self.assertEqual(parts['fresh'],10); self.assertGreaterEqual(sc,70)
         weak=R.pools({'data':[pool('P2','M2','MEH',vol=20000,buys=100,sells=200,buyers=40,age_h=20)],'included':[tok('M2','MEH')]})[0]
         self.assertLess(R.score(weak,NOW,set(),1,0)[0],30)
     def test_paper_trade(self):
@@ -263,7 +270,7 @@ def grad_report(pool, top=(4,3,2), insider=False):
     hs=[{'owner':pool,'pct':80.0,'insider':False}]+[{'owner':'W%d'%i,'address':'A%d'%i,'pct':x,'insider':insider} for i,x in enumerate(top)]
     return {'topHolders':hs,'graphInsidersDetected':0,'risks':[],'rugged':False,'totalHolders':450,'mintAuthority':None,'freezeAuthority':None}
 def gpool(addr,mint,sym,dex='pumpswap',age_m=10,base=None,px=0.0002,liq=25000,b15=300,s15=150,buyers15=180,vol15=40000):
-    p=pool(addr,mint,sym,liq=liq,px=px); a=p['attributes']; a['pool_created_at']=((base or NOW)-dt.timedelta(minutes=age_m)).isoformat()
+    p=pool(addr,mint,sym,liq=liq,px=px); a=p['attributes']; a['market_cap_usd']=str(round(px*1e9)) if dex=='pumpswap' else a['market_cap_usd']; a['pool_created_at']=((base or NOW)-dt.timedelta(minutes=age_m)).isoformat()
     a['transactions']['m15']={'buys':b15,'sells':s15,'buyers':buyers15}; a['volume_usd']['m15']=str(vol15)
     p['relationships']['dex']={'data':{'id':dex,'type':'dex'}}; return p
 
@@ -322,6 +329,13 @@ class Graduates(unittest.TestCase):
         self.assertEqual(R.scoreboard(s,strategy='graduate')['trades'],1); self.assertEqual(R.scoreboard(s)['trades'],0)
         self.assertTrue(any(u.endswith('/report') for u in urls))
         self.assertEqual(R.summary(s)['graduate_scoreboard']['trades'],1)
+    def test_fake_market_cap_is_never_posted(self):
+        self.assertTrue(R.fake_cap({'mcap':245.06e6,'liq':99500}))        # $P27, 2026-12-24
+        self.assertFalse(R.fake_cap({'mcap':2000000,'liq':100000})); self.assertTrue(R.fake_cap({'mcap':2000001,'liq':100000}))
+        self.assertTrue(R.fake_cap({'mcap':50000,'liq':0})); self.assertFalse(R.fake_cap({'mcap':60000,'liq':17000}))
+        old=R.GRAD_MAX_CAP_LIQ; R.GRAD_MAX_CAP_LIQ=0.0001; self.addCleanup(setattr,R,'GRAD_MAX_CAP_LIQ',old)
+        s,n,sent,urls=self.run_flow()
+        self.assertEqual((n,sent),(0,[])); self.assertFalse(any('/report' in u for u in urls))
     def test_boost_window_is_skipped(self):
         s,n,sent,urls=self.run_flow(age_m=3)
         self.assertEqual((n,sent),(0,[])); self.assertFalse(any('/report' in u for u in urls))
@@ -329,6 +343,14 @@ class Graduates(unittest.TestCase):
     def test_overnight_graduates_are_practice(self):
         s,n,sent,_=self.run_flow(quiet=True)
         self.assertEqual((n,sent),(0,[])); self.assertTrue(any(t['practice'] and t['strategy']=='graduate' for t in s['trades']))
+    def test_a_skip_is_not_sent_but_still_tested(self):
+        R.SKIP_SEEN.clear(); old=R.SK.judge; R.SK.judge=lambda *a: ('skip','no_run'); self.addCleanup(setattr,R.SK,'judge',old); self.addCleanup(R.SKIP_SEEN.clear)
+        s,n,sent,_=self.run_flow()
+        self.assertEqual((n,sent),(0,[])); self.assertTrue(any(t['practice'] and t['strategy']=='graduate' for t in s['trades']))
+    def test_an_unchecked_coin_waits_and_nothing_is_traded_yet(self):
+        R.SKIP_SEEN.clear(); old=R.SK.judge; R.SK.judge=lambda *a: ('wait',None); self.addCleanup(setattr,R.SK,'judge',old); self.addCleanup(R.SKIP_SEEN.clear)
+        s,n,sent,_=self.run_flow(); g=s['grads']['Gpump']
+        self.assertEqual((n,sent,s['trades']),(0,[],[])); self.assertFalse(g.get('done')); self.assertGreater(g['waiting'],NOW.timestamp())
     def test_sell_and_board_show_graduates(self):
         s={'trades':[]}; t=R.open_trade(s,{'mint':'M','pool':'P','symbol':'G','price':1.0},NOW,strategy='graduate')
         R.update_trade(t,0.6,NOW+dt.timedelta(hours=1)); e=R.sell_embed(t,NOW+dt.timedelta(hours=1),s)   # a v1 trade finishing
@@ -397,19 +419,20 @@ class GraduateRugChecks(unittest.TestCase):
         self.assertEqual((w['avg_return_blocked'],w['avg_return_kept']),(-0.24,0.1)); self.assertEqual(r['filters']['any']['blocked'],2)
         csv=R.ledger_csv(s); self.assertIn('would_block',csv.splitlines()[0]); self.assertIn(',wallet_groups,',csv); self.assertIn(',none,',csv)
 
+NOT_FOR_MEMBERS=r'\b(BUY|SELL|SKIP|SOLD|HOLD|Buy|Sell|Sold)\b'      # owner 2026-12-24: these stay off everything members see
 class GraduatesMembersChannel(unittest.TestCase):
     """Optional DISCORD_GRADUATES_WEBHOOK: 🎓 Graduates alerts, sells and scoreboard are copied to a members channel."""
     def setUp(self):
         zero_costs(self)
         for k,v in (('GRAD_HOOK','https://members'),('GRAD_PING_ROLE_ID','777'),('PING_ROLE_ID','123')):
             old=getattr(R,k); setattr(R,k,v); self.addCleanup(setattr,R,k,old)
-    def test_graduate_buy_is_copied_with_members_ping(self):
+        self.mem=[]; old=R.member_send; self.addCleanup(setattr,R,'member_send',old)
+        R.member_send=lambda p,mid=None,picture=None: self.mem.append((p,mid,picture)) or (True if mid else 'g%d'%len(self.mem))
+    def test_graduate_call_goes_to_members_as_a_neutral_card(self):
         s,n,sent,_=Graduates.run_flow(self)
-        self.assertEqual(n,1); self.assertEqual(len(sent),2)          # owner's channel, then the members channel
-        own,mem=sent
-        self.assertEqual(own['content'],'<@&123>'); self.assertEqual(mem['content'],'<@&777>')
-        self.assertEqual(mem['allowed_mentions'],{'parse':[],'roles':['777']}); self.assertEqual(mem['embeds'],[R.testing_label(e) for e in own['embeds']])
-        self.assertEqual(mem['components'],own['components']); self.assertEqual(len(s['trades']),1)
+        self.assertEqual((n,len(sent)),(1,1)); self.assertEqual([m for _,m,_ in self.mem if m is None],[None],'one call, one post'); self.assertTrue(all(m in (None,'g1') for _,m,_ in self.mem)); self.assertEqual(sent[0]['content'],'<@&123>')      # the owner's channel is unchanged
+        p,mid,pic=self.mem[0]; txt=json.dumps(p,ensure_ascii=False); self.assertIsNone(mid); self.assertIn('<@&777>',txt); self.assertEqual(p['allowed_mentions'],{'parse':[],'roles':['777']})
+        self.assertNotRegex(txt,NOT_FOR_MEMBERS); self.assertEqual(s['trades'][0]['gcall']['id'],'g1'); json.dumps(s['trades'][0]['gcall'])
     def test_members_channel_still_gets_graduate_when_radar_channel_is_gone(self):
         hooks=[]; old=R.HOOK; R.HOOK='https://gone'; self.addCleanup(setattr,R,'HOOK',old)
         s=GraduateRugChecks.state(self)
@@ -420,10 +443,10 @@ class GraduatesMembersChannel(unittest.TestCase):
             raise AssertionError(url)
         old_sb=R.sleep_between; R.sleep_between=lambda sec: None; self.addCleanup(setattr,R,'sleep_between',old_sb)
         n=R.check_graduates(s,NOW,fetch,lambda h,p: hooks.append(h) or h!='https://gone',lambda *a: None,False,False,clock=lambda: NOW)
-        self.assertEqual((n,hooks),(1,['https://gone','https://members'])); self.assertEqual(len(s['trades']),1)
+        self.assertEqual((n,hooks,len(self.mem)),(1,['https://gone'],1)); self.assertEqual(len(s['trades']),1)
         self.assertEqual(s['grads']['Gpump']['done'],'traded')        # not retried every scan any more
     def test_both_channels_refused_means_retry(self):
-        s=GraduateRugChecks.state(self)
+        s=GraduateRugChecks.state(self); R.member_send=lambda *a: None
         def fetch(url):
             if 'pools/multi' in url: return {'data':[gpool('GP','Gpump','GRAD',age_m=12)],'included':[tok('Gpump','GRAD')]}
             if url.endswith('/report'): return grad_report('GP')
@@ -440,22 +463,39 @@ class GraduatesMembersChannel(unittest.TestCase):
         old=R.post_message; R.post_message=lambda h,p: copied.append(h) or 'g'; self.addCleanup(setattr,R,'post_message',old)
         R.sell_after_post(s,t,1.6,NOW+dt.timedelta(hours=1),PostTimed.px(self,1.6),lambda: NOW,lambda p: posts.append(p) or 'm',lambda m,p:None)
         self.assertEqual((len(posts),copied),(1,[]))
-    def test_graduate_sell_is_copied_and_edited_with_result(self):
-        s={'trades':[]}; t=R.open_after_post(s,PostTimed.P,NOW,PostTimed.px(self,1.0),lambda: NOW,strategy='graduate')
-        copied=[]; edits=[]
-        o1,o2=R.post_message,R.edit_message
-        R.post_message=lambda h,p: copied.append((h,p)) or 'g1'; R.edit_message=lambda h,m,p: edits.append((h,m,p)) or True
-        self.addCleanup(setattr,R,'post_message',o1); self.addCleanup(setattr,R,'edit_message',o2)
+    def grad_trade(self):
+        import gradcard as GC
+        s={'trades':[]}; p=PostTimed.P; t=R.open_after_post(s,p,NOW,PostTimed.px(self,1.0),lambda: NOW,strategy='graduate')
+        full={'mcap':1e5,'liq':2e4,'buyers15':30,'buys15':60,'sells15':20,'vol15':9e3,**p}
+        t['gcall']={'id':'g1','next':0,'v':GC.facts(full,80,1.2,12,[('Mint locked',True)],900,['X'],NOW.timestamp()-3600,NOW,'why')}
+        return s,t
+    def test_result_updates_the_call_card_and_posts_once_losses_too(self):
+        for px,icon in ((1.6,'✅'),(0.5,'❌')):
+            self.mem.clear(); s,t=self.grad_trade()
+            R.sell_after_post(s,t,px,NOW+dt.timedelta(hours=1),PostTimed.px(self,px),lambda: NOW+dt.timedelta(hours=1),lambda p:'m',lambda m,p:None)
+            self.assertEqual(t['status'],'closed'); self.assertEqual([m for _,m,_ in self.mem],['g1',None]); self.assertNotIn('gcall',t)
+            call,res=(json.dumps(x[0],ensure_ascii=False) for x in self.mem)
+            self.assertIn('RESULT',call); self.assertIn(icon,res); self.assertIn('simulated $10',res); self.assertIn('Scoreboard',res)
+            for x in (call,res): self.assertNotRegex(x,NOT_FOR_MEMBERS)
+            self.assertNotIn('<@&',res)
+    def test_trouble_with_the_members_card_never_touches_the_trade(self):
+        def boom(*a): raise ValueError('x')
+        R.member_send=boom; s,t=self.grad_trade()
+        self.assertFalse(R.refresh_member_call(t,1.1,NOW,lambda u: {}))
         R.sell_after_post(s,t,1.6,NOW+dt.timedelta(hours=1),PostTimed.px(self,1.6),lambda: NOW,lambda p:'m',lambda m,p:None)
-        self.assertEqual(copied[0][0],'https://members'); self.assertEqual(copied[0][1]['content'],'<@&777>')
-        self.assertEqual(t['signal']['gmsg'],'g1'); self.assertEqual(t['status'],'closed')
-        self.assertEqual((edits[0][0],edits[0][1]),('https://members','g1')); self.assertNotIn('content',edits[0][2])   # result edit doesn't re-ping
-        self.assertIn('Win',edits[0][2]['embeds'][0]['description'])
+        self.assertEqual(t['status'],'closed'); self.assertGreater(t['pnl'],0)
+    def test_card_is_redrawn_when_due_and_keeps_the_last_good_chart(self):
+        import gradcard as GC
+        old=GC.chart; self.addCleanup(setattr,GC,'chart',old); GC.chart=lambda *a: '/x.png'
+        s,t=self.grad_trade(); f=lambda u: {}
+        self.assertTrue(R.refresh_member_call(t,1.1,NOW,f)); self.assertEqual(self.mem[-1][1:],('g1','/x.png')); self.assertFalse(R.refresh_member_call(t,1.1,NOW+dt.timedelta(minutes=14),f))
+        GC.chart=lambda *a: None; n=len(self.mem); self.assertFalse(R.refresh_member_call(t,1.1,NOW+dt.timedelta(minutes=15),f)); self.assertEqual(len(self.mem),n)
+        R.member_send=lambda *a: 'missing'; GC.chart=lambda *a: '/x.png'; R.refresh_member_call(t,1.1,NOW+dt.timedelta(minutes=31),f); self.assertNotIn('gcall',t)
     def test_members_board_shows_graduates_only_and_edits_on_change(self):
         s={'trades':[]}; R.open_trade(s,{'mint':'A','pool':'PA','symbol':'R','price':1.0},NOW)
         R.open_after_post(s,PostTimed.P,NOW,PostTimed.px(self,1.0),lambda: NOW,strategy='graduate')
         p=R.grad_board_payload(s,NOW); names=[f['name'] for f in p['embeds'][0]['fields']]
-        self.assertEqual(names[0],'🎓 Graduates (just left Pump.fun) · v2'); self.assertFalse(any('Radar' in n for n in names))
+        self.assertNotRegex(json.dumps(p,ensure_ascii=False),NOT_FOR_MEMBERS); self.assertEqual(names[0],'🎓 Graduates (just left Pump.fun) · v2'); self.assertFalse(any('Radar' in n for n in names))
         posted=[]; edits=[]
         post=lambda h,p: posted.append(h) or '55'; edit=lambda h,m,p: edits.append(m) or True
         self.assertEqual(R.update_grad_board(s,NOW,'https://members',post,edit),'posted'); self.assertEqual(s['grad_board']['id'],'55')

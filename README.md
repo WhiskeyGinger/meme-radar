@@ -14,7 +14,9 @@ price can't be read right after a post, the trade uses the next scan's price. Tr
 `MAX_HOURS` (24); each trade keeps the rules it was opened with. Trades opened before 2026-11-29 finish under the earlier
 rules (half out at 2x, −50%, 7 days) and are counted separately.
 
-**🎓 Graduates members channel (optional).** Set the secret `DISCORD_GRADUATES_WEBHOOK` to a webhook in a members channel and every posted 🎓 Graduates alert is copied there: the same 🟢 BUY card, the 🔴 SELL signal (edited with the paper result) and its own 📊 Graduates-only scoreboard, edited in place. 🐸 Radar alerts stay in the main channel only. The members channel pings `GRAD_PING_ROLE_ID` (repo variable) or nobody if it is unset. Paper trades are unchanged and still counted once.
+**🎓 Graduates members channel (optional).** Set the secret `DISCORD_GRADUATES_WEBHOOK` to a webhook in a members channel. Since 2026-12-24 members get
+neutral cards (`gradcard.py`): **CALLED** with a price chart and a Live chart button, then the same card plus one post with the **RESULT**, losses too. No BUY, SELL or SKIP and no
+"Buy on Pump.fun" button there (owner's order). The 📊 scoreboard uses the same wording. The private radar channel and the paper trades are unchanged.
 
 **Buy on Pump.fun button.** Every buy alert (🐸 radar and 🎓 graduates) has a "Buy on Pump.fun" link button that opens
 `https://pump.fun/coin/<contract address>`. It's only a link; the radar itself never buys. If Discord refuses the button, the
@@ -109,6 +111,15 @@ price history (GeckoTerminal candles) of each finished v2 trade from before the 
 on hundreds of past coins right away. Within a minute the price is read open → low → high → close, so stops are checked before
 targets. Candles are cached on the `replay-data` branch (fetched once per coin, 15 calls/min). Posts one 🧪 replay board to the
 private radar channel, edited in place. Runs daily and on demand.
+
+**Two hard rules for 🎓 calls (from 2026-12-25, owner OK).** Right before a call, one DexScreener answer must show a linked X account
+(since 2026-12-28 there is no trades cap; `GRAD_MAX_TRADES` can set one). Coins that fail are paper-traded in silence, never posted;
+no answer = the coin waits. `summary.json` → `graduate_rules` compares passed and blocked coins, `ledger.csv` has `rule_fails` and
+`trades_h1`. Judge after 50 finished passed calls. Members' cards no longer show the score: higher scores did not do better.
+Off switch: `GRAD_RULES=off`.
+Since the same day also the owner's filter sheet for graduated coins: developer 0 %, top 10 at most 20 %, insiders at most 5 %, $15K+ liquidity,
+250+ holders, 50+ buys in 5 minutes (150 until 2026-12-28), and the scanner sheet's graduated bucket: 10 minutes to 4 hours old, cap $80K to $1M, $25K+ volume and
+55 %+ buys in 5 minutes, top 10 at most 18 % (`GRAD_SHEET=off` turns that part off).
 
 **🧪 Testing label on members' Graduates (from 2026-12-07).** The members channel copy of each 🎓 BUY/SELL and its scoreboard
 carry a 🧪 TESTING label saying the signals are still being tested and are down on paper so far. The owner's channel is unchanged.
@@ -270,6 +281,8 @@ Alerts scoring `TOP_SCORE` (default 85) or more with every safety check passed a
 
 Secret: `DISCORD_WEBHOOK_URL`. Variables (optional): `PING_ROLE_ID`, `ALERT_SCORE` (default 70).
 
+**Squads (silent data, 2026-12-26).** `squads.py` watches named groups of public Pump.fun wallets on paper, starting with BigTittyCabal (31 wallets). It records their buys, sells and finished trades, and coins that 2+ members bought in 24 h, in `squads.md` on the radar-data branch. It never posts, and squad trades don't reach smart-trades, call check, the copy bot or any score. One wallet is read every 30 s. `SQUADS=off` turns it off.
+
 **📋 Coin census (silent data, 2026-12-07).** `census.py` logs every coin the radar pulls (new and trending pools) once, with its first numbers, and follows the ones big enough to matter (the radar's `big_enough()` test, trending, or a graduate) for 24 h through DexScreener's free token endpoint: price, liquidity, market cap, volume, buys/sells and socials at 15 min, 30 min, 1 h, 2 h, 4 h, 6 h, 12 h and 24 h, plus the peak, ending 🚀 10x / 🟢 2x / ⚪ flat / 🔴 collapsed. Stored in `.state/census.json` and published as `census.json` on the radar-data branch. At most 4 DexScreener calls per scan; it never posts, trades or changes alerts. `CENSUS=off` turns it off.
 
 ## 📊 Chart Filter (testing, paper only)
@@ -286,3 +299,27 @@ re-posted when `VERSION` changes) for the Discord bot to pin.
 (estimate: average fee + priority fee + Jito tip of the pool's last 100 transactions × its 24 h buys and sells). Mayhem Mode
 is read from the PumpSwap pool on chain; the layout is checked against the coin's mint before the flag is trusted. Thresholds
 are `CF_*` variables. Record: `chartfilter-data` branch.
+
+## Bonded Dip (testing, paper only)
+
+Golden zone test on Pump.fun coins that have already bonded (`bonddip.py`, workflow **Bonded Dip**, every 30 seconds around the
+clock, from 2026-12-24). **All buy and sell numbers live in `bonddip_settings.json`**; change `version` with them so results never
+mix. The tests refuse settings that make no sense.
+
+* **Chart:** every call card gets a chart with the Fibonacci already placed on the low and high the buy used, plus the buy, stop and
+  sale (`fibchart.py`, drawn by the runner's own Chrome from our own price looks; no chart service, no cost). 5-minute candles, refreshed with every
+  new candle until the trade is sold.
+* **Buy:** bonded 30 min to 6 h ago, ran 2x+ since bonding, fell into the zone (50% to 65% of the run given back) without breaking
+  the 78.6% line, bounced 5%+ with more buys than sells and selling fading.
+* **Safety (all must pass):** $20K+ liquidity, mint and freeze revoked, no RugCheck danger, top 10 at most 25%, no linked wallet
+  group (8+) or clone balances (6+), no Rug Intel wallet, creator holds at most 5% and has no record of dead coins, not a copycat.
+* **Sell, whichever comes first:** the old high, 2% under the 78.6% line, or 2 hours. Every buy is also scored with the fixed
+  +50% / -30% / 30 min rules. A pool that disappears counts as a total loss.
+* **Rejected coins** that made the setup are tracked silently with the same rules, by failed check, to show whether a check helps.
+
+Posts container cards to `DISCORD_BONDEDDIP_WEBHOOK` only (no fallback channel). Prices come from DexScreener; GeckoTerminal is used only
+to find new pools. Record: `bonddip-data` branch. Not measured: the creator's own selling, callouts, number of different buyers.
+
+**Replay before launch (2026-12-23):** the same logic over the saved 1-minute candles of 221 past paper-trade coins gave 99 trades, 35%
+won, average -7.3% (95% range about -17% to +2%); the fixed sell rules averaged -9.2% on the same buys. The replay had no
+order-flow data or new safety checks and only covers coins the radar had already picked. It has not shown an edge.

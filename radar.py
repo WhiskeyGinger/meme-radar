@@ -13,6 +13,8 @@ import census as CEN                                             # 📋 silent r
 import missed as MS                                              # 🕳️ silent log of coins the safety checks turned down
 import lab as L                                                   # 🧪 strategy lab: silent side-by-side sell strategies, see lab.py
 import botsim as B                                               # bot dry run: read-only quotes, see botsim.py
+import gradcard as GC
+import skipgate as SK
 import smart_feed as SF                                         # 🧠 smart trades feed: listed wallets' buys/sells, see smart_feed.py
 import pumpfeed as PF                                          # 📰 pump feed: followed callers' Pump.fun posts, see pumpfeed.py
 import calls as CALLS                                           # 📣 call check: pinned wallets' sells and Pump.fun callouts, see calls.py
@@ -20,6 +22,7 @@ import live as LIVE                                              # ⚡ live trad
 import shoen as SH                                              # 🥃 Grads + Shoen: Graduates + Shoen's copycat rules (practice), see shoen.py
 import ultimate_bridge as UB
 import speed as SPD                                             # ⏱️ speed: delay from trade to Discord post, see speed.py
+import squads as SQ                                              # squads: groups of wallets watched silently on paper, see squads.py
 import copybot as CB                                            # 🪞 copy bot (dry run): copies followed wallets' buys, see copybot.py
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
@@ -27,7 +30,7 @@ RC='https://api.rugcheck.xyz/v1/tokens/%s/report/summary'
 STATE_PATH=Path(os.environ.get('STATE_PATH','.state/radar.json'))
 HOOK=os.environ.get('DISCORD_WEBHOOK_URL','').strip()
 PING_ROLE_ID=os.environ.get('PING_ROLE_ID','').strip()
-GRAD_HOOK=os.environ.get('DISCORD_GRADUATES_WEBHOOK','').strip()   # optional members channel: 🎓 Graduates only (BUY, SELL, own scoreboard)
+GRAD_HOOK=os.environ.get('DISCORD_GRADUATES_WEBHOOK','').strip()   # optional members channel: 🎓 Graduates only, neutral cards (gradcard.py): no BUY or SELL
 GRAD_PING_ROLE_ID=os.environ.get('GRAD_PING_ROLE_ID','').strip()
 SHOEN_HOOK=os.environ.get('DISCORD_SHOEN_WEBHOOK','').strip()      # optional private 🧪 test-lab channel: 🥃 Grads + Shoen (shoen.py)
 BOT_HOOK=os.environ.get('DISCORD_BOT_WEBHOOK','').strip()            # optional private 🤖 bot dry run channel (botsim.py)   # role pinged in that channel (none if unset)
@@ -226,6 +229,10 @@ def scale(x, lo, hi, pts):
     if x<=lo: return 0.0
     return pts*min(1.0,(x-lo)/(hi-lo))
 
+def name_leader(p, others):
+    """Of the coins with the same name, only the one with the most volume counts (owner 2026-12-28)."""
+    n=norm_name(p); return not n or not any(q['mint']!=p['mint'] and norm_name(q)==n and q['vol_h1']>p['vol_h1'] for q in others)
+
 def score(p, now, trending, cluster, holder_growth):
     """0-100. holder_growth=None means no holder data yet: the other parts are scaled up to 100 instead of losing 15 points."""
     parts={}
@@ -237,7 +244,7 @@ def score(p, now, trending, cluster, holder_growth):
     age=(now-p['born']).total_seconds()/3600 if p['born'] else 99
     parts['fresh']=10 if age<=6 else max(0.0,10*(24-age)/18)
     parts['trending']=10 if p['pool'] in trending else 0
-    parts['viral']=0 if cluster<4 else (10 if cluster<8 else 20)
+    parts['viral']=0                                                    # no points for copycats (owner 2026-12-28); name_leader() keeps the busiest one
     total=sum(parts.values())
     if holder_growth is None: total=(total-parts['holders'])*100/85
     return min(100,round(total)), {k:round(v) for k,v in parts.items()}, age
@@ -249,7 +256,11 @@ def score(p, now, trending, cluster, holder_growth):
 GRAD_ON=os.environ.get('GRADUATES','on').lower()!='off'
 GRAD_AT=int(os.environ.get('GRAD_SCORE','60') or 60)              # alert at this score or more (0-100)
 GRAD_MIN_LIQ=float(os.environ.get('GRAD_MIN_LIQUIDITY','10000') or 10000)
-BOOST_WAIT=6; GRAD_WINDOW=45; GRAD_LOOKUPS=2                       # minutes, minutes, deep lookups per minute
+GRAD_MAX_CAP_LIQ=20        # owner 2026-12-24: a fresh graduate is normally worth 3-6x its liquidity; above 20x the market cap isn't real ($P27: $245M on $99.5K)
+BOOST_WAIT=6; GRAD_WINDOW=45; GRAD_HOLD=30; GRAD_LOOKUPS=2                       # minutes, minutes, deep lookups per minute
+# A safe coin that only misses the owner's rules is looked at again: his sheet allows 10 minutes to 4 hours after graduation and a cap from $80K, which few
+# coins have at the first look (2026-12-28: 0 of 11 passed in 3 days, each judged once). The rules stay the same. Off switch: GRAD_WATCH=0.
+GRAD_WATCH=int(os.environ.get('GRAD_WATCH','240') or 0); GRAD_AGAIN=10; GRAD_WATCHED=12      # minutes, minutes between looks, coins per scan
 GRAD_DEX='pumpswap'
 RC_FULL='https://api.rugcheck.xyz/v1/tokens/%s/report'            # the summary endpoint returns 400 for brand-new coins
 
@@ -376,6 +387,25 @@ def proven_practice(s, p, cache, now, fetch, clock, sc, proven=None):
     t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='creator'); t['creator']=cr
     return t
 
+# 🎯 Score 60-69 test (owner OK 2026-12-28). Finished graduate trades: 60-69 made +11% each (60 trades), every higher band lost, but a few big winners made most
+# of it. So: a silent paper trade for each safe graduate whose FIRST score of 60+ is 60-69, day and night, before Barkeep's check and the owner's rules,
+# because the old trades were bought that way too. Never posted. Judged on new trades only. Off switch: BAND_TEST=off.
+BAND_TEST=os.environ.get('BAND_TEST','on').lower()!='off'
+BAND=(60,70); BAND_NEEDS=100
+def band_practice(s, p, v, now, fetch, clock, sc):
+    if not BAND_TEST or 'first_score' in v: return None
+    v['first_score']=sc
+    if not BAND[0]<=sc<BAND[1] or any(t['mint']==p['mint'] and strategy_of(t)=='band' for t in s['trades']): return None
+    return open_practice(s,p,now,fetch,clock,score_=sc,strategy='band')
+
+def band_report(s):
+    """The verdict needs BAND_NEEDS finished trades, a profit in the older AND the newer half, and still a profit without the 3 best."""
+    ts=sorted((t for t in s['trades'] if strategy_of(t)=='band'),key=lambda t:t['opened']); x=[t['pnl']/STAKE for t in ts if t['status']=='closed']; h=len(x)//2
+    out={'needs':BAND_NEEDS,'finished':len(x),'open':len(ts)-len(x),'since':ts[0]['opened'] if ts else None,'wins':sum(1 for v in x if v>0),'lost_80':sum(1 for v in x if v<=RUG),
+         'pnl':round(sum(x)*STAKE,2),'avg_return':_avg(x),'older_half':_avg(x[:h]),'newer_half':_avg(x[h:]),'without_best_3':_avg(sorted(x)[:-3])}
+    good=[out[k] is not None and out[k]>0 for k in ('avg_return','older_half','newer_half','without_best_3')]
+    out['verdict']='early' if len(x)<BAND_NEEDS else 'passes' if all(good) else 'fails'; return out
+
 def smart_holders(facts, smart=None):
     smart=SMART if smart is None else smart
     return sum(1 for w in facts.get('wallets') or [] if w[0] in smart)
@@ -495,6 +525,62 @@ def socials_of(info):
     names=[n for n,k in (('X','twitter_handle'),('Telegram','telegram_handle'),('website','websites')) if info.get(k)]
     return pts, names
 
+# Hard rules for a 🎓 call (owner OK 2026-12-25), read from ONE DexScreener answer right before the call: the coin must have an X account on
+# DexScreener, and at most GRAD_MAX_TRADES buys + sells in the last hour. Tested on that source: X already listed before the call = 5% lost 90%+
+# (18 calls), none listed = 40% (25 calls). GeckoTerminal's twitter_handle is NOT the same thing (it often names an X that DexScreener doesn't
+# list), so it doesn't count. A coin that fails is still paper-traded in silence, so the rules can be checked. Off switch: GRAD_RULES=off.
+GRAD_RULES=os.environ.get('GRAD_RULES','on').lower()!='off'
+# The owner's change of 2026-12-28: no trades cap (0 = off; it was 5,000 and almost never passed together with $25K+ volume in 5 minutes), 50 buys instead of 150.
+GRAD_MAX_TRADES=int(os.environ.get('GRAD_MAX_TRADES','0') or 0)
+RULES_V=3                                                               # raise it with every change of the rules: results of different rules never mix
+# The owner's filter sheet, "Post-Migration" column (2026-12-25, "exactly the way it was pasted"). Free parts only: bundle, sniper, funding and
+# wallet-age checks need the chain reader in whisk3y-ultimate-meme (chain-trace.mjs). An unknown number fails. Off switch: GRAD_SHEET=off.
+GRAD_SHEET=os.environ.get('GRAD_SHEET','on').lower()!='off'
+# Scanner sheet, bucket C (owner, same day): 10 minutes to 4 hours after graduation, cap $80K to $1M, $25K+ volume and 55 %+ buys in 5 minutes, top 10
+# at most 18 % (stricter than the first sheet's 20). DexScreener has no buy volume, so the 55 % is of the number of trades. The LP burn is checked before.
+SHEET={'dev':0.1,'top10':18,'insiders':5,'liq':15000,'holders':250,'buys_m5':50,'age':(10,240),'cap':(80000,1000000),'vol_m5':25000,'buy_ratio':0.55}
+def sheet_fails(facts, liq, buys_m5, sells_m5=None, vol_m5=None, cap=None, age_min=None):
+    n=lambda k: facts.get(k) if isinstance(facts.get(k),(int,float)) else None
+    over=lambda v,m: v is None or v>m
+    under=lambda v,m: v is None or v<m
+    out=lambda v,b: v is None or not b[0]<=v<=b[1]
+    ratio=buys_m5/(buys_m5+sells_m5) if buys_m5 is not None and sells_m5 is not None and buys_m5+sells_m5>0 else None
+    return [k for k,bad in (('sheet_dev',over(n('creator_pct'),SHEET['dev'])),('sheet_top10',over(n('top10'),SHEET['top10'])),('sheet_insiders',over(n('insider_pct'),SHEET['insiders'])),
+                            ('sheet_liquidity',under(liq,SHEET['liq'])),('sheet_holders',under(n('holders'),SHEET['holders'])),('sheet_buys',under(buys_m5,SHEET['buys_m5'])),('sheet_age',out(age_min,SHEET['age'])),('sheet_cap',out(cap,SHEET['cap'])),
+                            ('sheet_volume',under(vol_m5,SHEET['vol_m5'])),('sheet_buy_ratio',under(ratio,SHEET['buy_ratio']))) if bad]
+# Fake crowd (owner 2026-12-28, "Yes"): hundreds of tiny trades make a coin look popular. Same limits as fake-crowd.mjs in whisk3y-ultimate-meme, where the
+# measurement is written down (census: 33.5 % of these coins lost 80 %+ by the next look, 10.1 % of the others). DexScreener has no buy volume, so it is
+# the average of buys and sells. A missing number blocks nothing here. Off switch: CROWD_GATE=off.
+CROWD={'avg':10,'buys':300,'cap_per_holder':15,'holders':1000}
+def fake_crowd(buys, sells, vol_h1, cap=None, holders=None):
+    if os.environ.get('CROWD_GATE','on').lower()=='off': return False
+    ok=lambda v: isinstance(v,(int,float)) and not isinstance(v,bool)
+    tiny=ok(buys) and ok(sells) and ok(vol_h1) and buys>=CROWD['buys'] and vol_h1/(buys+sells)<CROWD['avg']
+    return bool(tiny or (ok(cap) and cap>0 and ok(holders) and holders>=CROWD['holders'] and cap/holders<CROWD['cap_per_holder']))
+def grad_rules(mint, fetch, facts=None, liq=None, cap=None, age_min=None):
+    """{'fails': [...], 'x': bool, 'trades_h1': n}, or None when DexScreener gave no answer (the coin waits)."""
+    pr=dex_pair(mint,None if fetch is get or getattr(fetch,'live',False) else fetch)
+    if not pr: return None
+    h=(pr.get('txns') or {}).get('h1') or {}
+    if h.get('buys') is None or h.get('sells') is None: return None
+    x=any(isinstance(q,dict) and q.get('type')=='twitter' and q.get('url') for q in (pr.get('info') or {}).get('socials') or [])
+    n=int(num(h['buys'])+num(h['sells']))
+    t5=(pr.get('txns') or {}).get('m5') or {}; v5=(pr.get('volume') or {}).get('m5')
+    return {'fails':([] if x else ['no_x'])+(['too_busy'] if 0<GRAD_MAX_TRADES<n else [])+(['fake_crowd'] if fake_crowd(num(h['buys']),num(h['sells']),(pr.get('volume') or {}).get('h1'),cap,(facts or {}).get('holders')) else [])+(sheet_fails(facts,liq,t5.get('buys'),t5.get('sells'),v5,cap,age_min) if GRAD_SHEET and facts is not None else []),'x':x,'trades_h1':n,'v':RULES_V}
+
+def rules_report(s):
+    """Do the rules work? Finished graduate trades since they started: coins that passed vs coins they kept from members."""
+    ts=[t for t in s['trades'] if strategy_of(t)=='graduate' and t['status']=='closed' and t.get('rules') and t['rules'].get('barkeep')!='skip' and t['rules'].get('v',1)==RULES_V]
+    def r(l): return {'finished':len(l),'wins':sum(1 for t in l if t['pnl']>0),'lost_90':sum(1 for t in l if t['pnl']/STAKE<=RUG),'avg_return':_avg(t['pnl']/STAKE for t in l)}
+    has=lambda k:[t for t in ts if k in t['rules']['fails']]
+    return {'passed':r([t for t in ts if not t['rules']['fails']]),'blocked':r([t for t in ts if t['rules']['fails']]),'no_x':r(has('no_x')),'too_busy':r(has('too_busy')),'max_trades_h1':GRAD_MAX_TRADES or None,'rules_version':RULES_V,'check_after':50}
+
+def why_members(checks, x=True):
+    """The members' 💡 Why line: no score, because higher scores did not do better in the paper test (owner 2026-12-25)."""
+    ok=sum(1 for _,good in checks if good)
+    return ('💡 **Why:** buyers kept coming after it left Pump.fun, %sand it passed %d of %d safety checks. '
+            'Most new coins still crash fast, so this is a $10 paper test with a stop loss, never advice.')%('it has a linked X account ' if x else '',ok,len(checks))
+
 def why_line(sc, checks):
     """💡 Why: one plain-English line for beginners on graduate alerts (2026-12-07). Wording only."""
     ok=sum(1 for _,good in checks if good)
@@ -530,21 +616,30 @@ def grad_budget(s, now):
     if len(used)>=GRAD_LOOKUPS: return False
     used.append(now.isoformat()); return True
 
+def fake_cap(p): return not p['liq']>0 or p['mcap']>GRAD_MAX_CAP_LIQ*p['liq']
+
 def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=None):
     """Judge tracked graduates once their BOOST window is over. Returns alerts posted."""
     clock=clock or (lambda: now)
     g=s.get('grads') or {}; posts=0
-    due=[(m,v) for m,v in g.items() if not v.get('done') and m not in s['alerted']
-         and dt.timedelta(minutes=BOOST_WAIT)<=now-dt.datetime.fromisoformat(v['born'])<=dt.timedelta(minutes=GRAD_WINDOW)]
+    window=lambda v: dt.timedelta(minutes=GRAD_WATCH if v.get('again') else GRAD_WINDOW+(GRAD_HOLD if v.get('waiting') else 0))   # a coin that waits for Barkeep's check gets more time
+    due=[(m,v) for m,v in g.items() if not v.get('done') and m not in s['alerted'] and now.timestamp()>=max(v.get('waiting') or 0,v.get('again') or 0)
+         and dt.timedelta(minutes=BOOST_WAIT)<=now-dt.datetime.fromisoformat(v['born'])<=window(v)]
     for m,v in g.items():
-        if not v.get('done') and now-dt.datetime.fromisoformat(v['born'])>dt.timedelta(minutes=GRAD_WINDOW): v['done']='expired'
+        if not v.get('done') and now-dt.datetime.fromisoformat(v['born'])>window(v): v['done']='expired'
+    again=[x for x in due if x[1].get('again')]; due=[x for x in due if not x[1].get('again')][:30]      # new coins first
+    if not quiet: due+=sorted(again,key=lambda x:x[1]['again'])[:min(GRAD_WATCHED,30-len(due))]             # nothing is posted overnight, so no second looks
     if not due: return 0
-    due=due[:30]; inc='?include=base_token,dex'
+    for _,v in due:
+        if v.get('again'): v['again']=now.timestamp()+GRAD_AGAIN*60
+    inc='?include=base_token,dex'
     try: live={q['mint']:q for q in pools(fetch(GT+'pools/multi/'+','.join(v['pool'] for _,v in due)+inc))}
     except Exception as e: log('graduates error',type(e).__name__); return 0
     if dry: log('GRADS DUE',[(v['symbol'],int((now-dt.datetime.fromisoformat(v['born'])).total_seconds()//60),round(live[m]['liq']) if m in live else None,
                               live[m]['buyers15'] if m in live else None) for m,v in due])
-    ranked=sorted(((live[m]['buyers15'],m,v) for m,v in due if m in live and live[m]['liq']>=GRAD_MIN_LIQ and live[m]['buyers15']>=20),reverse=True)
+    for m,v in due:
+        if m in live and live[m]['liq']>=GRAD_MIN_LIQ and fake_cap(live[m]): log('graduate skipped, market cap not real',v['symbol'],round(live[m]['mcap']),round(live[m]['liq']))
+    ranked=sorted(((live[m]['buyers15'],m,v) for m,v in due if m in live and live[m]['liq']>=GRAD_MIN_LIQ and not fake_cap(live[m]) and live[m]['buyers15']>=20),reverse=True)
     lookups=0
     for _,m,v in ranked:
         p=live[m]; b=dt.datetime.fromisoformat(v['born'])
@@ -576,16 +671,28 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
             finally: sleep_between(1.5)
             cache=v['deep']=grad_deep(v['info'],rep,p['pool'],now); observe_wallets(s,m,p,cache,now)
             if not cache['ok']: log('graduate failed recheck',p['symbol'],[t for t,good in cache['checks'] if not good]); continue
+        if not dry:
+            try:
+                if band_practice(s,p,v,now,fetch,clock,sc): log('score 60-69 test: silent paper trade',p['symbol'],sc)
+            except Exception as e: log('score 60-69 test error',type(e).__name__)      # a test never holds up a call
         try: share=recent_sells(fetch(GT+'pools/%s/trades'%p['pool']),now,p['liq'])
         except Exception: share=None
         safety=dict(cache['facts'],checked_at=cache['at'],sell_share=share,would_block=would_block(cache['facts'],share),
                     smart_holders=smart_holders(cache['facts']))
         if safety['would_block']: log('graduate test filters would block',p['symbol'],safety['would_block'])
-        if bridge and not dry and not safety['would_block']:
+        if bridge and not dry and not safety['would_block'] and not v.get('waiting') and not v.get('again'):
             bridge.offer(p,sc,now,'graduate',bridge_growth)
-        v['done']='traded'
-        if quiet:                                                   # overnight: practice trade, not posted
-            t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety)
+        say='ok' if quiet or dry else barkeep(p,now,fetch,launched or b.timestamp(),log)
+        if say=='wait': v['waiting']=max(now.timestamp()+240,(launched or b.timestamp())+SK.MIN_AGE); continue   # judged again with fresh numbers
+        rules=grad_rules(m,fetch,cache['facts'],p['liq'],p['mcap'],(now-b).total_seconds()/60) if GRAD_RULES else {'fails':[],'off':True}
+        if rules is None: v['waiting']=now.timestamp()+60; log('graduate waits, no DexScreener answer',p['symbol']); continue   # no answer is not a yes
+        rules['barkeep']=say
+        if rules['fails']: log('not sent, graduate rules:',p['symbol'],rules)
+        if v.get('again') and (rules['fails'] or say=='skip'): continue   # still not there; its silent paper trade was opened at the first look
+        if rules['fails'] and GRAD_WATCH and not quiet and not dry and say!='skip': v['again']=now.timestamp()+GRAD_AGAIN*60
+        else: v['done']='traded'
+        if quiet or say=='skip' or rules['fails']:                   # overnight, Barkeep's SKIP or a hard rule: practice trade, not posted
+            t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety,rules=rules)
             shoen_open(s,t,p,cache,v,sc,fetch,now,True,log); continue
         if dry: log('WOULD ALERT GRADUATE',p['symbol'],sc); s['alerted'][m]=now.isoformat(); continue
         age=int((now-b).total_seconds()//60)
@@ -593,12 +700,14 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
         msg['_card']={'p':p,'sc':sc,'strategy':'graduate'}
         quote=early_quote(p,fetch,clock)                                # 🤖 quoted before the post, like a real bot would buy
         own=send(HOOK,msg)
-        mem=send(GRAD_HOOK,for_members(msg)) if GRAD_HOOK else False    # members channel: same card, its own ping
+        call=GC.facts(p,sc,held,age,cache['checks'],cache['holders'],(['X'] if rules.get('x') and 'X' not in cache['names'] else [])+cache['names'],launched or b.timestamp(),now,why_members(cache['checks'],rules.get('x'))) if GRAD_HOOK else None
+        mem=member_send(GC.call_card(call,clock().timestamp(),ping=GRAD_PING_ROLE_ID if GRAD_PING_ROLE_ID.isdigit() else '',testing=MEMBERS_TESTING)) if call else False   # members: neutral card, the chart follows
         if own or mem:                                                  # 2026-12-20: either channel is enough (the radar's own channel
             if not own: log('graduate posted to members channel only (radar channel refused it)',p['symbol'])   # vanished Dec 19 and 🎓 went silent)
-            s['alerted'][m]=now.isoformat(); t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate',quote=quote,
+            s['alerted'][m]=now.isoformat(); v['done']='traded'; t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate',quote=quote,
                                                                      skip=flagged_holders(cache['facts'].get('wallets'))); posts+=1
-            t.update(checks=cache['checks'],safety=safety); shoen_open(s,t,p,cache,v,sc,fetch,now,False,log)
+            t.update(checks=cache['checks'],safety=safety,rules=dict(rules,second_look=True) if v.get('again') else rules); shoen_open(s,t,p,cache,v,sc,fetch,now,False,log)
+            if mem: t['gcall']={'id':mem,'v':call,'next':0}
         else: v['done']=None
     return posts
 
@@ -702,8 +811,49 @@ def testing_label(e):
     if TESTING_NOTE not in f: e['footer']={**(e.get('footer') or {}),'text':(TESTING_NOTE+(' · '+f if f else ''))[:2048]}
     return e
 
+SKIP_SEEN={}
+def barkeep(p, now, fetch, launched, log):
+    """'ok' = send it, 'skip' = Barkeep would say SKIP (paper-traded in silence, like overnight), 'wait' = he has no verdict yet."""
+    seen,ts=SKIP_SEEN.get(p['mint']),now.timestamp()
+    if seen and 0<=ts-seen[0]<240: return seen[1]                    # asked a moment ago: no new candle yet
+    state,why=SK.judge(lambda: GC.candles(fetch(GT+'pools/%s/ohlcv/minute?aggregate=5&limit=144&currency=usd&token=%s'%(p['pool'],p['mint']))),ts,launched,p['liq'] or None)
+    if len(SKIP_SEEN)>500: SKIP_SEEN.clear()
+    if state!='ok': SKIP_SEEN[p['mint']]=(ts,state); log('not sent, Barkeep says '+(why or 'wait'),p['symbol'])
+    return state
+def member_send(p, mid=None, picture=None): return GC.send(GRAD_HOOK,p,mid,picture)
+
+def member_bars(t, fetch):
+    try: return GC.candles(fetch(GT+'pools/%s/ohlcv/minute?aggregate=5&limit=84&currency=usd&token=%s'%(t['pool'],t['mint'])))
+    except Exception as e: print('graduates chart error',getattr(e,'code',type(e).__name__)); return []
+
+def refresh_member_call(t, px, now, fetch):
+    """Redraw a members call card when it is due. Never raises and never touches the trade."""
+    g=t.get('gcall')
+    if not g or not px or now.timestamp()<g['next']: return False
+    try:
+        ts=now.timestamp(); v=g['v']; pic=GC.chart(v,member_bars(t,fetch),ts) if ts>=GC.ready(v) else None
+        g['next']=ts+GC.wait_s(v,ts)
+        if not pic and g.get('drawn'): return False                         # keep the last good chart rather than remove it
+        r=GC.deliver(member_send,lambda q: GC.call_card(v,ts,px,q,testing=MEMBERS_TESTING),pic,g['id'])
+        if r=='missing': t.pop('gcall')
+        elif r is True and pic: g['drawn']=True
+        return r is True
+    except Exception as e: print('graduates card error',type(e).__name__); return False
+
+def member_result(s, t, at, fetch):
+    """The finished call for members: the call card shows its result and one result post follows. Losses too. Never raises."""
+    if not GRAD_HOOK or strategy_of(t)!='graduate': return None
+    try:
+        g=t.pop('gcall',None) or {}; ts=at.timestamp(); limit={'take_profit':t['tp']*100,'stop_loss':t['sl']*100,'time_limit':t['max_hours']}.get(t['reason'])
+        reason=GC.ENDED[t['reason']]%limit if t['reason'] in GC.ENDED else 'ended'
+        v=g.get('v') or {'mint':t['mint'],'pool':t['pool'],'symbol':t['symbol'],'price':t['entry'],'mcap':0,'at':int(dt.datetime.fromisoformat(t['opened']).timestamp()),'born':0}
+        move=t['exit']/t['entry']-1; pic=GC.chart(v,member_bars(t,fetch),ts,(ts,t['exit'])) if fetch and v['mcap'] and ts>=GC.ready(v) else None
+        if g: GC.deliver(member_send,lambda q: GC.call_card(v,ts,None,q,{'move':t['exit']/v['price']-1,'reason':reason},testing=MEMBERS_TESTING),pic,g['id'])
+        return GC.deliver(member_send,lambda q: GC.result_card(v,t,move,reason,score_line(s,'graduate',version_of(t)),ts,q,MEMBERS_TESTING),pic)
+    except Exception as e: print('graduates result error',type(e).__name__); return None
+
 def for_members(p):
-    """The same message for the 🎓 Graduates members channel: the owner's role ping is swapped for GRAD_PING_ROLE_ID (or dropped)."""
+    """(Old embeds only; new member posts are gradcard.py.) The same message for the 🎓 Graduates members channel: the owner's role ping is swapped for GRAD_PING_ROLE_ID (or dropped)."""
     q={k:v for k,v in p.items() if k!='content'}; q['allowed_mentions']={'parse':[]}
     if MEMBERS_TESTING: q['embeds']=[testing_label(e) for e in q.get('embeds') or []]
     if MEMBERS_TESTING and q.get('_card'): q['_card']=dict(q['_card'],testing=True)
@@ -910,15 +1060,15 @@ def summary(s):
             'practice_scoreboard':scoreboard(s,practice=True),'graduate_scoreboard':scoreboard(s,strategy='graduate'),
             'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),
             'practice_v2_scoreboard':scoreboard(s,practice=True,version='v2'),'graduate_practice_v2_scoreboard':scoreboard(s,practice=True,strategy='graduate',version='v2'),
-            'creator_practice_scoreboard':scoreboard(s,practice=True,strategy='creator'),
-            'graduate_filters':filter_report(s),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'copy_bot':CB.report(s),'strategy_lab':L.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
+            'creator_practice_scoreboard':scoreboard(s,practice=True,strategy='creator'),'score_60s_test':band_report(s),
+            'graduate_filters':filter_report(s),'graduate_rules':rules_report(s),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'copy_bot':CB.report(s),'strategy_lab':L.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
             'stake':STAKE,'cost_per_side':COST,'cost_per_side_mid':COST_MID,'cost_per_side_thin':COST_THIN,'text':rules_text()},'paper_only':True}
 
 LEDGER_COLS=('opened','closed','symbol','mint','strategy','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours',
              'version','spotted_at','spotted_price','posted_at','entry_at','buy_move_pct','signal_at','signal_price','sell_posted_at','sell_move_pct',
              'would_block','insiders','biggest_network','top10','clone_group','creator_tokens','sell_share','smart_holders',
              'bot_roundtrip_cost_pct','bot_pnl','bot_note','bot_quote_after_spot_s','bot_quote_before_paper_s','bot_sell_before_paper_s',
-             'run_up_m5_pct','run_up_h1_pct')
+             'run_up_m5_pct','run_up_h1_pct','rule_fails','trades_h1')
 def ledger_csv(s):
     """Every paper trade, one row each (published as ledger.csv on the radar-data branch)."""
     import csv, io
@@ -933,6 +1083,7 @@ def ledger_csv(s):
                  bot_roundtrip_cost_pct=pct((t.get('dry') or {}).get('roundtrip_cost')),bot_pnl=(t.get('dry') or {}).get('pnl'),
                  bot_note=next((v for k,v in (t.get('dry') or {}).items() if k.endswith('error')),None) or
                           ('skipped: '+t['dry']['skipped'] if (t.get('dry') or {}).get('skipped') else None),
+                 rule_fails=('+'.join(t['rules']['fails']) or 'none') if t.get('rules') else None,trades_h1=(t.get('rules') or {}).get('trades_h1'),
                  run_up_m5_pct=(t.get('run_up') or {}).get('m5'),run_up_h1_pct=(t.get('run_up') or {}).get('h1'),
                  bot_quote_after_spot_s=(t.get('dry') or {}).get('after_spot_s'),bot_quote_before_paper_s=(t.get('dry') or {}).get('lead_s'),
                  bot_sell_before_paper_s=(t.get('dry') or {}).get('sell_lead_s'))
@@ -1118,18 +1269,19 @@ def update_board(s, now, hook=None, post=post_message, edit=edit_message, force=
 def grad_board_payload(s, now):
     """Scoreboard for the 🎓 Graduates members channel: Graduates only, current version, honest small-sample note."""
     g=scoreboard(s,strategy='graduate')
-    fields=[{'name':'🎓 Graduates (just left Pump.fun) · %s'%VERSION,'value':_board_rows(g),'inline':False}]
+    rows=_board_rows(g).replace('if sold now','at the current price').replace('spotted → BUY post avg','seen → call posted avg').replace('sell signal → SELL post avg','limit reached → counted avg')
+    fields=[{'name':'🎓 Graduates (just left Pump.fun) · %s'%VERSION,'value':rows,'inline':False}]
     if g['closed']<30: fields.append({'name':'Notes','value':'_Small sample: give it a few weeks before reading much into this._','inline':False})
     return {**WHO,'allowed_mentions':{'parse':[]},'embeds':[{'title':'📊 🎓 Graduates paper scoreboard','color':15844367,
-            'description':('🧪 **Testing:** these signals are still being tested and are down on paper so far. Not advice.\n' if MEMBERS_TESTING else '')+'Every alert here is paper-traded: a simulated **$10** buy right after the 🟢 BUY post and a sell right after the '
-                          '🔴 SELL post, fees included.\n**Rules:** %s (timed from the BUY post)'%rules_text(),'fields':fields,'timestamp':now.isoformat(),
+            'description':('🧪 **Testing:** these calls are still being tested and are down on paper so far. Not advice.\n' if MEMBERS_TESTING else '')+'Every call here is followed with a simulated **$10**, counted from the price right after the post until a limit is reached, fees included.\n'
+                          '**Limits:** +%g%% target · −%g%% floor · %g hours'%(TAKE_PROFIT*100,STOP_LOSS*100,MAX_HOURS),'fields':fields,'timestamp':now.isoformat(),
             'footer':{'text':'Paper trades only · most meme coins go to zero · not advice · updates itself'}}]}
 
 def update_grad_board(s, now, hook=None, post=post_message, edit=edit_message):
     """Keep the members channel's Graduates scoreboard up to date; edits only when its numbers change."""
     hook=GRAD_HOOK if hook is None else hook
     if not hook: return 'no_webhook'
-    p=grad_board_payload(s,now); sig=json.dumps(p['embeds'][0]['fields'],sort_keys=True,ensure_ascii=False); b=s.setdefault('grad_board',{})
+    p=grad_board_payload(s,now); sig=json.dumps([p['embeds'][0]['description'],p['embeds'][0]['fields']],sort_keys=True,ensure_ascii=False); b=s.setdefault('grad_board',{})
     if b.get('id') and b.get('sig')==sig: return 'unchanged'
     if b.get('id'):
         r=edit(hook,b['id'],p)
@@ -1151,7 +1303,7 @@ def save(s, now, path=STATE_PATH):
     s['launches']=[l for l in s['launches'] if l['at']>=cut]
     s['holders']={k:v for k,v in s['holders'].items() if v[-1][0]>=cut}
     s['checked']={k:v for k,v in s['checked'].items() if isinstance(v,dict) and v['at']>=cut}
-    s['grads']={k:v for k,v in (s.get('grads') or {}).items() if v['born']>=cut}
+    s['grads']={k:v for k,v in (s.get('grads') or {}).items() if v['born']>=cut or v.get('again') and not v.get('done')}   # coins on their second looks end by themselves after GRAD_WATCH
     obs=(now-dt.timedelta(hours=WALLET_OBS_HOURS)).isoformat()      # 🛡️ Rug Intel copies these into its own record every hour
     s['wallet_obs']={k:v for k,v in (s.get('wallet_obs') or {}).items() if v['at']>=obs}
     s['wallet_follow']={k:v for k,v in (s.get('wallet_follow') or {}).items() if v['at']>=obs}
@@ -1177,11 +1329,6 @@ def sell_after_post(s, t, px, now, fetch, clock, post, edit):
     got=post_card(HOOK,msg,sell_card(t)) if post is _post_id else None   # 🖼️ picture card (tests pass their own post)
     if got: mid,t['signal']['card']=got
     else: mid=post(msg)
-    if GRAD_HOOK and strategy_of(t)=='graduate':                       # members channel gets the same cue
-        gm=for_members(msg); got=post_card(GRAD_HOOK,gm,sell_card(t,MEMBERS_TESTING)) if post is _post_id else None
-        if got: gmid,t['signal']['gcard']=got
-        else: gmid=post_message(GRAD_HOOK,gm)
-        if isinstance(gmid,str): t['signal']['gmsg']=gmid
     t['signal']['posted_at']=clock().isoformat()
     if mid: t['signal']['msg']=mid if isinstance(mid,str) else None
     else: t['signal']['post_failed']=True
@@ -1273,8 +1420,8 @@ def complete_sell(s, t, px, at, edit, fetch=None):
         if edit(mid,with_sell_card(p,t['signal'].get('card'))) is False and t['signal'].get('card'): edit(mid,p)   # card refused: result still lands
     gmid=t['signal'].get('gmsg')
     if gmid and GRAD_HOOK:
-        p=for_members(payload([sell_embed(t,at,s)],ping=False,sell=t['mint']))
-        if edit_message(GRAD_HOOK,gmid,with_sell_card(p,t['signal'].get('gcard'))) is False and t['signal'].get('gcard'): edit_message(GRAD_HOOK,gmid,p)
+        edit_message(GRAD_HOOK,gmid,{**for_members(payload([{'title':'🎓 $%s · RESULT %s'%(t['symbol'][:20],_pct(t['exit']/t['entry']-1)),'color':9807270}],ping=False)),'components':[],'attachments':[]})   # cue posted by the version before gradcard
+    member_result(s,t,at,fetch)
 
 def _post_id(p):
     if not HOOK: print('[no webhook] would post:',json.dumps(p,ensure_ascii=False)[:600]); return True
@@ -1324,6 +1471,7 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
     for p in new+trend:
         if p['mint'] in s['alerted'] or not big_enough(p): continue
         if p['born'] and now-p['born']>dt.timedelta(hours=24): continue
+        if not name_leader(p,new+trend): continue
         cands.setdefault(p['mint'],p)
     rows=[]; posts=0; lookups=0
     ranked=[]
@@ -1365,7 +1513,9 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
             continue
         if bridge and not dry:
             bridge.offer(p,sc,now,'radar',bridge_growth.get(p['mint']))
-        if sc<ALERT_AT or quiet:                                          # near miss (or overnight): practice trade, never posted
+        say='ok' if sc<ALERT_AT or quiet or dry else barkeep(p,now,fetch,p['born'].timestamp() if p.get('born') else None,log)
+        if say=='wait': continue                                          # no verdict yet: asked again while it stays a candidate
+        if sc<ALERT_AT or quiet or say=='skip':                           # near miss, overnight or Barkeep's SKIP: practice trade, never posted
             if sc>=PRACTICE_AT and not any(t['mint']==p['mint'] and t.get('practice') for t in s['trades']):
                 open_practice(s,p,now,fetch,clock,score_=sc)
             continue
@@ -1401,7 +1551,7 @@ def tick(s, now, fetch=None, send=deliver, log=print, dry=False, clock=None, pos
                 continue
             if version_of(t)=='v2' and not t.get('practice') and not dry:
                 if sell_rule(t,q,now): sell_after_post(s,t,q,now,fetch,clock,post,edit)
-                elif q: t['last']=q
+                elif q: t['last']=q; refresh_member_call(t,q,now,fetch)
                 continue
             ev=update_trade(t,q,now)
             if not ev: continue
@@ -1530,7 +1680,7 @@ def update_results_board(s, now, hook=None, post=post_message, edit=edit_message
 def feed_once(s, now, only=None):
     """only={wallets}: ⚡ a live alert said they just traded; read just those (their trades and 📣 sell cards) and return.
     🧠 smart trades, 📰 pump feed and 📣 call check: one look. Runs on its own thread (feed_loop), not after the radar scan,
-    so a slow scan (GeckoTerminal waits) can't hold trades and calls back. Touches only s['feed'] and s['calls']."""
+    so a slow scan (GeckoTerminal waits) can't hold trades and calls back. Touches only s['feed'], s['calls'] and s['squads']."""
     if CALLS.HOOK:                                              # 🤖 top Pump.fun callers, refreshed daily
         try: SF.AUTO=CALLS.refresh_auto(s,now,CALLS.pump_get,keep=set(SF.PINNED)); SF.GRAD=dict(CALLS.state(s)['grad'])
         except Exception as e: print('leaderboard error',type(e).__name__)
@@ -1554,6 +1704,8 @@ def feed_once(s, now, only=None):
         try: CALLS.check_calls(s,now,SF.pinned(),CALLS.pump_get,call_send,symbol_of=feed_symbol,price_of=feed_price,
                           post=lambda p: post_message(CALLS.HOOK,p),edit=lambda mid,p: edit_message(CALLS.HOOK,mid,p))
         except Exception as e: print('call check error',type(e).__name__)
+    try: SQ.tick(s,now)                                          # squads: paper record only, never posts
+    except Exception as e: print('squad error',type(e).__name__)
 
 LIVE_GAP=float(os.environ.get('LIVE_GAP_SECONDS','3') or 3)   # a wallet is re-read on live alerts at most this often
 
