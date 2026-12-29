@@ -1,0 +1,60 @@
+name: 🕵️ Burner tracer
+# Manual only: Actions → 🕵️ Burner tracer → Run workflow. Research only (public Helius data, nothing posted, no trades).
+on:
+  workflow_dispatch:
+    inputs:
+      kols:
+        description: "KOL wallets to add, any format, many at once (e.g. Cooker @CookerFlips 8deJ… Dior @Dior100x D2wB…)"
+        required: false
+        default: ""
+      only:
+        description: "Scan only the wallets pasted above (not the built-in list)"
+        type: boolean
+        default: false
+      tokens:
+        description: "Optional calls, space-separated CA:UNIX_TIME:KOL (blank = use each KOL's recent buys)"
+        required: false
+        default: ""
+      days:
+        description: "Days to look back"
+        required: false
+        default: "7"
+concurrency:
+  group: burners
+  cancel-in-progress: false
+permissions:
+  contents: write   # only to publish results to the burners-data branch
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -q aiohttp
+      - run: python -m unittest test_burner_tracer
+      - name: Trace
+        env:
+          HELIUS_API_KEY: ${{ secrets.HELIUS_API_KEY }}
+          BURNER_KOLS: ${{ inputs.kols }}
+          BURNER_TOKENS: ${{ inputs.tokens }}
+          BURNER_DAYS: ${{ inputs.days }}
+          ONLY: ${{ inputs.only }}
+        run: |
+          if [ "$ONLY" = "true" ]; then python burner_tracer.py --only --out out; else python burner_tracer.py --out out; fi
+      - name: Publish to the burners-data branch (latest at the top, every scan kept under runs/)
+        if: always()
+        continue-on-error: true
+        run: |
+          test -f out/discovered_burners.json || exit 0
+          url="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git clone -q --depth 1 -b burners-data "$url" pub 2>/dev/null || { mkdir pub && cd pub && git init -q -b burners-data && cd ..; }
+          stamp="$(date -u +%Y-%m-%d_%H%M)_${{ github.run_id }}"
+          mkdir -p "pub/runs/$stamp" && cp out/* "pub/runs/$stamp/" && cp out/* pub/
+          cd pub
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Burner tracer scan (run ${{ github.run_id }})"
+          git push -q "$url" HEAD:burners-data

@@ -323,3 +323,48 @@ to find new pools. Record: `bonddip-data` branch. Not measured: the creator's ow
 **Replay before launch (2026-12-23):** the same logic over the saved 1-minute candles of 221 past paper-trade coins gave 99 trades, 35%
 won, average -7.3% (95% range about -17% to +2%); the fixed sell rules averaged -9.2% on the same buys. The replay had no
 order-flow data or new safety checks and only covers coins the radar had already picked. It has not shown an edge.
+
+## 🕵️ Burner tracer (`burner_tracer.py`)
+
+Looks for unlisted "quiet" side wallets of known Solana KOLs on Pump.fun. Research only: it reads public data through Helius,
+never trades or posts, and a match is evidence, not proof (check each wallet on Solscan). Three checks run for every KOL:
+
+1. **Direct 2-hop funding**: SOL the KOL sends out (1-50 SOL, outside their trading bursts) to a fresh wallet (under 50 transactions,
+   no swaps before the funding) that buys Pump.fun coins within 48 h, one or two hops away.
+2. **Exchange / instant-swap match**: the KOL sends 1.5-50 SOL to an exchange or swap service, and a fresh early buyer receives
+   97.5-99.8% of that amount from an exchange 3-20 min later.
+3. **Pre-call buys**: the first 25 buyers of a coin the KOL called that took 0.5-3% of supply at least 2 min before the tweet (or,
+   with no tweet time, before the KOL's own buy), checked against 1 and 2. Wallets funded by the same parent or buying within 60 s
+   of each other on 2+ coins share a `linked_cluster_id`.
+
+Confidence: **CRITICAL** (funding trail + a pre-call buy), **HIGH** (a trail on its own, or an exchange match + a pre-call buy),
+**MEDIUM** (pre-call buys on 2+ coins, no trail). Money that goes through an exchange can only be matched by timing and amount.
+
+### Set up and run a test scan
+
+1. Get a free API key at <https://dashboard.helius.dev> (sign up → API Keys → copy).
+2. Make a file named `.env` next to the script:
+   ```
+   HELIUS_API_KEY=your-key-here
+   ```
+3. `pip install aiohttp`, then a small test: `python burner_tracer.py --only --kol "Cooker 8deJ9xeUvXSJwicYptA9mHsU2rN2pDx37KWzkDkEXhU6" --days 2`
+
+### Add several KOLs at once
+
+Paste any lines that hold a Solana address, for example straight from a spreadsheet:
+
+```
+python burner_tracer.py --paste          # paste, then Ctrl-D (Ctrl-Z Enter on Windows)
+python burner_tracer.py --kols-file kols.txt
+```
+
+`Name @handle ADDRESS`, `Name ADDRESS` or a bare address all work, one per line or many on one line. Added KOLs join the
+built-in list in `CONFIG` (`--only` scans just the added ones). For a coin the KOL tweeted, add
+`--token CONTRACT:UNIX_TIME:Name` (repeatable); without it the tracer uses each KOL's recent buys.
+
+In GitHub: **Actions → 🕵️ Burner tracer → Run workflow**, paste the wallets into **kols**. It uses the repo's `HELIUS_API_KEY`
+secret and saves the results to the `burners-data` branch (`burners.md` to read, `watchlist_import.json` for GMGN, Axiom or
+Telegram trackers, `discovered_burners.json` with the full evidence).
+
+Exchange and swap-service addresses live in `CONFIG['CEX_AND_SWAP_WALLETS']`. Confirm each on Solscan and add FixedFloat,
+ChangeNOW, deBridge or Mayan addresses there (they rotate). Any funder with 1,000+ transactions in a day also counts as an exchange.
