@@ -532,7 +532,7 @@ def socials_of(info):
 GRAD_RULES=os.environ.get('GRAD_RULES','on').lower()!='off'
 # The owner's change of 2026-12-28: no trades cap (0 = off; it was 5,000 and almost never passed together with $25K+ volume in 5 minutes), 50 buys instead of 150.
 GRAD_MAX_TRADES=int(os.environ.get('GRAD_MAX_TRADES','0') or 0)
-RULES_V=2                                                               # raise it with every change of the rules: results of different rules never mix
+RULES_V=3                                                               # raise it with every change of the rules: results of different rules never mix
 # The owner's filter sheet, "Post-Migration" column (2026-12-25, "exactly the way it was pasted"). Free parts only: bundle, sniper, funding and
 # wallet-age checks need the chain reader in whisk3y-ultimate-meme (chain-trace.mjs). An unknown number fails. Off switch: GRAD_SHEET=off.
 GRAD_SHEET=os.environ.get('GRAD_SHEET','on').lower()!='off'
@@ -548,6 +548,15 @@ def sheet_fails(facts, liq, buys_m5, sells_m5=None, vol_m5=None, cap=None, age_m
     return [k for k,bad in (('sheet_dev',over(n('creator_pct'),SHEET['dev'])),('sheet_top10',over(n('top10'),SHEET['top10'])),('sheet_insiders',over(n('insider_pct'),SHEET['insiders'])),
                             ('sheet_liquidity',under(liq,SHEET['liq'])),('sheet_holders',under(n('holders'),SHEET['holders'])),('sheet_buys',under(buys_m5,SHEET['buys_m5'])),('sheet_age',out(age_min,SHEET['age'])),('sheet_cap',out(cap,SHEET['cap'])),
                             ('sheet_volume',under(vol_m5,SHEET['vol_m5'])),('sheet_buy_ratio',under(ratio,SHEET['buy_ratio']))) if bad]
+# Fake crowd (owner 2026-12-28, "Yes"): hundreds of tiny trades make a coin look popular. Same limits as fake-crowd.mjs in whisk3y-ultimate-meme, where the
+# measurement is written down (census: 33.5 % of these coins lost 80 %+ by the next look, 10.1 % of the others). DexScreener has no buy volume, so it is
+# the average of buys and sells. A missing number blocks nothing here. Off switch: CROWD_GATE=off.
+CROWD={'avg':10,'buys':300,'cap_per_holder':15,'holders':1000}
+def fake_crowd(buys, sells, vol_h1, cap=None, holders=None):
+    if os.environ.get('CROWD_GATE','on').lower()=='off': return False
+    ok=lambda v: isinstance(v,(int,float)) and not isinstance(v,bool)
+    tiny=ok(buys) and ok(sells) and ok(vol_h1) and buys>=CROWD['buys'] and vol_h1/(buys+sells)<CROWD['avg']
+    return bool(tiny or (ok(cap) and cap>0 and ok(holders) and holders>=CROWD['holders'] and cap/holders<CROWD['cap_per_holder']))
 def grad_rules(mint, fetch, facts=None, liq=None, cap=None, age_min=None):
     """{'fails': [...], 'x': bool, 'trades_h1': n}, or None when DexScreener gave no answer (the coin waits)."""
     pr=dex_pair(mint,None if fetch is get or getattr(fetch,'live',False) else fetch)
@@ -557,7 +566,7 @@ def grad_rules(mint, fetch, facts=None, liq=None, cap=None, age_min=None):
     x=any(isinstance(q,dict) and q.get('type')=='twitter' and q.get('url') for q in (pr.get('info') or {}).get('socials') or [])
     n=int(num(h['buys'])+num(h['sells']))
     t5=(pr.get('txns') or {}).get('m5') or {}; v5=(pr.get('volume') or {}).get('m5')
-    return {'fails':([] if x else ['no_x'])+(['too_busy'] if 0<GRAD_MAX_TRADES<n else [])+(sheet_fails(facts,liq,t5.get('buys'),t5.get('sells'),v5,cap,age_min) if GRAD_SHEET and facts is not None else []),'x':x,'trades_h1':n,'v':RULES_V}
+    return {'fails':([] if x else ['no_x'])+(['too_busy'] if 0<GRAD_MAX_TRADES<n else [])+(['fake_crowd'] if fake_crowd(num(h['buys']),num(h['sells']),(pr.get('volume') or {}).get('h1'),cap,(facts or {}).get('holders')) else [])+(sheet_fails(facts,liq,t5.get('buys'),t5.get('sells'),v5,cap,age_min) if GRAD_SHEET and facts is not None else []),'x':x,'trades_h1':n,'v':RULES_V}
 
 def rules_report(s):
     """Do the rules work? Finished graduate trades since they started: coins that passed vs coins they kept from members."""
