@@ -23,6 +23,7 @@ import shoen as SH                                              # 🥃 Grads + S
 import ultimate_bridge as UB
 import speed as SPD                                             # ⏱️ speed: delay from trade to Discord post, see speed.py
 import squads as SQ                                              # squads: groups of wallets watched silently on paper, see squads.py
+import gmgn as GM                                               # 🔎 GMGN's risk numbers on 🎓 paper trades (silent test), see gmgn.py
 import copybot as CB                                            # 🪞 copy bot (dry run): copies followed wallets' buys, see copybot.py
 
 GT='https://api.geckoterminal.com/api/v2/networks/solana/'
@@ -693,6 +694,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
         else: v['done']='traded'
         if quiet or say=='skip' or rules['fails']:                   # overnight, Barkeep's SKIP or a hard rule: practice trade, not posted
             t=open_practice(s,p,now,fetch,clock,score_=sc,strategy='graduate'); t.update(checks=cache['checks'],safety=safety,rules=rules)
+            if not dry: GM.attach(t,log)
             shoen_open(s,t,p,cache,v,sc,fetch,now,True,log); continue
         if dry: log('WOULD ALERT GRADUATE',p['symbol'],sc); s['alerted'][m]=now.isoformat(); continue
         age=int((now-b).total_seconds()//60)
@@ -707,6 +709,7 @@ def check_graduates(s, now, fetch, send, log, dry, quiet, clock=None, bridge=Non
             s['alerted'][m]=now.isoformat(); v['done']='traded'; t=open_after_post(s,p,now,fetch,clock,score_=sc,strategy='graduate',quote=quote,
                                                                      skip=flagged_holders(cache['facts'].get('wallets'))); posts+=1
             t.update(checks=cache['checks'],safety=safety,rules=dict(rules,second_look=True) if v.get('again') else rules); shoen_open(s,t,p,cache,v,sc,fetch,now,False,log)
+            GM.attach(t,log)                                            # after the posts and the paper buy, in the background
             if mem: t['gcall']={'id':mem,'v':call,'next':0}
         else: v['done']=None
     return posts
@@ -1061,20 +1064,21 @@ def summary(s):
             'graduate_practice_scoreboard':scoreboard(s,practice=True,strategy='graduate'),
             'practice_v2_scoreboard':scoreboard(s,practice=True,version='v2'),'graduate_practice_v2_scoreboard':scoreboard(s,practice=True,strategy='graduate',version='v2'),
             'creator_practice_scoreboard':scoreboard(s,practice=True,strategy='creator'),'score_60s_test':band_report(s),
-            'graduate_filters':filter_report(s),'graduate_rules':rules_report(s),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'copy_bot':CB.report(s),'strategy_lab':L.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
+            'graduate_filters':filter_report(s),'graduate_rules':rules_report(s),'gmgn_test':GM.report(s['trades'],STAKE),'smart_signal':smart_report(s),'bot_dry_run':B.report(s['trades']),'copy_bot':CB.report(s),'strategy_lab':L.report(s['trades']),'rules':{'take_profit':TAKE_PROFIT,'stop_loss':STOP_LOSS,'max_hours':MAX_HOURS,
             'stake':STAKE,'cost_per_side':COST,'cost_per_side_mid':COST_MID,'cost_per_side_thin':COST_THIN,'text':rules_text()},'paper_only':True}
 
 LEDGER_COLS=('opened','closed','symbol','mint','strategy','practice','score','entry','exit','status','reason','pnl','return_pct','tp','sl','max_hours',
              'version','spotted_at','spotted_price','posted_at','entry_at','buy_move_pct','signal_at','signal_price','sell_posted_at','sell_move_pct',
              'would_block','insiders','biggest_network','top10','clone_group','creator_tokens','sell_share','smart_holders',
              'bot_roundtrip_cost_pct','bot_pnl','bot_note','bot_quote_after_spot_s','bot_quote_before_paper_s','bot_sell_before_paper_s',
-             'run_up_m5_pct','run_up_h1_pct','rule_fails','trades_h1')
+             'run_up_m5_pct','run_up_h1_pct','gmgn_state','gmgn_flags',*('gmgn_'+k for k in GM.RATES),'rule_fails','trades_h1')
 def ledger_csv(s):
     """Every paper trade, one row each (published as ledger.csv on the radar-data branch)."""
     import csv, io
     f=io.StringIO(); w=csv.writer(f); w.writerow(LEDGER_COLS)
     for t in sorted(s['trades'],key=lambda t:t['opened']):
         sig=t.get('signal') or {}; sf=t.get('safety'); pct=lambda x: round(100*x,2) if x is not None else ''
+        gm=t.get('gmgn') or {}
         row=dict(t,strategy=strategy_of(t),practice=bool(t.get('practice')),return_pct=round(100*t['pnl']/STAKE,2) if t.get('pnl') is not None else '',
                  version=version_of(t),buy_move_pct=pct(t.get('buy_move')),sell_move_pct=pct(t.get('sell_move')),
                  signal_at=sig.get('at'),signal_price=sig.get('price'),sell_posted_at=sig.get('posted_at'),
@@ -1084,6 +1088,7 @@ def ledger_csv(s):
                  bot_note=next((v for k,v in (t.get('dry') or {}).items() if k.endswith('error')),None) or
                           ('skipped: '+t['dry']['skipped'] if (t.get('dry') or {}).get('skipped') else None),
                  rule_fails=('+'.join(t['rules']['fails']) or 'none') if t.get('rules') else None,trades_h1=(t.get('rules') or {}).get('trades_h1'),
+                 gmgn_state=gm.get('state'),gmgn_flags=('+'.join(gm['flags']) or 'none') if 'flags' in gm else None,**{'gmgn_'+k:gm.get(k) for k in GM.RATES},
                  run_up_m5_pct=(t.get('run_up') or {}).get('m5'),run_up_h1_pct=(t.get('run_up') or {}).get('h1'),
                  bot_quote_after_spot_s=(t.get('dry') or {}).get('after_spot_s'),bot_quote_before_paper_s=(t.get('dry') or {}).get('lead_s'),
                  bot_sell_before_paper_s=(t.get('dry') or {}).get('sell_lead_s'))
@@ -1572,6 +1577,10 @@ def diagnose():
             with urllib.request.urlopen(urllib.request.Request(url,headers=UA),timeout=25) as r: print('RC',r.status,url[-40:],r.read()[:300])
         except urllib.error.HTTPError as e: print('RC',e.code,url[-40:],e.read()[:300])
         except Exception as e: print('RC ERR',url[-40:],type(e).__name__,e)
+    if mint and GM.KEY:                                                # 🔎 does the key work, and which numbers does GMGN send?
+        try: d=GM.ask(mint); print('GMGN ok',GM.numbers(d),'fields:',sorted(d))
+        except GM.Refused as e: print('GMGN refused',e.code)
+    elif mint: print('GMGN: no key (secret GMGN_API_KEY)')
     if mint: return
     for label,url in (('trending 5m',GT+'trending_pools'+inc+'&duration=5m'),('trending 1h',GT+'trending_pools'+inc+'&duration=1h'),('trending default',GT+'trending_pools'+inc),('new p1',GT+'new_pools'+inc+'&page=1')):
         try: ps=pools(get(url))
