@@ -1,0 +1,172 @@
+{
+ "name": "Bonded Dip",
+ "paper_only": true,
+ "settings": {
+  "_help": "Bonded Dip buy and sell settings. Levels are how far the price has fallen back from the high: 0 = the old high, 0.5 = half of the run given back, 1 = the start of the run. Change 'version' whenever you change a number, so results never mix.",
+  "version": "v1",
+  "buy": {
+   "zone_top": 0.5,
+   "zone_bottom": 0.65,
+   "min_run": 2.0,
+   "bounce": 0.05,
+   "max_above_zone": 0.05,
+   "sell_fade": 0.8,
+   "min_age_minutes": 30,
+   "max_age_hours": 6
+  },
+  "sell": {
+   "target_level": 0.0,
+   "stop_level": 0.786,
+   "stop_buffer": 0.02,
+   "max_minutes": 120
+  },
+  "compare_sell": {
+   "take": 0.5,
+   "stop": 0.3,
+   "max_minutes": 30
+  },
+  "safety": {
+   "min_liquidity": 20000,
+   "max_top10_pct": 25,
+   "max_creator_pct": 5,
+   "max_linked_group": 8,
+   "max_clone_group": 6
+  },
+  "limits": {
+   "stake": 10,
+   "max_open": 10
+  }
+ },
+ "results": {
+  "version": "v1",
+  "golden_zone": {
+   "picks": 4,
+   "finished": 4,
+   "open": 0,
+   "wins": 2,
+   "win_rate": 0.5,
+   "avg_return": -0.16184693985855142,
+   "pnl": -6.47,
+   "targets": 1,
+   "stops": 2,
+   "times": 1
+  },
+  "fixed_rules": {
+   "picks": 4,
+   "finished": 4,
+   "open": 0,
+   "wins": 2,
+   "win_rate": 0.5,
+   "avg_return": -0.19496170417698214,
+   "pnl": -7.8,
+   "targets": 1,
+   "stops": 2,
+   "times": 1
+  },
+  "rejected": {
+   "picks": 309,
+   "finished": 309,
+   "open": 0,
+   "wins": 109,
+   "win_rate": 0.35275080906148865,
+   "avg_return": -0.08657969781246844,
+   "pnl": -267.53,
+   "targets": 93,
+   "stops": 179,
+   "times": 37
+  },
+  "rejected_by_check": {
+   "bundled": {
+    "picks": 137,
+    "finished": 137,
+    "open": 0,
+    "wins": 55,
+    "win_rate": 0.40145985401459855,
+    "avg_return": -0.0776906592050527,
+    "pnl": -106.44,
+    "targets": 48,
+    "stops": 76,
+    "times": 13
+   },
+   "copycat": {
+    "picks": 229,
+    "finished": 229,
+    "open": 0,
+    "wins": 85,
+    "win_rate": 0.37117903930131,
+    "avg_return": -0.06186894996863575,
+    "pnl": -141.68,
+    "targets": 72,
+    "stops": 131,
+    "times": 26
+   },
+   "creator": {
+    "picks": 2,
+    "finished": 2,
+    "open": 0,
+    "wins": 0,
+    "win_rate": 0.0,
+    "avg_return": -0.5392716690268311,
+    "pnl": -10.79,
+    "targets": 0,
+    "stops": 2,
+    "times": 0
+   },
+   "danger": {
+    "picks": 30,
+    "finished": 30,
+    "open": 0,
+    "wins": 9,
+    "win_rate": 0.3,
+    "avg_return": -0.12267883561900576,
+    "pnl": -36.8,
+    "targets": 9,
+    "stops": 20,
+    "times": 1
+   },
+   "flagged_wallet": {
+    "picks": 25,
+    "finished": 25,
+    "open": 0,
+    "wins": 12,
+    "win_rate": 0.48,
+    "avg_return": -0.003857035365891108,
+    "pnl": -0.96,
+    "targets": 12,
+    "stops": 11,
+    "times": 2
+   },
+   "liquidity": {
+    "picks": 245,
+    "finished": 245,
+    "open": 0,
+    "wins": 86,
+    "win_rate": 0.3510204081632653,
+    "avg_return": -0.07992708117735821,
+    "pnl": -195.82,
+    "targets": 76,
+    "stops": 141,
+    "times": 28
+   },
+   "top10": {
+    "picks": 121,
+    "finished": 121,
+    "open": 0,
+    "wins": 40,
+    "win_rate": 0.3305785123966942,
+    "avg_return": -0.06633760968727495,
+    "pnl": -80.27,
+    "targets": 33,
+    "stops": 67,
+    "times": 21
+   }
+  }
+ },
+ "health": {
+  "found": 4984,
+  "find_errors": 583,
+  "priced": 18,
+  "asked": 24,
+  "at": "2027-01-02T14:49:48.935606+00:00"
+ }
+}
