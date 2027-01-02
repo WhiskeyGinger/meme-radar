@@ -1,0 +1,268 @@
+{
+ "updated": "2027-01-02T15:12:20.407097+00:00",
+ "rule": "2+ good coins at a 20%+ hit rate, under 80% dead",
+ "proven": [
+  "T1faJF769TsckA97cWdLiJDrJuuXkWty1jUt8ni8gvz",
+  "7REsZJ3qpXVp9egsUchouWhkP8xss5Mi4z7bH9DQCVkk",
+  "7ncGa8Y9pBeMzCcMSPdw7KGVTnSb3SCmngArpuPkuf6M"
+ ],
+ "flagged": [
+  "Ht62StajmJBsiAdDzkAZKw5fsbWTkToqSgy2sHJCmREt",
+  "5ZuV8eqkvzYFVEKbLvGBdexL2tFv7E5BCd2HZpjqbdg",
+  "AoGefnxF5CbZvbd2cvxv4Ex1E5j86dqEjehazRuMcMFe",
+  "3yX9T7kAJDaXMnw9e5KfDNZoJPdkC5UVn8xiwgqZaAiM",
+  "CUNTsD6SU82A66jjfUgKQTvJx47SFDEGcaoJPChity7F",
+  "51vQrG3HrPj4rqx7NA3ModkAiDD7JGxVhzFPd5JEMm58",
+  "4PQ6do9VJsezttTJzxHM2JRbzy3Bwo9p9kuXzs7wLJWZ",
+  "Dbjo7CBkRepRAhcaKKxV1BjWyQUCVRdFdHWupyL5xoVu",
+  "78CJhSEDsBhW8VpEeCERebppoVsQbPeFrirp6TeydnGm",
+  "2K6wV9osHaUrPmHWyzzgcPhP6xLcExdBC3L3ckkHTyho",
+  "EckWoY2NCod7CpEXUfQfpoJYV9x89BUw9ujnyqGDzRxk",
+  "2uNFtWVddZRWE1p7hHYSKQufFsbnYgXyqgDutdoNBHVH",
+  "2tCt88md5EF9aWpj9fjiYn1QGSAGhjNSRNxRxgwDCKEF",
+  "AGbNaqBmCFeurHxBvJCrAaBbBEApP4vNYgY2ZGFi3XDc",
+  "14txGPHZUFi4GiW3HTQaSZcLUGgR8uHzsufijA7RUvEB",
+  "8XWAdnSCt33MEwe6veEQ1iud4S4eBHfPorvy62q6Ra2E",
+  "EE5LCXueqQrDHyBiko9wArrWmyXgH5eYPou2BDW6WQcA",
+  "F3bqAmQwistY61k58sAP2bYH1GVhcD7qRjfTaQ3SMRNm",
+  "F58wwimCdcgNsD2S8KshXPQaPLmiuxGn78GfLsyNpNKK",
+  "GzozoBmbYXJ7Zd9DVjfkPBmcxN2bt7QrnXDsczX8FoUb"
+ ],
+ "detail": {
+  "T1faJF769TsckA97cWdLiJDrJuuXkWty1jUt8ni8gvz": {
+   "coins": 2,
+   "good": 2,
+   "hits": 0,
+   "runs": 2,
+   "dead": 0,
+   "rugs": 0,
+   "best": 0,
+   "rate": 1.0
+  },
+  "7REsZJ3qpXVp9egsUchouWhkP8xss5Mi4z7bH9DQCVkk": {
+   "coins": 4,
+   "good": 2,
+   "hits": 0,
+   "runs": 2,
+   "dead": 0,
+   "rugs": 2,
+   "best": 0,
+   "rate": 0.5
+  },
+  "7ncGa8Y9pBeMzCcMSPdw7KGVTnSb3SCmngArpuPkuf6M": {
+   "coins": 8,
+   "good": 2,
+   "hits": 0,
+   "runs": 2,
+   "dead": 4,
+   "rugs": 2,
+   "best": 0,
+   "rate": 0.25
+  },
+  "Ht62StajmJBsiAdDzkAZKw5fsbWTkToqSgy2sHJCmREt": {
+   "coins": 11,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 6,
+   "rugs": 3,
+   "best": 341654.65,
+   "rate": 0.0
+  },
+  "5ZuV8eqkvzYFVEKbLvGBdexL2tFv7E5BCd2HZpjqbdg": {
+   "coins": 31,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 30,
+   "rugs": 1,
+   "best": 7820.6,
+   "rate": 0.0
+  },
+  "AoGefnxF5CbZvbd2cvxv4Ex1E5j86dqEjehazRuMcMFe": {
+   "coins": 30,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 30,
+   "rugs": 0,
+   "best": 5160.54,
+   "rate": 0.0
+  },
+  "3yX9T7kAJDaXMnw9e5KfDNZoJPdkC5UVn8xiwgqZaAiM": {
+   "coins": 5,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 4,
+   "rugs": 0,
+   "best": 3660.21,
+   "rate": 0.0
+  },
+  "CUNTsD6SU82A66jjfUgKQTvJx47SFDEGcaoJPChity7F": {
+   "coins": 31,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 30,
+   "rugs": 1,
+   "best": 3071.37,
+   "rate": 0.0
+  },
+  "51vQrG3HrPj4rqx7NA3ModkAiDD7JGxVhzFPd5JEMm58": {
+   "coins": 3,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 2,
+   "rugs": 1,
+   "best": 2229.14,
+   "rate": 0.0
+  },
+  "4PQ6do9VJsezttTJzxHM2JRbzy3Bwo9p9kuXzs7wLJWZ": {
+   "coins": 23,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 21,
+   "rugs": 2,
+   "best": 2045.17,
+   "rate": 0.0
+  },
+  "Dbjo7CBkRepRAhcaKKxV1BjWyQUCVRdFdHWupyL5xoVu": {
+   "coins": 3,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 2,
+   "rugs": 1,
+   "best": 2013.9,
+   "rate": 0.0
+  },
+  "78CJhSEDsBhW8VpEeCERebppoVsQbPeFrirp6TeydnGm": {
+   "coins": 16,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 15,
+   "rugs": 0,
+   "best": 1798.38,
+   "rate": 0.0
+  },
+  "2K6wV9osHaUrPmHWyzzgcPhP6xLcExdBC3L3ckkHTyho": {
+   "coins": 3,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 2,
+   "rugs": 1,
+   "best": 1708.18,
+   "rate": 0.0
+  },
+  "EckWoY2NCod7CpEXUfQfpoJYV9x89BUw9ujnyqGDzRxk": {
+   "coins": 6,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 5,
+   "rugs": 1,
+   "best": 1685.75,
+   "rate": 0.0
+  },
+  "2uNFtWVddZRWE1p7hHYSKQufFsbnYgXyqgDutdoNBHVH": {
+   "coins": 15,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 14,
+   "rugs": 1,
+   "best": 1684.88,
+   "rate": 0.0
+  },
+  "2tCt88md5EF9aWpj9fjiYn1QGSAGhjNSRNxRxgwDCKEF": {
+   "coins": 5,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 4,
+   "rugs": 1,
+   "best": 1684.75,
+   "rate": 0.0
+  },
+  "AGbNaqBmCFeurHxBvJCrAaBbBEApP4vNYgY2ZGFi3XDc": {
+   "coins": 6,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 5,
+   "rugs": 1,
+   "best": 1682.88,
+   "rate": 0.0
+  },
+  "14txGPHZUFi4GiW3HTQaSZcLUGgR8uHzsufijA7RUvEB": {
+   "coins": 9,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 8,
+   "rugs": 1,
+   "best": 1671.62,
+   "rate": 0.0
+  },
+  "8XWAdnSCt33MEwe6veEQ1iud4S4eBHfPorvy62q6Ra2E": {
+   "coins": 5,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 4,
+   "rugs": 0,
+   "best": 0,
+   "rate": 0.0
+  },
+  "EE5LCXueqQrDHyBiko9wArrWmyXgH5eYPou2BDW6WQcA": {
+   "coins": 5,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 4,
+   "rugs": 1,
+   "best": 0,
+   "rate": 0.0
+  },
+  "F3bqAmQwistY61k58sAP2bYH1GVhcD7qRjfTaQ3SMRNm": {
+   "coins": 5,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 4,
+   "rugs": 1,
+   "best": 0,
+   "rate": 0.0
+  },
+  "F58wwimCdcgNsD2S8KshXPQaPLmiuxGn78GfLsyNpNKK": {
+   "coins": 7,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 6,
+   "rugs": 1,
+   "best": 0,
+   "rate": 0.0
+  },
+  "GzozoBmbYXJ7Zd9DVjfkPBmcxN2bt7QrnXDsczX8FoUb": {
+   "coins": 5,
+   "good": 0,
+   "hits": 0,
+   "runs": 0,
+   "dead": 4,
+   "rugs": 1,
+   "best": 0,
+   "rate": 0.0
+  }
+ },
+ "coverage": {
+  "creators": 972,
+  "history_checked": 45,
+  "coins": 1085
+ }
+}

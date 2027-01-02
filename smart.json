@@ -1,0 +1,74 @@
+{
+ "updated": "2027-01-02T15:12:17.555318+00:00",
+ "rule": "5+ coins that ran 2x at a 40%+ runner rate, \u226425% collapsed",
+ "smart": [],
+ "watch": [
+  "8jbqtyfsjfGaCVxPuMHzCLfVt8rvd3P9qnYmfZXkef6c",
+  "3tHXWUG6uAHtJiZ2QVyH3TVz45NWSK9TzBw4M4KyBuE8",
+  "5qzWSVW93ZZjVDdCFBuoeCoxJayux2B8xY7etXMy4PA1",
+  "3mwWvqYtkHHmJB23rwvi8DRxD4WHsepFMfEFnCSz5SmW"
+ ],
+ "detail": {
+  "8jbqtyfsjfGaCVxPuMHzCLfVt8rvd3P9qnYmfZXkef6c": {
+   "tier": "watch",
+   "wins": 3,
+   "rugs": 0,
+   "flat": 0,
+   "rate": 1.0,
+   "last": "2026-12-23T16:49:32.516677+00:00",
+   "coins": [
+    "GAY",
+    "Monkey",
+    "LOOT"
+   ]
+  },
+  "3tHXWUG6uAHtJiZ2QVyH3TVz45NWSK9TzBw4M4KyBuE8": {
+   "tier": "watch",
+   "wins": 3,
+   "rugs": 1,
+   "flat": 0,
+   "rate": 0.75,
+   "last": "2026-12-16T21:50:43.306372+00:00",
+   "coins": [
+    "BROKBTC",
+    "BEIGHTS",
+    "MIM"
+   ]
+  },
+  "5qzWSVW93ZZjVDdCFBuoeCoxJayux2B8xY7etXMy4PA1": {
+   "tier": "watch",
+   "wins": 3,
+   "rugs": 0,
+   "flat": 3,
+   "rate": 0.5,
+   "last": "2026-12-18T22:12:38.063376+00:00",
+   "coins": [
+    "TRD",
+    "BALL",
+    "NWB"
+   ]
+  },
+  "3mwWvqYtkHHmJB23rwvi8DRxD4WHsepFMfEFnCSz5SmW": {
+   "tier": "watch",
+   "wins": 3,
+   "rugs": 1,
+   "flat": 2,
+   "rate": 0.5,
+   "last": "2026-12-27T04:33:08.847787+00:00",
+   "coins": [
+    "Hedwig",
+    "TAPP",
+    "Monkey"
+   ]
+  }
+ },
+ "coverage": {
+  "coins": 1277,
+  "decided": 1273,
+  "runners": 221,
+  "collapsed": 881,
+  "flat": 171,
+  "runner_rate": 0.1736,
+  "following": 4
+ }
+}
